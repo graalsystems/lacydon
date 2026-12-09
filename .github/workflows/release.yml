@@ -1,0 +1,391 @@
+# SPDX-License-Identifier: Apache-2.0
+# Release : un tag SemVer `vX.Y.Z` produit les images signées sur ghcr.io/graalsystems et les charts OCI.
+#
+#   images      ghcr.io/graalsystems/graal/{graal-api,graal-console,graal-mcp,graal-lowcode}:X.Y.Z
+#               ghcr.io/graalsystems/graal-runtime/<runtime-images/*, edge-agent>:X.Y.Z
+#               ghcr.io/graalsystems/graal/rabbitmq:<tag amont> (copie par digest de l'amont)
+#               linux/amd64, SBOM + provenance (BuildKit), signature cosign sans clé (OIDC GitHub)
+#   charts      oci://ghcr.io/graalsystems/charts/{graal,graal-keycloak,graal-postgres,graal-runtime}:X.Y.Z
+#               estampillés par dev/release/estampiller.py : `global.imageRegistry: ghcr.io/graalsystems` et
+#               chaque image à son digest de CETTE release. Le dépôt, lui, reste neutre (registre vide).
+#   release     GitHub Release avec `digests.json` (dépôt → digest de chaque image publiée).
+#
+# Une PR qui touche ce fichier ou dev/release/ joue la même chose À BLANC : les images applicatives et un
+# échantillon de runtimes sont construits sans être poussés, et les charts sont estampillés avec des digests
+# factices puis rendus. Rien n'est publié hors d'un tag.
+#
+# Vérifier une image publiée :
+#   cosign verify ghcr.io/graalsystems/graal/graal-api:X.Y.Z \
+#     --certificate-identity "https://github.com/graalsystems/lacydon/.github/workflows/release.yml@refs/tags/vX.Y.Z" \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - dev/release/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  REGISTRE: ghcr.io/graalsystems
+  PUBLIER: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+
+jobs:
+  plan:
+    name: plan
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      runtimes: ${{ steps.plan.outputs.runtimes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: plan
+        name: version et runtimes
+        run: |
+          if [ "$PUBLIER" = true ]; then
+            version="${GITHUB_REF_NAME#v}"
+            echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' \
+              || { echo "tag $GITHUB_REF_NAME : SemVer attendu (vX.Y.Z)" >&2; exit 1; }
+          else
+            version="0.0.0-pr.${{ github.event.pull_request.number }}"
+          fi
+          # Tout dossier de runtime-images/ qui a un Dockerfile, sauf image-builder (bâti APRÈS toolbox, sa base).
+          tous=$(for d in runtime-images/*/; do n=$(basename "$d"); [ -f "$d/Dockerfile" ] && [ "$n" != image-builder ] && echo "$n"; done)
+          if [ "$PUBLIER" = true ]; then liste="$tous"; else liste=$(printf '%s\n' toolbox kdc keycloak python); fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # shellcheck disable=SC2086 # découpage voulu : un runtime par mot
+          echo "runtimes=$(printf '%s\n' $liste | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+          # shellcheck disable=SC2086
+          echo "version $version ; runtimes : $(echo $liste | wc -w)"
+
+  applis:
+    name: ${{ matrix.nom }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # cosign sans clé
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # `stage` : ce que le Dockerfile consomme, copié dans un contexte propre (le dossier construit contient
+          # node_modules ou les target/ de 134 modules). Vide : le dossier est le contexte.
+          - { nom: graal-api, depot: graal/graal-api, dossier: backend, dockerfile: Dockerfile, prepa: maven, stage: "Dockerfile app/target/graal-api.jar" }
+          - { nom: graal-console, depot: graal/graal-console, dossier: web/apps/console, dockerfile: docker/Dockerfile, prepa: pnpm, stage: "docker dist" }
+          - { nom: graal-mcp, depot: graal/graal-mcp, dossier: web/apps/mcp, dockerfile: Dockerfile, prepa: pnpm, script: "build:standalone", stage: "Dockerfile .dockerignore dist" }
+          - { nom: graal-lowcode, depot: graal/graal-lowcode, dossier: lowcode, dockerfile: Dockerfile }
+          - { nom: edge-agent, depot: graal-runtime/edge-agent, dossier: devices/agent, dockerfile: Dockerfile.edge-agent }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: matrix.prepa == 'maven'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: backend/**/pom.xml
+      - if: matrix.prepa == 'maven'
+        name: jar de graal-api
+        working-directory: backend
+        run: ./mvnw -B -ntp -DskipTests -pl app -am package && test -f app/target/graal-api.jar
+      - if: matrix.prepa == 'pnpm'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - if: matrix.prepa == 'pnpm'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - if: matrix.prepa == 'pnpm'
+        name: front construit
+        working-directory: web
+        env:
+          SCRIPT: ${{ matrix.script }}
+          DOSSIER: ${{ matrix.dossier }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+          if [ -n "$SCRIPT" ]; then pnpm -C "${DOSSIER#web/}" run "$SCRIPT"; fi
+      - name: contexte de build
+        id: ctx
+        env:
+          DOSSIER: ${{ matrix.dossier }}
+          STAGE: ${{ matrix.stage }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: |
+          if [ -z "$STAGE" ]; then
+            echo "contexte=$DOSSIER" >> "$GITHUB_OUTPUT"
+            echo "fichier=$DOSSIER/$DOCKERFILE" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ctx="$RUNNER_TEMP/contexte"
+          mkdir -p "$ctx"
+          for chemin in $STAGE; do
+            mkdir -p "$ctx/$(dirname "$chemin")"
+            cp -a "$DOSSIER/$chemin" "$ctx/$chemin"
+          done
+          echo "contexte=$ctx" >> "$GITHUB_OUTPUT"
+          echo "fichier=$ctx/$DOCKERFILE" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - if: env.PUBLIER == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ steps.ctx.outputs.contexte }}
+          file: ${{ steps.ctx.outputs.fichier }}
+          platforms: linux/amd64
+          push: ${{ env.PUBLIER == 'true' }}
+          tags: ${{ env.REGISTRE }}/${{ matrix.depot }}:${{ needs.plan.outputs.version }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.plan.outputs.version }}
+            org.opencontainers.image.licenses=Apache-2.0
+          sbom: ${{ env.PUBLIER == 'true' }}
+          provenance: ${{ env.PUBLIER == 'true' && 'mode=max' || 'false' }}
+          cache-from: type=gha,scope=${{ matrix.nom }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.nom }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: env.PUBLIER == 'true'
+      - name: signature et digest
+        if: env.PUBLIER == 'true'
+        env:
+          IMAGE: ${{ env.REGISTRE }}/${{ matrix.depot }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          DEPOT: ${{ matrix.depot }}
+          NOM: ${{ matrix.nom }}
+        run: |
+          cosign sign --yes "${IMAGE}@${DIGEST}"
+          mkdir -p digests && jq -n --arg k "$DEPOT" --arg v "$DIGEST" '{($k): $v}' > "digests/$NOM.json"
+      - if: env.PUBLIER == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-appli-${{ matrix.nom }}
+          path: digests/
+          retention-days: 7
+
+  runtimes:
+    name: runtime ${{ matrix.runtime }}
+    needs: plan
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix:
+        runtime: ${{ fromJSON(needs.plan.outputs.runtimes) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: place disque (jupyter, knime, superset dépassent les 14 Go libres d'un runner)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - if: env.PUBLIER == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: runtime-images/${{ matrix.runtime }}
+          platforms: linux/amd64
+          push: ${{ env.PUBLIER == 'true' }}
+          tags: ${{ env.REGISTRE }}/graal-runtime/${{ matrix.runtime }}:${{ needs.plan.outputs.version }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.plan.outputs.version }}
+          sbom: ${{ env.PUBLIER == 'true' }}
+          provenance: ${{ env.PUBLIER == 'true' && 'mode=max' || 'false' }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: env.PUBLIER == 'true'
+      - name: signature et digest
+        if: env.PUBLIER == 'true'
+        env:
+          IMAGE: ${{ env.REGISTRE }}/graal-runtime/${{ matrix.runtime }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          NOM: ${{ matrix.runtime }}
+        run: |
+          cosign sign --yes "${IMAGE}@${DIGEST}"
+          mkdir -p digests && jq -n --arg k "graal-runtime/$NOM" --arg v "$DIGEST" '{($k): $v}' > "digests/$NOM.json"
+      - if: env.PUBLIER == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-runtime-${{ matrix.runtime }}
+          path: digests/
+          retention-days: 7
+
+  image-builder:
+    # Sa base est NOTRE toolbox : celle que cette release vient de publier, par digest.
+    name: runtime image-builder
+    needs: [plan, runtimes]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: digest-runtime-toolbox
+          path: digests/
+      - id: base
+        run: echo "toolbox=$(jq -r '."graal-runtime/toolbox"' digests/toolbox.json)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: runtime-images/image-builder
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            RUNTIME_REGISTRY=${{ env.REGISTRE }}/graal-runtime
+            BASE_IMAGE=${{ env.REGISTRE }}/graal-runtime/toolbox:${{ needs.plan.outputs.version }}@${{ steps.base.outputs.toolbox }}
+          tags: ${{ env.REGISTRE }}/graal-runtime/image-builder:${{ needs.plan.outputs.version }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.plan.outputs.version }}
+          sbom: true
+          provenance: mode=max
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: signature et digest
+        env:
+          IMAGE: ${{ env.REGISTRE }}/graal-runtime/image-builder
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          cosign sign --yes "${IMAGE}@${DIGEST}"
+          jq -n --arg v "$DIGEST" '{"graal-runtime/image-builder": $v}' > digests/image-builder.json
+          rm digests/toolbox.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-runtime-image-builder
+          path: digests/
+          retention-days: 7
+
+  copies:
+    # Images amont que le chart tire telles quelles : copiées par digest (le digest ne change pas), signées.
+    name: copies amont
+    needs: plan
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: rabbitmq (edge, linux/amd64)
+        run: |
+          src=docker.io/library/rabbitmq@sha256:49bf725e596e1b0f74e5461a09163372292611258ce85073fbbdd61cc9d56644
+          crane copy "$src" "$REGISTRE/graal/rabbitmq:4.3.6"
+          digest=$(crane digest "$REGISTRE/graal/rabbitmq:4.3.6")
+          test "$digest" = "${src#*@}"
+          cosign sign --yes "$REGISTRE/graal/rabbitmq@$digest"
+          mkdir -p digests && jq -n --arg v "4.3.6@$digest" '{"graal/rabbitmq": $v}' > digests/rabbitmq.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-copie-rabbitmq
+          path: digests/
+          retention-days: 7
+
+  charts:
+    # Après TOUTES les images : un chart publié ne pointe jamais sur une image absente.
+    name: charts
+    needs: [plan, applis, runtimes, image-builder, copies]
+    if: >-
+      !cancelled() && needs.applis.result == 'success' && needs.runtimes.result == 'success' &&
+      (github.event_name != 'push' || (needs.image-builder.result == 'success' && needs.copies.result == 'success'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # la GitHub Release
+      packages: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+      - if: env.PUBLIER == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          path: digests/
+          merge-multiple: true
+      - name: digests de la release
+        run: |
+          if [ "$PUBLIER" = true ]; then
+            jq -s add digests/*.json > digests.json
+          else
+            # À blanc : un digest factice par image que la release publierait.
+            python3 - > digests.json <<'EOF'
+          import hashlib, json, os
+          noms = ["graal/graal-api", "graal/graal-console", "graal/graal-mcp", "graal/graal-lowcode",
+                  "graal-runtime/edge-agent"]
+          noms += ["graal-runtime/" + d for d in sorted(os.listdir("runtime-images"))
+                   if os.path.isfile(f"runtime-images/{d}/Dockerfile")]
+          faux = {n: "sha256:" + hashlib.sha256(n.encode()).hexdigest() for n in noms}
+          faux["graal/rabbitmq"] = "4.3.6@sha256:49bf725e596e1b0f74e5461a09163372292611258ce85073fbbdd61cc9d56644"
+          print(json.dumps(faux, indent=1))
+          EOF
+          fi
+          jq 'length' digests.json
+      - name: estampillage
+        run: python3 dev/release/estampiller.py --version "$VERSION" --registre "$REGISTRE" --digests digests.json
+      - name: paquets
+        run: |
+          mkdir -p dist
+          for c in graal keycloak postgres graal-runtime; do helm package "deploy/$c" -d dist; done
+          # Le chart publié se rend sans rien d'autre que le profil vanilla documenté.
+          helm template t dist/graal-"$VERSION".tgz -f deploy/graal/values-vanilla.example.yaml \
+            --set global.imageRegistry="$REGISTRE" > /dev/null
+          ls -l dist
+      - name: publication OCI
+        if: env.PUBLIER == 'true'
+        env:
+          HELM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$HELM_TOKEN" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          for p in dist/*.tgz; do helm push "$p" oci://ghcr.io/graalsystems/charts; done
+      - if: env.PUBLIER == 'true'
+        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        with:
+          generate_release_notes: true
+          files: |
+            digests.json
+            dist/*.tgz

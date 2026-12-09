@@ -27,8 +27,10 @@ fullnameOverride: graal
 # composants (`graal.image`), images de runtime des jobs (`api.runtimeImages`), KDC,
 # préfixe privé. Une référence déjà complète (premier segment avec `.` ou `:`, ou
 # `localhost`) ou locale (sans `/`) est rendue telle quelle.
-# AUCUN défaut : graal n'a pas encore de registre public, et un défaut serait le
-# registre d'un exploitant. Vide, le rendu échoue en le nommant. graal-api reçoit
+# AUCUN défaut DANS LE DÉPÔT : un défaut serait le registre d'un exploitant. Le chart
+# PUBLIÉ par une release (oci://ghcr.io/graalsystems/charts/graal) porte, lui,
+# `ghcr.io/graalsystems` et le digest de chaque image de la release
+# (dev/release/estampiller.py). Vide, le rendu échoue en le nommant. graal-api reçoit
 # aussi ce registre : registres admis pour un `docker_image` (`api.allowedRegistries`,
 # défaut `<registre>/`) et projet public des runtimes (`<registre>/graal-runtime/`).
 # Hors ligne : deploy/airgap/README.md (install.sh écrit cette valeur).
