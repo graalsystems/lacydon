@@ -1,0 +1,61 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: runkey-run-network-boot
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+    graal.systems/run-id: run-id
+spec:
+  podSelector:
+    matchLabels:
+      graal.systems/run-id: run-id
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              graal.systems/run-id: run-id
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              graal.systems/run-id: run-id
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: graal
+      ports:
+        - protocol: TCP
+          port: 8080
+    - to:
+        - ipBlock:
+            cidr: 10.0.40.1/32
+      ports:
+        - protocol: TCP
+          port: 80
+        - protocol: TCP
+          port: 443
+    - to:
+        - ipBlock:
+            cidr: 10.0.40.10/32
+      ports:
+        - protocol: TCP
+          port: 7480

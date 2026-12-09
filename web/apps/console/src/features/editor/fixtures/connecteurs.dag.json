@@ -1,0 +1,558 @@
+{
+  "id": "connecteurs",
+  "tasks": [
+    {
+      "id": "clients",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "sql",
+        "connector": {
+          "type": "sql"
+        },
+        "structure": [
+          {
+            "name": "id",
+            "type": "int32"
+          },
+          {
+            "name": "nom",
+            "type": "str"
+          },
+          {
+            "name": "region",
+            "type": "str"
+          },
+          {
+            "name": "montant",
+            "type": "double"
+          },
+          {
+            "name": "maj",
+            "type": "str"
+          }
+        ],
+        "object": {
+          "type": "jdbc",
+          "url": "oracle://oracle.exemple.internal",
+          "port": "1521",
+          "db": "FREEPDB1",
+          "schema_db": "VENTES",
+          "table": "CLIENTS",
+          "user": "lecteur",
+          "password": "${secret:ora-v}",
+          "ssl_mode": "verify"
+        }
+      }
+    },
+    {
+      "id": "depot",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "sftp",
+          "options": {
+            "host": "sftp.meteo.example.fr",
+            "port": 22,
+            "username": "graal",
+            "password": "${secret:sftp-m}",
+            "host_key": "SHA256:hjwlXfjRgowPjljvW5onw3VwxXtxtafgb5WymBznFd4"
+          }
+        },
+        "structure": [
+          {
+            "name": "station",
+            "type": "str"
+          },
+          {
+            "name": "mois",
+            "type": "int32"
+          },
+          {
+            "name": "tmoy",
+            "type": "double"
+          }
+        ],
+        "object": {
+          "type": "csv",
+          "header": true,
+          "path": "/depot/normales.csv"
+        }
+      }
+    },
+    {
+      "id": "enquete",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "sftp",
+          "options": {
+            "host": "10.20.0.5",
+            "port": 2222,
+            "username": "collecte",
+            "private_key": "${secret:sftp-k}",
+            "host_key": "SHA256:hjwlXfjRgowPjljvW5onw3VwxXtxtafgb5WymBznFd4"
+          }
+        },
+        "structure": [
+          {
+            "name": "id",
+            "type": "int64"
+          },
+          {
+            "name": "poids",
+            "type": "double"
+          }
+        ],
+        "object": {
+          "type": "sas7bdat",
+          "path": "/depot/enquete",
+          "encoding": "latin-1"
+        }
+      }
+    },
+    {
+      "id": "archives",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "hdfs",
+          "options": {
+            "namenode": "namenode.lac.internal",
+            "http_port": 9870,
+            "rpc_port": 8020
+          }
+        },
+        "structure": [
+          {
+            "name": "id",
+            "type": "int64"
+          },
+          {
+            "name": "type",
+            "type": "str"
+          }
+        ],
+        "object": {
+          "type": "json",
+          "path": "/data/archives/2025.jsonl",
+          "lines": true
+        }
+      }
+    },
+    {
+      "id": "api",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "http",
+        "connector": {
+          "type": "http",
+          "options": {
+            "base_url": "https://odre.opendatasoft.com",
+            "auth": {
+              "type": "bearer",
+              "token": "${secret:odre-j}"
+            }
+          }
+        },
+        "object": {
+          "path": "/api/explore/v2.1/catalog/datasets/eco2mix-regional-cons-def/records",
+          "params": {
+            "lang": "fr",
+            "order_by": "date"
+          },
+          "records_path": "results",
+          "pagination": {
+            "type": "offset",
+            "param": "offset",
+            "limit_param": "limit",
+            "limit": 100
+          },
+          "max_pages": 50
+        },
+        "structure": [
+          {
+            "name": "code_insee_region",
+            "type": "str"
+          },
+          {
+            "name": "date",
+            "type": "str"
+          },
+          {
+            "name": "consommation",
+            "type": "double"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sas_s3",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "energie-demo",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "structure": [
+          {
+            "name": "id",
+            "type": "int64"
+          },
+          {
+            "name": "poids",
+            "type": "double"
+          }
+        ],
+        "object": {
+          "type": "sas7bdat",
+          "encoding": "cp1252",
+          "path": "brut/enquete.sas7bdat"
+        }
+      }
+    },
+    {
+      "id": "evenements",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "local"
+        },
+        "structure": [
+          {
+            "name": "id",
+            "type": "int64"
+          },
+          {
+            "name": "type",
+            "type": "str"
+          }
+        ],
+        "object": {
+          "type": "json",
+          "lines": true,
+          "path": "/data/evenements.jsonl"
+        }
+      }
+    },
+    {
+      "id": "cdc_clients",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "cdc",
+        "connector": {
+          "type": "postgresql_cdc",
+          "options": {
+            "url": "postgresql://pg-conso.energie-demo.internal",
+            "port": 5432,
+            "db": "conso",
+            "user": "replicateur",
+            "password": "${secret:pg-rep}",
+            "slot": "graal_slot",
+            "publication": "graal_pub",
+            "table": "public.clients",
+            "create": true
+          }
+        },
+        "structure": [
+          {
+            "name": "id",
+            "type": "int64"
+          },
+          {
+            "name": "nom",
+            "type": "str"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lecture_iceberg",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "iceberg",
+        "connector": {
+          "type": "iceberg",
+          "options": {
+            "table": "clients",
+            "namespace": "t_energie_demo"
+          }
+        },
+        "structure": [
+          {
+            "name": "id",
+            "type": "int64"
+          },
+          {
+            "name": "nom",
+            "type": "str"
+          }
+        ]
+      }
+    },
+    {
+      "id": "qualite",
+      "type": "expect",
+      "dependency": ["clients"],
+      "params": {
+        "checks": [
+          {
+            "check": "not_null",
+            "column": "id"
+          },
+          {
+            "check": "unique",
+            "columns": ["id"]
+          },
+          {
+            "check": "between",
+            "column": "montant",
+            "min": 0,
+            "max": 1000000
+          },
+          {
+            "check": "regex",
+            "column": "region",
+            "pattern": "^[A-Z]{2}$",
+            "severity": "warning"
+          },
+          {
+            "check": "row_count",
+            "min": 1
+          },
+          {
+            "check": "freshness",
+            "column": "maj",
+            "max_age_seconds": 86400,
+            "severity": "warning"
+          },
+          {
+            "check": "in_set",
+            "column": "region",
+            "values": ["BR", "NO", "OC"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "lac",
+      "type": "write",
+      "dependency": ["depot"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "hdfs",
+          "options": {
+            "namenode": "namenode.lac.internal",
+            "http_port": 9870,
+            "rpc_port": 8020,
+            "user": "graal"
+          }
+        },
+        "object": {
+          "type": "parquet",
+          "path": "/data/normales"
+        }
+      }
+    },
+    {
+      "id": "export_sftp",
+      "type": "write",
+      "dependency": ["enquete"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "sftp",
+          "options": {
+            "host": "sftp.meteo.example.fr",
+            "port": 22,
+            "username": "graal",
+            "password": "${secret:sftp-m}",
+            "host_key": "SHA256:hjwlXfjRgowPjljvW5onw3VwxXtxtafgb5WymBznFd4"
+          }
+        },
+        "object": {
+          "type": "json",
+          "path": "/export/enquete",
+          "lines": false
+        }
+      }
+    },
+    {
+      "id": "archives_sftp",
+      "type": "write",
+      "dependency": ["archives"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "sftp",
+          "options": {
+            "host": "sftp.meteo.example.fr",
+            "username": "graal",
+            "password": "${secret:sftp-m}",
+            "host_key": "SHA256:hjwlXfjRgowPjljvW5onw3VwxXtxtafgb5WymBznFd4"
+          }
+        },
+        "object": {
+          "type": "csv",
+          "header": true,
+          "path": "/export/archives.csv"
+        }
+      }
+    },
+    {
+      "id": "mesures",
+      "type": "write",
+      "dependency": ["api"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "energie-demo",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "object": {
+          "type": "json",
+          "lines": true,
+          "path": "curated/mesures"
+        }
+      }
+    },
+    {
+      "id": "sas_parquet",
+      "type": "write",
+      "dependency": ["sas_s3"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "energie-demo",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "object": {
+          "type": "parquet",
+          "mode": "overwrite",
+          "path": "curated/enquete"
+        }
+      }
+    },
+    {
+      "id": "evenements_out",
+      "type": "write",
+      "dependency": ["evenements"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "local"
+        },
+        "object": {
+          "type": "json",
+          "lines": false,
+          "path": "/data/sortie/evenements"
+        }
+      }
+    },
+    {
+      "id": "controle_cdc",
+      "type": "expect",
+      "dependency": ["cdc_clients"],
+      "params": {
+        "checks": [
+          {
+            "check": "not_null",
+            "column": "id"
+          },
+          {
+            "check": "in_set",
+            "column": "_op",
+            "values": ["c", "u", "d"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "copie",
+      "type": "write",
+      "dependency": ["lecture_iceberg"],
+      "params": {
+        "type": "iceberg",
+        "connector": {
+          "type": "iceberg",
+          "options": {
+            "table": "clients_copie"
+          }
+        },
+        "object": {
+          "type": "iceberg",
+          "mode": "overwrite"
+        }
+      }
+    },
+    {
+      "id": "entrepot",
+      "type": "write",
+      "dependency": ["qualite"],
+      "params": {
+        "type": "sql",
+        "connector": {
+          "type": "sql"
+        },
+        "object": {
+          "type": "jdbc",
+          "url": "postgresql://pg.exemple.internal",
+          "db": "dwh",
+          "table": "clients",
+          "user": "ecrivain",
+          "password": "${secret:pg-dwh}",
+          "ssl_mode": "require",
+          "mode": "append"
+        }
+      }
+    },
+    {
+      "id": "miroir",
+      "type": "write",
+      "dependency": ["controle_cdc"],
+      "params": {
+        "type": "iceberg",
+        "connector": {
+          "type": "iceberg",
+          "options": {
+            "table": "clients"
+          }
+        },
+        "object": {
+          "type": "iceberg",
+          "mode": "merge",
+          "keys": ["id"]
+        }
+      }
+    }
+  ]
+}

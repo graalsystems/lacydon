@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-ai-updates-0.2-agents.xml">
+
+    <!-- La gouvernance des agents (F8.3-F8.6, ADR 0080 §6) : une politique par jeton machine, les
+         actions en attente de validation humaine (corps scellé, empreinte), le fil des appels d'agents.
+         Listes et heures en JSON dans des colonnes TEXT. timestamptz (ADR 0031). Additive. -->
+    <changeSet author="graal" id="ai-agents-1-agent-policy">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="agent_policy"/>
+            </not>
+        </preConditions>
+        <createTable tableName="agent_policy">
+            <column name="id" type="VARCHAR(64)">
+                <constraints primaryKey="true" primaryKeyName="pk_agent_policy" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="principal_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT"/>
+            <column name="allowed_operations" type="TEXT"/>
+            <column name="allowed_projects" type="TEXT"/>
+            <column name="max_requests_per_hour" type="INTEGER"/>
+            <column name="active_hours" type="TEXT"/>
+            <column name="approval_operations" type="TEXT"/>
+            <column name="revoked" type="TIMESTAMPTZ"/>
+            <column name="revoked_by" type="VARCHAR(255)"/>
+            <column name="revoked_reason" type="TEXT"/>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="agent_policy" columnNames="tenant_id, principal_id" constraintName="uq_agent_policy_principal"/>
+    </changeSet>
+    <changeSet author="graal" id="ai-agents-2-agent-approval">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="agent_approval"/>
+            </not>
+        </preConditions>
+        <createTable tableName="agent_approval">
+            <column name="id" type="VARCHAR(64)">
+                <constraints primaryKey="true" primaryKeyName="pk_agent_approval" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="principal_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="policy_id" type="VARCHAR(64)"/>
+            <column name="operation_id" type="VARCHAR(255)"/>
+            <column name="method" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="path" type="VARCHAR(2048)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="query" type="TEXT"/>
+            <column name="body_sealed" type="TEXT"/>
+            <column name="fingerprint" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="content_type" type="VARCHAR(255)"/>
+            <column name="project_id" type="VARCHAR(255)"/>
+            <column name="status" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="requested" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="expires" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="decided_by" type="VARCHAR(255)"/>
+            <column name="decided_at" type="TIMESTAMPTZ"/>
+            <column name="comment" type="TEXT"/>
+            <column name="consumed_at" type="TIMESTAMPTZ"/>
+            <column name="outcome_status" type="INTEGER"/>
+            <column name="summary" type="TEXT"/>
+        </createTable>
+        <createIndex tableName="agent_approval" indexName="ix_agent_approval_status">
+            <column name="tenant_id"/>
+            <column name="status"/>
+            <column name="requested"/>
+        </createIndex>
+    </changeSet>
+    <changeSet author="graal" id="ai-agents-3-agent-activity">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="agent_activity"/>
+            </not>
+        </preConditions>
+        <createTable tableName="agent_activity">
+            <column name="id" type="VARCHAR(64)">
+                <constraints primaryKey="true" primaryKeyName="pk_agent_activity" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="principal_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="policy_id" type="VARCHAR(64)"/>
+            <column name="operation_id" type="VARCHAR(255)"/>
+            <column name="method" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="path" type="VARCHAR(2048)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)"/>
+            <column name="outcome" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reason" type="TEXT"/>
+            <column name="approval_id" type="VARCHAR(64)"/>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="agent_activity" indexName="ix_agent_activity_principal">
+            <column name="tenant_id"/>
+            <column name="principal_id"/>
+            <column name="created"/>
+        </createIndex>
+        <createIndex tableName="agent_activity" indexName="ix_agent_activity_created">
+            <column name="tenant_id"/>
+            <column name="created"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

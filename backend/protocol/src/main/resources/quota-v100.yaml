@@ -1,0 +1,183 @@
+openapi: 3.0.0
+info:
+  title: Quota API
+  description: Quota API
+  contact:
+    email: abc@layer.fr
+  license:
+    name: Proprietary
+  version: 0.0.1
+
+tags:
+  - name: quota
+
+paths:
+
+  /quotas:
+    get:
+      tags:
+        - quota
+      summary: Retrieve all quotas
+      operationId: findQuotas
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.quota+json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Quota"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+  /quotas/{key}:
+    get:
+      tags:
+        - quota
+      summary: Find quota by key
+      operationId: findQuotaByKey
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: key
+          in: path
+          description: Key of the quota
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.quota+json:
+              schema:
+                $ref: "#/components/schemas/Quota"
+        400:
+          description: Bad Request
+        404:
+          description: Quota not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+security:
+  - internal:
+      - openid
+      - profile
+
+components:
+  securitySchemes:
+    internal:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: http://localhost
+          scopes:
+            openid: openid
+            profile: profile
+
+  schemas:
+
+    Quota:
+      type: object
+      properties:
+        id:
+          type: string
+        key:
+          type: string
+        level:
+          type: string
+        scope:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        sku:
+          type: string
+        limit:
+          type: number
+        current:
+          type: number
+        created:
+          type: string
+          format: "date-time"
+        updated:
+          type: string
+          format: "date-time"

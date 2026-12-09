@@ -1,0 +1,100 @@
+id;tenant_id;name;description;type;location;country;target;created;updated;labels;allowed_instance_types;metadata
+default;;Demo Local;;local;@home;fr;'{
+    "namespace": "default",
+    "mode": "kubeconfig",
+    "type": "kubernetes",
+    "subtype": "baremetal",
+    "kubeconfig": "file:${user.home}/.kube/config",
+    "context": "docker-desktop",
+    "metadata": {
+    }
+}';2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+}';'[
+    "Standard_Development_D0_v1",
+    "Standard_Development_D1_v1",
+    "Standard_Development_D2_v1",
+    "Standard_General_G0_v1",
+    "Standard_General_G1_v1",
+    "Standard_General_G2_v1",
+    "Standard_Memory_M0_v1",
+    "Standard_Memory_M1_v1",
+    "Standard_Memory_M2_v1",
+    "Standard_Compute_C0_v1",
+    "Standard_Compute_C1_v1",
+    "Standard_Compute_C2_v1"
+]';'{
+    "logging-type": "local",
+    "metric-storage-type": "victoriametrics",
+    "spark-history-server-url": "http://localhost/",
+
+    "spark-blob-storage-type": "s3",
+    "spark-blob-storage-access-id": "${S3_ACCESS_KEY_ID}",
+    "spark-blob-storage-access-secret": "${S3_SECRET_ACCESS_KEY}",
+    "spark-blob-storage-region": "us-east-1",
+    "spark-blob-storage-bucket": "spark",
+    "spark-blob-storage-path-style-access": "true",
+    "spark-blob-storage-ssl": "false",
+    "spark-blob-storage-endpoint-internal": "http://localhost:9000",
+    "spark-blob-storage-endpoint": "http://localhost:9000",
+
+    "custom-blob-storage-endpoint-internal": "http://localhost:9000"
+}'
+unused;an-unknown-tenant;Private Local;;private;@home;fr;'{
+    "namespace": "default",
+    "mode": "kubeconfig",
+    "type": "kubernetes",
+    "subtype": "baremetal",
+    "kubeconfig": "file:${user.home}/.kube/config",
+    "context": "docker-desktop",
+    "metadata": {
+    }
+}';2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+}';'[
+    "Standard_Development_D0_v1",
+    "Standard_Development_D1_v1",
+    "Standard_Development_D2_v1",
+    "Standard_General_G0_v1",
+    "Standard_General_G1_v1",
+    "Standard_General_G2_v1",
+    "Standard_Memory_M0_v1",
+    "Standard_Memory_M1_v1",
+    "Standard_Memory_M2_v1",
+    "Standard_Compute_C0_v1",
+    "Standard_Compute_C1_v1",
+    "Standard_Compute_C2_v1"
+]';'{
+    "logging-type": "loki",
+    "logging-endpoint": "https://logging.dev.client.graal.systems",
+    "logging-username": "admin",
+    "logging-password": "${LOKI_PASSWORD}",
+
+    "spark-history-server-url": "http://shs.dev.client.graal.systems/",
+
+    "spark-blob-storage-type": "s3",
+    "spark-blob-storage-access-id": "${S3_ACCESS_KEY_ID}",
+    "spark-blob-storage-access-secret": "${S3_SECRET_ACCESS_KEY}",
+    "spark-blob-storage-region": "us-east-1",
+    "spark-blob-storage-bucket": "eventlogs",
+    "spark-blob-storage-path-style-access": "true",
+    "spark-blob-storage-ssl": "false",
+    "spark-blob-storage-endpoint-internal": "https://s3-api.dev.client.graal.systems",
+    "spark-blob-storage-endpoint": "https://s3-api.dev.client.graal.systems",
+
+    "custom-blob-storage-endpoint-internal": "https://s3-api.dev.client.graal.systems"
+}'
+no-visible;xxxxx;Should not be visisble;;local;@home;fr;'{
+    "namespace": "default",
+    "mode": "kubeconfig",
+    "type": "kubernetes",
+    "subtype": "baremetal",
+    "kubeconfig": "file:${user.home}/.kube/config",
+    "context": "docker-desktop",
+    "metadata": {
+    }
+}';2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+}';'[
+    "Standard_Development_D0_v1"
+]';'{
+    "logging-type": "local",
+    "metric-storage-type": "victoriametrics"
+}'

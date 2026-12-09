@@ -1,0 +1,4 @@
+#!/bin/sh
+# Le pont YARN : GRAAL_YARN_TOKEN_KEY et GRAAL_API_INTERNAL_URL par l'environnement (jamais en argument).
+set -eu
+exec java -XX:MaxRAMPercentage=70 -cp "/opt/graal/yarn-bridge/lib/*:$(hadoop classpath)" graal.systems.yarn.Bridge

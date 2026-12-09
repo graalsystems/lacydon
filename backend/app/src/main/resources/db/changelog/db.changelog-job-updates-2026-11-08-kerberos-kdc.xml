@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-08-kerberos-kdc.xml">
+
+    <!-- 2026-11-08, lot KG1 : le KDC Kerberos GÉRÉ d'un locataire (un seul par locataire) et ses principaux. La clé racine
+         d'où le KDC dérive sa base n'est jamais ici : `root_secret_id` désigne le secret SCELLÉ du coffre du locataire.
+         Tables ADDITIVES, timestamptz d'emblée (ADR 0031). Rollback : supprimer les tables. -->
+    <changeSet author="graal" id="updates-2026-11-08-kerberos-kdc">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="kerberos_kdc"/>
+            </not>
+        </preConditions>
+        <createTable tableName="kerberos_kdc">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_kerberos_kdc" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false" unique="true" uniqueConstraintName="uq_kerberos_kdc_tenant"/>
+            </column>
+            <column name="infrastructure_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="realm" type="VARCHAR(63)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="root_secret_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createTable tableName="kerberos_principal">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_kerberos_principal" nullable="false"/>
+            </column>
+            <column name="kdc_id" type="VARCHAR(255)">
+                <constraints nullable="false" foreignKeyName="fk_kerberos_principal_kdc" references="kerberos_kdc(id)" deleteCascade="true"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kind" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)"/>
+            <column name="kvno" type="INT" defaultValueNumeric="1">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="kerberos_principal" columnNames="kdc_id, name" constraintName="uq_kerberos_principal_name"/>
+        <createIndex tableName="kerberos_principal" indexName="ix_kerberos_principal_tenant">
+            <column name="tenant_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="kerberos_principal"/>
+            <dropTable tableName="kerberos_kdc"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Une connexion hdfs ou hive-metastore dont l'identité Kerberos vient du KDC géré du locataire. Colonne ADDITIVE,
+         fausse par défaut (jamais rendue fausse : NON_EMPTY). Rollback : la supprimer. -->
+    <changeSet author="graal" id="updates-2026-11-08-kerberos-managed-connection">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="data_connection" columnName="kerberos_managed"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="data_connection">
+            <column name="kerberos_managed" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="data_connection" columnName="kerberos_managed"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -1,0 +1,26 @@
+# Configuration de l'agent. Aucun secret : la clé du device naît sur le PVC ; le code d'enrôlement
+# arrive par le Secret facultatif `graal-edge-enroll` (clé `code`), un proxy avec identifiants par le
+# Secret facultatif `graal-edge-proxy` (clé `proxy`) — voir deployment.yaml.
+# install.sh (GET /api/v1/edge/install.sh) ÉCRIT cette ConfigMap lui-même (`kubectl create configmap
+# --from-file`) ; ce fichier sert l'installation à la main : remplacer ${GRAAL_API_URL} (envsubst)
+# avant `kubectl apply -k`.
+#   ca.pem   (clé facultative) : CA d'entreprise, ajoutée au magasin de l'image (`ca_file:`).
+#   mqtt-url (clé facultative) : informative ; l'URL MQTT vient de la réponse d'enrôlement.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: graal-edge-agent-config
+  namespace: graal-edge
+  labels:
+    app.kubernetes.io/name: graal-edge-agent
+    app.kubernetes.io/part-of: graal
+data:
+  edge-agent.yaml: |
+    api_url: ${GRAAL_API_URL}
+    state_dir: /var/lib/graal-edge
+    policy_file: /etc/graal/policy.yaml
+    run_namespace: graal-run
+    runner_service_account: graal-edge-runner
+    # device_name: "atelier-lyon-1"           # nom du site (défaut : nom du pod)
+    # proxy: http://proxy.site.local:3128     # proxy d'entreprise (CONNECT), sinon sortie directe 443
+    # ca_file: /etc/graal/ca.pem              # CA d'entreprise, en plus du magasin de l'image

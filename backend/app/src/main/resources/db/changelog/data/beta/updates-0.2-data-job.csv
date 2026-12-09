@@ -1,0 +1,45 @@
+id;tenant_id;identity_id;scope;project_id;name;description;max_retries;notifications;options;parameters;schedule;timeout_seconds;created;updated;labels;metadata
+examples-bash-1;68e69fda-84f0-11ec-a8a3-0242ac120002;91d3fe9a-f3d1-4bf2-bca0-003b4b9b90c9;user;examples;Hello world;Run a simple Hello World;1;;'{
+			"type": "bash",
+			"instance_type": "Standard_General_G0_v1",
+			"docker_image": "docker.io/library/ubuntu:latest",
+            "lines": ["echo Hello","sleep 10","echo World"]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{}';'{
+  "key": "value"
+}'
+examples-bash-2;68e69fda-84f0-11ec-a8a3-0242ac120002;91d3fe9a-f3d1-4bf2-bca0-003b4b9b90c9;user;examples;Long running in bash;A relative long processing in Bash;1;;'{
+            "type": "bash",
+			"instance_type": "Standard_General_G0_v1",
+            "docker_image": "docker.io/library/ubuntu:latest",
+            "lines": [
+                "for (( i = 1 ; i <= 50 ; i++ ));",
+                "    do",
+                "    sleep 2",
+                "    echo Hop $i",
+                "done"
+            ]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{}';'{
+  "key": "value"
+}'
+lbc-examples-bash-1;957f3e66-84f1-11ec-a8a3-0242ac120002;91d3ge9a-f3d1-4bf2-bca1-003b4b9b90c9;user;examples;Hello world;Run a simple Hello World;1;;'{
+			"type": "bash",
+			"instance_type": "Standard_General_G0_v1",
+			"docker_image": "docker.io/library/ubuntu:latest",
+            "lines": ["echo Hello","sleep 10","echo World"]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{}';'{
+  "key": "value"
+}'
+lbc-examples-bash-2;957f3e66-84f1-11ec-a8a3-0242ac120002;91d3ge9a-f3d1-4bf2-bca1-003b4b9b90c9;user;examples;Long running in bash;A relative long processing in Bash;1;;'{
+            "type": "bash",
+			"instance_type": "Standard_General_G0_v1",
+            "docker_image": "docker.io/library/ubuntu:latest",
+            "lines": [
+                "for (( i = 1 ; i <= 50 ; i++ ));",
+                "    do",
+                "    sleep 2",
+                "    echo Hop $i",
+                "done"
+            ]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{}';'{
+  "key": "value"
+}'

@@ -1,0 +1,263 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-0.5.xml">
+
+    <!--
+    table and field naming convention: singular, hungarian case (lower case separated by '_'. ex: table 'roles', column 'userid' or 'detailed_message'
+    id are generated from:
+    - Sequence: <<sequence>>-0-sequence
+    - Table: <<table>>-1-table
+    - Index: <<table>>-2-index-<<index number>>
+    - Constraint: <<table>>-3-constraint-<<constraint number>>
+    - Foreign key: <<table>>-4-fk-<<foreign key number>>
+
+    More on: http://www.sqlstyle.guide/
+     -->
+
+    <!-- Instance type -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.5-instance_type-1-table">
+        <createTable tableName="instance_type">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_instance_type_id"/>
+            </column>
+            <column name="cpus" type="DECIMAL">
+                <constraints nullable="false"/>
+            </column>
+            <column name="family" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="generation" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="gpus" type="INTEGER">
+                <constraints nullable="true"/>
+            </column>
+            <column name="gpu_memory" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="memory" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="storage" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Workspace -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.5-workspace-1-table">
+        <createTable tableName="workspace">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_workspace_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="infrastructure_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="instance_type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Add favorite for project -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.5-project-2-table-favorite">
+        <addColumn tableName="project">
+            <column name="favorite" type="BOOLEAN">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="project">
+            <column name="favorite" value="false"/>
+        </update>
+        <addNotNullConstraint tableName="project" columnName="favorite" columnDataType="BOOLEAN"/>
+    </changeSet>
+
+    <!-- Add badge for project -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.5-project-2-table-badge">
+        <addColumn tableName="project">
+            <column name="badge" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="project">
+            <column name="badge" valueComputed="concat('#',lpad(to_hex(round(random() * 10000000)::int4),6,'0'))"/>
+        </update>
+        <addNotNullConstraint tableName="project" columnName="badge" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <!-- Add type for workspace -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.5-workspace-2-table-type">
+        <addColumn tableName="workspace">
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="workspace">
+            <column name="type" value="vscode"/>
+        </update>
+        <addNotNullConstraint tableName="workspace" columnName="type" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <!-- Add version for workspace -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.5-workspace-2-table-version">
+        <addColumn tableName="workspace">
+            <column name="version" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="workspace">
+            <column name="version" value="1.2.2"/>
+        </update>
+        <addNotNullConstraint tableName="workspace" columnName="version" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <!-- Device -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.5-device-1-table">
+        <createTable tableName="device">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_device_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="labels" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+
+            <column name="location" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="country" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="target" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="allowed_instance_types" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="public_key" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Enrollment -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.5-enrollment-1-table">
+        <createTable tableName="enrollment">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_enrollment_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="device_certificate" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="platform_public_key" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Remove constraint infrastructure_id for run -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.5-run-2-table">
+        <dropNotNullConstraint tableName="run" columnName="infrastructure_id" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <!-- Add device_id for run -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.5-run-2-table-device_id">
+        <addColumn tableName="run">
+            <column name="device_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="updates-0.5-data-0-infrastructure">
+        <sql endDelimiter=";">
+            DELETE FROM
+                ${database.defaultSchemaName}.event a
+                USING ${database.defaultSchemaName}.event b
+            WHERE
+                a.at >= b.at
+                AND a.tenant_id = b.tenant_id
+                AND a.object_id = b.object_id
+                AND a.object_type = b.object_type
+                AND a.type = b.type;
+        </sql>
+    </changeSet>
+
+    <!-- Add unique constraint for event -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.5-event-3-uc">
+        <addUniqueConstraint columnNames="tenant_id,object_id,object_type,type,at"
+                             tableName="event"
+                             constraintName="event_3_constraint_1"/>
+    </changeSet>
+
+</databaseChangeLog>

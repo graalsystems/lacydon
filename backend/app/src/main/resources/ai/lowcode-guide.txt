@@ -1,0 +1,40 @@
+Graphe low-code graal : {"id": "<identifiant>", "tasks": [<tâche>…]}.
+Chaque tâche : {"id": "<identifiant unique>", "type": "<type>", "dependency": ["<id des tâches amont>"], "params": {…}}.
+Les identifiants S3 ne s'écrivent JAMAIS en clair : access_key "${AWS_ACCESS_KEY_ID}", secret_key "${AWS_SECRET_ACCESS_KEY}", endpoint "${AWS_ENDPOINT_URL}".
+Types de tâche et leurs params (? = facultatif) :
+- aggregation: {"aggregations": [{"columns": …, "type"?: …} OR {"columns": …, "type"?: …} OR {"columns": …, "type"?: …} OR {"columns": …, "type"?: …} OR {"columns": …, "type"?: …}], "group_columns": [string]}
+- cast: {"columns": [{"name": string, "type": int32|int64|str|bool|double|vector}]} (vector = liste de float32 de dimension fixe, texte JSON « [0.1, 0.2] » ou liste ; Pandas et PySpark seulement)
+- compute: {"column": string, "expression": {"name": string, "type"?: "column"} OR {"type"?: "literal", "value": … OR …} OR {"left": … OR … OR …, "right": … OR … OR …, "type": add|subtract|multiply|divide}}
+- date_part: {"column": string, "output": string, "part": year|quarter|month|day}
+- distinct: {"columns"?: [string]}
+- drop: {"columns": [string]}
+- drop_null: {"columns": [string], "how"?: any|all}
+- explode: {"column": string, "separator": string}
+- fill_null: {"values": {}}
+- filter: {"left": string, "right": string, "type"?: "greater_or_equal"} OR {"left": string, "right": string, "type"?: "less_or_equal"} OR {"left": string, "right": string, "type"?: "greater"} OR {"left": string, "right": string, "type"?: "not_equal"} OR {"left": string, "right": string, "type"?: "less"} OR {"left": string, "right"?: string, "type"?: "not_null"}
+- join: {"columns": [{}], "join_type": string}
+- limit: {"n": integer}
+- order: {"columns": [{}]}
+- pivot: {"aggregation"?: sum|mean|min|max|count, "index": [string], "pivot_column": string, "pivot_values": [string], "value_column": string}
+- predict_model: {}
+- print: {"number_of_lines"?: integer}
+- read: {"connector": {"options": …, "type"?: …} OR {"options": …, "type"?: …} OR {"type"?: …}, "object": {"delimiter"?: …, "header"?: …, "path": …, "separator"?: …, "type"?: …} OR {"path": …, "type"?: …}, "structure"?: […], "type"?: "file"} OR {"connector": {"options"?: …, "type"?: …} OR {"options"?: …, "type"?: …}, "object": {"db": string, "password": string, "port"?: string, "schema_db"?: string, "table": string, "type"?: "jdbc", "url": string, "user": string}, "structure"?: […], "type"?: "sql"} OR {"connector": {"options": …, "type"?: …} OR {"type"?: …}, "object": {"path": …, "type"?: …} OR {"path": …, "type"?: …}, "type"?: "model"}
+- rename: {"new_name": string, "old_name": string}
+- sample: {"fraction": number, "seed"?: integer}
+- select: {"columns": [string]}
+- string: {"column": string, "operation": upper|lower|trim, "output"?: string}
+- train_model: {"features_column": [string], "max_depth": integer, "model"?: "random_forest", "number_trees": integer, "predict_column": string, "seed"?: integer, "test_size": number}
+- union: {"distinct"?: boolean}
+- unpivot: {"id_columns"?: [string], "value_column"?: string, "value_columns": [string], "variable_column"?: string}
+- window: {"column"?: string, "function": row_number|rank|dense_rank|cumulative_sum, "order_by": [{}], "output": string, "partition_by"?: [string]}
+- write: {"connector": {"options": …, "type"?: …} OR {"options": …, "type"?: …} OR {"type"?: …}, "object": {"compression"?: …, "delimiter"?: …, "header"?: …, "index"?: …, "path": …, "separator"?: …, "type"?: …} OR {"compression"?: …, "mode"?: …, "partition_by"?: …, "path": …, "type"?: …}, "structure"?: […], "type"?: "file"} OR {"connector": {"options"?: …, "type"?: …} OR {"options"?: …, "type"?: …}, "object": {"db": string, "password": string, "port"?: string, "schema_db"?: string, "table": string, "type"?: "jdbc", "url": string, "user": string}, "structure"?: […], "type"?: "sql"} OR {"connector": {"options": …, "type"?: …} OR {"type"?: …}, "object": {"path": …, "type"?: …} OR {"path": …, "type"?: …}, "type"?: "model"}
+Magasins gérés (read et write ; Pandas et PySpark seulement) : le connecteur ne porte QUE {"type": "neo4j"|"qdrant"|"milvus"|"opensearch", "options": {"connection": "<UUID d'une connexion du projet>"}} — jamais d'hôte, de port, d'utilisateur ni de secret ; graal lie la connexion au run. Une tâche write exige que l'identité du job ait /datastore/edit sur le magasin. Noms (label, propriété, collection, index, champ) : lettres, chiffres, « _ » ; filtre = l'arbre d'opérateurs de la tâche filter (and, or, not, equal, not_equal, less, less_or_equal, greater, greater_or_equal, between, in, like, not_null).
+- read neo4j: {"type": "neo4j", "connector": {"type": "neo4j", "options": {"connection": uuid}}, "object": {"database"?: "neo4j", "mode": "nodes", "label": string, "properties"?: [string], "limit"?: integer} OR {"mode": "relationships", "relationship": string, "from_label": string, "from_key": string, "to_label": string, "to_key": string, "properties"?: [string]}, "structure"?: […]}
+- write neo4j: {"type": "neo4j", "connector": …, "object": {"mode": "nodes", "label": string, "key": string, "properties"?: [string], "batch_size"?: integer, "create_constraint"?: boolean} OR {"mode": "relationships", "relationship": string, "from_label": string, "from_key": string, "to_label": string, "to_key": string, "source_column": string, "target_column": string}}
+- read qdrant: {"type": "qdrant", "connector": …, "object": {"collection": string, "with_vectors"?: boolean, "fields"?: [string], "limit"?: integer, "id_column"?: string, "vector_column"?: string, "filter"?: {…}}, "structure"?: [{"name": string, "type": "vector"}…]}
+- write qdrant: {"type": "qdrant", "connector": …, "object": {"collection": string, "id_column": string, "vector_column": string, "dimension": integer, "distance"?: "Cosine"|"Dot"|"Euclid", "replication_factor"?: integer, "mode"?: "upsert"|"overwrite", "payload"?: [string], "batch_size"?: integer}}
+- read milvus: {"type": "milvus", "connector": …, "object": {"collection": string, "output_fields"?: [string], "limit"?: integer (≤ 16384), "filter"?: {…}}}
+- write milvus: {"type": "milvus", "connector": …, "object": {"collection": string, "id_column": string, "vector_column": string, "dimension": integer, "metric"?: "COSINE"|"L2"|"IP", "index"?: "AUTOINDEX"|"HNSW", "mode"?: "upsert"|"insert"|"overwrite", "batch_size"?: integer}}
+- read opensearch: {"type": "opensearch", "connector": …, "object": {"index": string, "fields"?: [string], "id_column"?: string, "limit"?: integer, "filter"?: {…}}}
+- write opensearch: {"type": "opensearch", "connector": …, "object": {"index": string, "id_column"?: string, "mode"?: "index"|"create"|"upsert", "vector_column"?: string, "dimension"?: integer, "batch_size"?: integer}}
+Une écriture vectorielle (qdrant, milvus, opensearch avec vector_column) exige une colonne de type vector : la produire par un cast {"columns": [{"name": "emb", "type": "vector"}]}.

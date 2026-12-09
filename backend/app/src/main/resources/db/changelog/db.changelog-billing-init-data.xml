@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-billing-init-data.xml">
+
+    <!-- Price -->
+    <changeSet author="Vincent DEVILLERS" id="init-data-price">
+        <validCheckSum>ANY</validCheckSum>
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.price</sqlCheck>
+        </preConditions>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/init-data-price.csv"
+                quotchar="'"
+                separator=";"
+                tableName="price">
+            <column name="id" type="STRING"/>
+            <column name="product_type" type="STRING"/>
+            <column name="product_reference" type="STRING"/>
+            <column name="amount" type="NUMERIC"/>
+            <column name="currency" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="update-0.1-data-price">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/update-0.1-data-price.csv"
+                quotchar="'"
+                separator=";"
+                tableName="price">
+            <column name="id" type="STRING"/>
+            <column name="product_type" type="STRING"/>
+            <column name="product_reference" type="STRING"/>
+            <column name="amount" type="NUMERIC"/>
+            <column name="currency" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="update-0.2-data-price">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/update-0.2-data-price.csv"
+                quotchar="'"
+                separator=";"
+                tableName="price">
+            <column name="id" type="STRING"/>
+            <column name="product_type" type="STRING"/>
+            <column name="product_reference" type="STRING"/>
+            <column name="amount" type="NUMERIC"/>
+            <column name="currency" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Subscription -->
+    <changeSet author="Vincent DEVILLERS" id="init-data-subscription">
+        <validCheckSum>ANY</validCheckSum>
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.subscription</sqlCheck>
+        </preConditions>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/init-data-subscription.csv"
+                quotchar="'"
+                separator=";"
+                tableName="subscription">
+            <column name="id" type="STRING"/>
+            <column name="tenant_id" type="STRING"/>
+            <column name="company" type="STRING"/>
+            <column name="contact" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+</databaseChangeLog>

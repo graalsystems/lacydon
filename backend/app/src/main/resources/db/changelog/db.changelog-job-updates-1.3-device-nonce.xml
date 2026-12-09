@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.3-device-nonce.xml">
+
+    <!--
+    ADR 0027 M1, dette 38 de backend/CLAUDE.md, audit R3.6 : le registre des nonces des requêtes
+    signées d'un device quitte le cache Guava de DeviceRequestVerifier, local à la réplique. À deux
+    répliques, une requête capturée puis rejouée vers l'AUTRE réplique dans la fenêtre de validité
+    passait. Table ADDITIVE ; la clé primaire (device_id, nonce) fait le refus, atomiquement.
+    Purge par R2dbcDeviceNonceRepositoryAdapterImpl (lignes plus vieilles que deux fois la fenêtre).
+    -->
+    <changeSet author="graal" id="updates-1.3-device-nonce-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="device_nonce"/>
+            </not>
+        </preConditions>
+        <createTable tableName="device_nonce">
+            <column name="device_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="nonce" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="seen_at" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="device_nonce" columnNames="device_id,nonce" constraintName="pk_device_nonce"/>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-1.3-device-nonce-2-index-1">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="device_nonce" indexName="device_nonce_2_index_1"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="device_nonce" indexName="device_nonce_2_index_1">
+            <column name="seen_at"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

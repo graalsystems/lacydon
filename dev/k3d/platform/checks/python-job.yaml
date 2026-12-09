@@ -1,0 +1,84 @@
+# Porte J4 — un vrai job Python sur `graal-run`, en PodSecurity `restricted`.
+#
+# ── CE QUE CE FICHIER PROUVE, ET CE QU'IL NE PROUVE PAS ───────────────────────
+# Il prouve que le CHEMIN d'exécution tient : l'identité `graal-api` a le droit
+# de créer un Job dans `graal-run` (Role `graal-scheduler`), l'image de runtime
+# `graal-runtime/python` tourne sans root, sans capacité et avec un rootfs en
+# lecture seule, et le pod est ADMIS par PSA `restricted`.
+#
+# Il ne prouve PAS que le scheduler de graal-api sait l'écrire : le gabarit
+# `backend/system/extensions/kubernetes-scheduler/.../job.yaml.ftl` ne pose
+# AUCUN securityContext et demande `serviceAccountName: ${job.id}-sa`, un compte
+# de service par job que le Role `graal-scheduler` interdit de créer. Tel quel,
+# un job produit par le backend serait refusé deux fois. C'est le correctif S2/S4
+# du périmètre backend (macro securityContext + `TemplateComplianceTest`).
+#
+# Le job est créé AVEC LE KUBECONFIG DU SERVICEACCOUNT `graal-api`
+# (dev/k3d/graal-api.kubeconfig), pas avec l'admin du cluster : sinon on ne
+# vérifierait que PSA, jamais le RBAC.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: graal-run-python-check
+  namespace: graal-run
+  labels:
+    graal.systems/check: python-run
+    type: python
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        graal.systems/check: python-run
+        pod_type: main
+        type: python
+    spec:
+      # SA posé par la plateforme (platform/graal-runtime), jeton NON monté :
+      # un espace de travail exécute du code d'utilisateur.
+      serviceAccountName: graal-runner
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: main
+          image: ${RUNTIME_PYTHON_IMAGE}
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-c"]
+          args:
+            - |
+              import os, platform, sys, tempfile
+              import pandas as pd
+              df = pd.DataFrame({"n": [1, 2, 3]})
+              # Une écriture réelle : le rootfs est en lecture seule, seul
+              # /tmp (emptyDir) doit accepter l'octet.
+              p = os.path.join(tempfile.gettempdir(), "check.csv")
+              df.to_csv(p, index=False)
+              assert open(p).read().splitlines()[0] == "n"
+              print(f"graal-run-python-ok uid={os.getuid()} python={platform.python_version()} pandas={pd.__version__} sum={int(df.n.sum())}")
+              sys.stdout.flush()
+          env:
+            - name: HOME
+              value: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { cpu: "1", memory: 1Gi }
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi

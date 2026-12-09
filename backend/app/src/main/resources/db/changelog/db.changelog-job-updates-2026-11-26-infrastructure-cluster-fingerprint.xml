@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-26-infrastructure-cluster-fingerprint.xml">
+
+    <!-- 2026-11-26, revue sécurité de #954 (ADR 0114, lot K3), mineur 2 : l'EMPREINTE du cluster d'une infrastructure,
+         en clair (`in-cluster`, ou `sha256:<hex>` de l'URL de l'apiserver du contexte courant du kubeconfig ; jamais l'URL
+         elle-même), pour que la règle « namespace à cette seule infrastructure » d'une identité Kerberos `cluster-secret`
+         compare le couple (cluster, namespace) et non plus le seul nom du namespace. Posée à CHAQUE écriture de
+         l'infrastructure (`R2dbcInfrastructureRepositoryAdapterImpl`) ; AUCUN remplissage ici : le kubeconfig est scellé,
+         une migration ne l'ouvre pas. Une ligne d'avant, jamais réécrite, garde NULL et compte comme du même cluster
+         (prudence : un faux positif est un refus nommé) ; l'infrastructure de l'identité elle-même est recalculée de sa
+         cible ouverte. Changeset ADDITIF, sauté s'il est déjà là (MARK_RAN) ; rollback : retirer la colonne. -->
+    <changeSet author="graal" id="updates-2026-11-26-infrastructure-cluster-fingerprint">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="infrastructure" columnName="cluster_fingerprint"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="infrastructure">
+            <column name="cluster_fingerprint" type="VARCHAR(80)"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="infrastructure" columnName="cluster_fingerprint"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

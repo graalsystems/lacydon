@@ -1,0 +1,37 @@
+# deploy/keycloak — SURCOUCHE d'exemple : autorités de certification supplémentaires de Keycloak
+# (`global.graal.truststore`, 2026-11-28 ; ADR 0114, précision du 2026-11-27). Cas d'usage premier : l'autorité du
+# certificat LDAPS de votre Active Directory, pour une fédération LDAP « Active Directory » en `ldaps://`
+# (l'AD refuse la liaison simple en clair). Dev et prod de graal ne l'empilent pas.
+# À empiler sur votre profil (et, pour le SSO Windows, sur values-kerberos.example.yaml) :
+#   helm upgrade --install graal-keycloak deploy/keycloak --namespace graal \
+#     -f values-vanilla.example.yaml -f values-kerberos.example.yaml -f values-truststore.example.yaml
+# Ou, sans recopier le PEM dans un fichier de valeurs :
+#   --set global.graal.truststore.enabled=true --set-file 'global.graal.truststore.certificates.ad-ca\.pem=./ad-ca.pem'
+# Rendu contrôlé par deploy/check-charts.sh (14e couche) ; parcours prouvé en Docker par dev/smoke/sso-spnego.sh --ldap.
+# Guide : docs/guides/sso-windows-mono-locataire.md (§5.2).
+#
+# Chaque fichier est monté en lecture seule sous /opt/keycloak/truststores/<nom> et cité par KC_TRUSTSTORE_PATHS ;
+# Keycloak garde le magasin de la JVM (et le CA du ServiceAccount, conf/truststores) en plus. Keycloak ne relit son
+# magasin qu'au démarrage : redémarrez le StatefulSet après un changement.
+
+global:
+  graal:
+    truststore:
+      enabled: true
+      # SOURCE 1 (celle de cet exemple) : les certificats en valeurs. Ils sont PUBLICS : le chart les rend dans la
+      # ConfigMap `graal-keycloak-truststore` ; une clé privée est refusée au rendu. Remplacez le corps par l'autorité
+      # exportée de votre AD (certutil -ca.cert ad-ca.cer, puis openssl x509 -inform der -in ad-ca.cer -out ad-ca.pem).
+      certificates:
+        ad-ca.pem: |
+          -----BEGIN CERTIFICATE-----
+          REMPLACER-PAR-LE-CORPS-BASE64-DE-L-AUTORITE-DE-VOTRE-AD
+          -----END CERTIFICATE-----
+      # SOURCE 2 : votre ConfigMap (bundle d'entreprise, trust-manager…). Retirez `certificates` ci-dessus.
+      #   configMapName: bundle-entreprise
+      #   keys: [ca-bundle.pem]
+      # SOURCE 3 : votre Secret, créé PAR VOUS (jamais par ce chart) — ex. le `ca.crt` d'un Secret TLS ; seules les clés
+      # citées sont montées (`tls.key` n'en fait jamais partie : une clé `*.key` est refusée).
+      #   secretName: autorite-ad
+      #   keys: [ca.crt]
+      # Chemins absolus ajoutés à KC_TRUSTSTORE_PATHS (un magasin monté par vos soins ailleurs). Facultatif.
+      additionalPaths: []

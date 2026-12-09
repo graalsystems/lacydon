@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-05-run-external-ref.xml">
+
+    <!-- 2026-12-05 (calcul délégué par un agent externe) : run.external_ref, une référence LIBRE et bornée (256
+         caractères) que l'appelant pose au lancement pour retrouver son run (identifiant de son côté : demande,
+         élément de travail…). Jamais interprétée, jamais modifiée après la création (aucun UPDATE ne l'écrit).
+         Colonne ADDITIVE, nulle pour tous les runs existants ; l'index partiel ne coûte rien aux runs sans
+         référence. Rollback : retirer l'index puis la colonne. -->
+    <changeSet author="graal" id="2026-12-05-run-external-ref-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="run" columnName="external_ref"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="run">
+            <column name="external_ref" type="VARCHAR(256)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="run" columnName="external_ref"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="2026-12-05-run-external-ref-2-index">
+        <sql endDelimiter=";">
+            CREATE INDEX IF NOT EXISTS idx_run_tenant_external_ref
+                ON ${database.defaultSchemaName}.run (tenant_id, external_ref, created DESC)
+                WHERE external_ref IS NOT NULL;
+        </sql>
+        <rollback>
+            <sql endDelimiter=";">DROP INDEX IF EXISTS ${database.defaultSchemaName}.idx_run_tenant_external_ref;</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

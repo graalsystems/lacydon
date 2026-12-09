@@ -1,0 +1,5 @@
+id;tenant_id;type;source;target;ports;protocol;description;created;updated;metadata
+fb52c655-a5a3-4f9c-b3b5-729866046516;68e69fda-84f0-11ec-a8a3-0242ac120002;egress;internal;0.0.0.0/0;443;TCP;Internet;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+50c64ca4-2880-4b7b-86a1-aac364e674a2;68e69fda-84f0-11ec-a8a3-0242ac120002;egress;internal;0.0.0.0/0;9093;TCP;Internet;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+eb123aae-d514-449f-bdcd-025f7f1a02b4;68e69fda-84f0-11ec-a8a3-0242ac120002;ingress;164.79.76.189/32;internal;443;TCP;Allow only facing IP;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+49c4ce18-d8d8-455e-9d56-eb0c4c0b787c;68e69fda-84f0-11ec-a8a3-0242ac120002;ingress;84.57.0.0/16;internal;443;TCP;Allow other IPs;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'

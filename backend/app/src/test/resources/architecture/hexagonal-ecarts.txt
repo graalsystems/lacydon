@@ -1,0 +1,5 @@
+# Ecarts a l'architecture hexagonale des contextes (HexagonalArchitectureTest, module app) :
+#   R1 le domaine depend d'un adaptateur ; R2 l'API (modele, ports) depend du domaine ou d'un
+#   adaptateur ; R3 un adaptateur depend d'un autre adaptateur ; R4 une classe sous fr.layer.
+# Fige le 2026-09-28 : AUCUN — les modules Maven <contexte>/api, domain et extensions/* l'imposaient
+# par construction ; ce fichier prend le relais avant leur fusion (C8). La liste ne peut que baisser.

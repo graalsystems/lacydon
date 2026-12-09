@@ -1,0 +1,130 @@
+# ── COPIE de la ClusterPolicy `spilo-restricted` de la plateforme cible ──
+# (relevée le 2026-09-25, chantier bring-up ; seule la catégorie est neutralisée).
+# Ne pas diverger : quand l'original bouge, recopier.
+#
+# POURQUOI ELLE EST ICI. Le namespace `graal` est PSA `restricted` (miroir de
+# la plateforme hôte). Sans cette mutation, le StatefulSet rendu par l'opérateur Zalando
+# à partir de `deploy/postgres` NE CRÉE AUCUN POD — mesuré sur ce cluster k3d :
+#
+#   create Pod graal-postgres-cluster-0 in StatefulSet graal-postgres-cluster failed:
+#   pods "graal-postgres-cluster-0" is forbidden: violates PodSecurity "restricted:latest":
+#   allowPrivilegeEscalation != false, unrestricted capabilities,
+#   runAsNonRoot != true, seccompProfile
+#
+# Autrement dit : `deploy/postgres` a une DÉPENDANCE DURE à un moteur de mutation
+# à l'admission. Elle est satisfaite sur les clusters de la plateforme (Kyverno +
+# cette ClusterPolicy), elle ne l'est nulle part ailleurs. C'est ce que ce fichier
+# rend explicite pour k3d — et ce que `deploy/CLAUDE.md` ne disait pas.
+#
+# ClusterPolicy "spilo-restricted" — rend les pods PostgreSQL Zalando conformes
+# au niveau PodSecurity `restricted`, dans les seuls namespaces qui l'exigent.
+#
+# ┌─ POURQUOI UNE MUTATION PLUTÔT QU'UN RÉGLAGE DE L'OPÉRATEUR ────────────────┐
+# │ L'opérateur postgres v1.14.0 sait poser `runAsUser`, `runAsGroup` et       │
+# │ `fsGroup` (champs `spiloRunAs*` du CR), mais PAS le reste de ce que        │
+# │ `restricted` exige : `runAsNonRoot`, `seccompProfile` et `drop: ALL`       │
+# │ n'apparaissent NULLE PART dans pkg/cluster/k8sres.go — vérifié sur la      │
+# │ v1.14.0 le 2026-08-05. Sans mutation, un namespace hébergeant une base     │
+# │ Zalando plafonne donc à `baseline`, quoi qu'on écrive dans le CR.          │
+# └────────────────────────────────────────────────────────────────────────────┘
+#
+# Ce n'est pas une conformité de façade : une sonde spilo lancée avec exactement
+# ce contexte (CapBnd à zéro, seccomp RuntimeDefault, uid 101) a servi des
+# requêtes PostgreSQL normalement. Le seul comportement réservé au root dans
+# l'image est le job cron `renice`, et il est DÉJÀ ignoré faute de capacité
+# SYS_NICE — root ou pas.
+#
+# ┌─ LA PORTÉE EST LIÉE AU NIVEAU PSA, PAS À UNE LISTE ────────────────────────┐
+# │ Le `namespaceSelector` cible le label `pod-security.../enforce: restricted`│
+# │ que pose la plateforme hôte. Conséquence voulue : la mutation et l'exigence │
+# │ voyagent ENSEMBLE. Un tenant qu'on passe en `restricted` voit ses pods     │
+# │ Zalando durcis du même geste ; un tenant laissé en `baseline` n'est pas    │
+# │ touché. Aucune liste de namespaces à tenir à jour, donc rien qui puisse    │
+# │ diverger du niveau réellement appliqué.                                    │
+# │                                                                             │
+# │ Les bases PLATEFORME (keycloak, autres applications, …) sont               │
+# │ hors périmètre de fait : leurs namespaces ne sont pas en `restricted` et   │
+# │ ne peuvent pas l'être — `sentry` compte 82 pods non conformes venus du     │
+# │ chart amont. Le durcissement de ces bases-là passe par `spiloRunAs*` dans  │
+# │ leur propre chart, cluster par cluster.                                    │
+# └────────────────────────────────────────────────────────────────────────────┘
+#
+# ⚠️ `runAsNonRoot: true` SANS `runAsUser` ferait échouer le démarrage : le
+#    kubelet refuse un conteneur dont l'image tourne en uid 0. Les deux vont
+#    donc ensemble ici. 101/103 ne sont pas des valeurs au choix — ce sont l'uid
+#    et le gid embarqués par l'image spilo, et PGDATA leur appartient déjà
+#    (mode 700), ce qui évite tout chown de migration sur les volumes existants.
+#
+#    Cette policy pose `runAsUser` elle-même plutôt que de compter sur les
+#    champs du CR : elle reste ainsi suffisante pour un tenant dont le chart
+#    vit dans un autre dépôt, sans rien y changer.
+#
+# sync-wave 1 : après l'install des CRD Kyverno (wave 0), comme les autres.
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: spilo-restricted
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    policies.kyverno.io/title: "Spilo conforme au niveau restricted"
+    policies.kyverno.io/category: "multitenancy"
+    policies.kyverno.io/description: >-
+      Complète le contexte de sécurité des pods PostgreSQL Zalando avec ce que
+      l'opérateur ne sait pas émettre (runAsNonRoot, seccompProfile, drop ALL),
+      dans les namespaces dont le niveau PodSecurity est `restricted`.
+spec:
+  # ┌─ `Ignore` ET NON `Fail` — ajouté le 2026-08-13 ────────────────────────┐
+  # │ Kyverno met par défaut `failurePolicy: Fail` : si le webhook est        │
+  # │ injoignable, l'API refuse la création du pod. Pour une politique de     │
+  # │ MUTATION, c'est le mauvais arbitrage, et il devient dangereux le jour   │
+  # │ où le sélecteur de webhook couvre des namespaces qui ne sont pas des    │
+  # │ locataires — ce qui est le cas sur `build`, où il vise le label PSA     │
+  # │ `restricted` : tekton-pipelines, -resolvers et tekton-pr-gate. Une      │
+  # │ panne de Kyverno y bloquerait TOUTE création de pod, donc la CI.        │
+  # │                                                                          │
+  # │ En `Ignore`, la dégradation est locale et sûre : le pod Spilo est créé  │
+  # │ sans mutation, PodSecurity le refuse, le StatefulSet réessaie. La base  │
+  # │ ne démarre pas — visible, réversible — et rien d'autre n'est touché.    │
+  # │                                                                          │
+  # │ On échange donc « une panne de Kyverno arrête la CI » contre « une      │
+  # │ panne de Kyverno retarde le démarrage d'une base ». Le second est       │
+  # │ strictement préférable.                                                  │
+  # └──────────────────────────────────────────────────────────────────────────┘
+  failurePolicy: Ignore
+  # Mutation à l'admission uniquement : `background` ne muterait rien de vivant,
+  # il ne sert qu'aux règles de validation. Les pods DÉJÀ en place ne sont donc
+  # pas repris — ils le seront à leur prochaine recréation, qui est justement le
+  # geste de bascule (cf. §D du document des chantiers).
+  background: false
+  rules:
+    - name: harden-spilo-pods
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              selector:
+                matchLabels:
+                  application: spilo
+              namespaceSelector:
+                matchLabels:
+                  pod-security.kubernetes.io/enforce: restricted
+      mutate:
+        patchStrategicMerge:
+          spec:
+            securityContext:
+              runAsNonRoot: true
+              runAsUser: 101
+              runAsGroup: 103
+              fsGroup: 103
+              seccompProfile:
+                type: RuntimeDefault
+            containers:
+              # Ancre Kyverno : s'applique à TOUS les conteneurs. Les pods spilo
+              # n'en portent qu'un (`postgres`) et aucun initContainer, vérifié
+              # sur les trois clusters — mais l'ancre couvre d'avance un sidecar
+              # que l'opérateur ajouterait (exporter, sidecar de CR).
+              - (name): "*"
+                securityContext:
+                  allowPrivilegeEscalation: false
+                  capabilities:
+                    drop: ["ALL"]

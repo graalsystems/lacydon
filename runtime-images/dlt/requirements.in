@@ -1,0 +1,14 @@
+# Entrées directes de l'image dlt (ADR 0110) : le type de job `dlt` lance le code d'un dépôt git
+# (`PYTHONPATH`), sans image de client. dlt et ses extras pour les destinations courantes
+# (postgres, duckdb, filesystem/parquet), plus les bibliothèques qu'emploient les sources REST
+# ordinaires — ce qu'exige client360-extract (pyproject du 2026-11-05) : httpx, click,
+# psycopg, cryptography (RS256 du compte de service GA4), openpyxl + defusedxml (classeurs).
+# Versions = celles du uv.lock d'client360 au 2026-11-05 ; verrou complet : requirements.lock.
+dlt[postgres,duckdb,filesystem,parquet]==1.29.1
+httpx==0.28.1
+requests==2.34.2
+click==8.3.3
+psycopg[binary]==3.3.4
+cryptography==50.0.0
+openpyxl==3.1.5
+defusedxml==0.7.1

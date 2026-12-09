@@ -1,0 +1,36 @@
+# Écritures du contrat qui ne rendent ni 403, ni 404, ni 501 à un utilisateur du locataire SANS aucune
+# affectation (WritesRequireAPermissionTest, 2026-10-03). Une ligne = une exception VOULUE et justifiée.
+# Cette liste NE PEUT QUE BAISSER : une ligne dont le statut change fait échouer le test (la retirer).
+# méthode chemin<TAB>statut attendu<TAB>pourquoi
+#
+# — Écritures ouvertes par conception : l'appelant n'agit que pour lui-même.
+POST /graphs	201	brouillon de DAG personnel : le propriétaire est imposé (l'appelant) ; modifier ou supprimer exige d'en être propriétaire ou /tenant/admin
+POST /tickets	201	route publique (demande de support, même anonyme) ; modifier ou supprimer exige /tenant/admin
+POST /triggers/{triggerId}/hooks	401	webhook PUBLIC d'un déclencheur (ADR 0046) : sans jeton, contrôlé par la signature HMAC du corps ; tout refus rend le même 401
+POST /scim/v2/{tenantId}/Users	401	serveur SCIM PUBLIC d'un locataire (ADR 0121) : un JWT n'y est pas lu, seul le jeton SCIM du locataire l'ouvre ; tout refus rend le même 401
+PUT /scim/v2/{tenantId}/Users/{userId}	401	serveur SCIM PUBLIC d'un locataire (ADR 0121) : un JWT n'y est pas lu, seul le jeton SCIM du locataire l'ouvre ; tout refus rend le même 401
+PATCH /scim/v2/{tenantId}/Users/{userId}	401	serveur SCIM PUBLIC d'un locataire (ADR 0121) : un JWT n'y est pas lu, seul le jeton SCIM du locataire l'ouvre ; tout refus rend le même 401
+DELETE /scim/v2/{tenantId}/Users/{userId}	401	serveur SCIM PUBLIC d'un locataire (ADR 0121) : un JWT n'y est pas lu, seul le jeton SCIM du locataire l'ouvre ; tout refus rend le même 401
+POST /scim/v2/{tenantId}/Groups	401	serveur SCIM PUBLIC d'un locataire (ADR 0121) : un JWT n'y est pas lu, seul le jeton SCIM du locataire l'ouvre ; tout refus rend le même 401
+PUT /scim/v2/{tenantId}/Groups/{groupId}	401	serveur SCIM PUBLIC d'un locataire (ADR 0121) : un JWT n'y est pas lu, seul le jeton SCIM du locataire l'ouvre ; tout refus rend le même 401
+PATCH /scim/v2/{tenantId}/Groups/{groupId}	401	serveur SCIM PUBLIC d'un locataire (ADR 0121) : un JWT n'y est pas lu, seul le jeton SCIM du locataire l'ouvre ; tout refus rend le même 401
+DELETE /scim/v2/{tenantId}/Groups/{groupId}	401	serveur SCIM PUBLIC d'un locataire (ADR 0121) : un JWT n'y est pas lu, seul le jeton SCIM du locataire l'ouvre ; tout refus rend le même 401
+POST /search/history	200	son propre historique de recherche, et rien d'autre
+POST /client-errors	400	rapport d'erreur de la console (first-party, 2026-10-19) : tout appelant authentifié, qui ne parle que de sa propre session ; journalisé et compté, rien n'est écrit en base ; le corps du balayage (champs inconnus) est refusé en 400, un rapport valide rend 202 (ClientErrorHandlerTest)
+POST /applications	500	création ouverte, propriétaire imposé (l'appelant ; dette 22) ; 500 dans le harnais seulement : pas de Keycloak d'administration
+#
+# — Validation AVANT le contrôle de droit : le corps du balayage ne suffit pas à l'atteindre. Le contrôle
+#   qui suit la validation est nommé ; un corps valide sans droit y est refusé.
+POST /code?download	400	paramètres source/destination exigés ; le code n'est rendu qu'à l'identité du job (fix/lowcode-definition)
+POST /code?verify	400	paramètres exigés ; vérification d'un DAG, n'écrit rien
+POST /datawarehouses	400	validation ; puis /datawarehouse/create sur le locataire, ou sur le projet rattaché pour une base externe (ADR 0096, DataWarehouseManager)
+POST /datawarehouses/{datawarehouseId}/queries	400	requête exigée ; puis /datawarehouse/read (ADR 0020)
+POST /devices	400	enrôlement public, refusé sans signature valide (ADR 0027)
+POST /estimations	400	demandes exigées ; calcul de coût, n'écrit rien
+POST /history	400	historique de navigation de l'appelant lui-même
+POST /jobs/{jobId}/runs	400	validation ; puis /run/create sur le projet ou le job (JobManager.createRunForJob)
+POST /jobs/{jobId}/runs/{runId}/events	400	locataire du corps exigé ; puis administrateur de la plateforme seul (EventManager)
+POST /workflows/{workflowId}/runs/{runId}/events	400	locataire du corps exigé ; puis administrateur de la plateforme seul (EventManager)
+POST /libraries	400	locataire du harnais sans stockage (TENANT_CONFIGURATION_ERROR) ; dépôt ouvert : clé tirée au hasard, n'écrase rien (dette 59)
+POST /streams	400	validation ; puis /stream/create sur le locataire, ou sur le projet rattaché pour un flux externe (ADR 0096, StreamManager)
+POST /workspaces	400	validation ; puis /workspace/create (WorkspaceManager)

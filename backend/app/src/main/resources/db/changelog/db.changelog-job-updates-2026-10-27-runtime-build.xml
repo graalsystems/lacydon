@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-27-runtime-build.xml">
+
+    <!-- 2026-10-27 (ADR 0097, dette 53 rouverte) : construction d'image de runtime PAR LE LOCATAIRE.
+
+         runtime.tenant_id : le locataire propriétaire d'un runtime qu'il construit ; NULL = le catalogue de la
+         plateforme (tous les runtimes existants). La colonne avait été retirée en 0.2 (un runtime était
+         global) : un runtime construit par un locataire ne doit être vu que de lui.
+         runtime.project_id : le projet où vit le Job de construction (ses runs sont les builds).
+         runtime.base : le nom logique de l'image de base (table graal.runtime.images.<nom>).
+         runtime_version.image / build_id : l'image produite, épinglée par digest, et le run qui l'a produite.
+
+         Colonnes ADDITIVES et nullables ; rollback : les supprimer. -->
+    <changeSet author="graal" id="2026-10-27-runtime-build-1-runtime">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="runtime" columnName="tenant_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="runtime">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="base" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="runtime" columnName="tenant_id"/>
+            <dropColumn tableName="runtime" columnName="project_id"/>
+            <dropColumn tableName="runtime" columnName="base"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="2026-10-27-runtime-build-2-runtime-version">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="runtime_version" columnName="image"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="runtime_version">
+            <column name="image" type="VARCHAR(512)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="build_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="runtime_version" columnName="image"/>
+            <dropColumn tableName="runtime_version" columnName="build_id"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="2026-10-27-runtime-build-3-index">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="runtime" indexName="runtime_tenant_id_idx"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="runtime" indexName="runtime_tenant_id_idx">
+            <column name="tenant_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

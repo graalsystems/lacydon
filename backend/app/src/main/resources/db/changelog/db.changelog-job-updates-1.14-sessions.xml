@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.14-sessions.xml">
+
+    <!-- 2026-10-10 (ADR 0042 §5) : les sessions interactives (/sessions). Une session est portée par un
+         espace de travail de type `kernel` (s_system.workspace) : ses droits, son arrêt sur inactivité et
+         sa suppression sont ceux de l'espace. Table additive, dates en timestamptz (ADR 0031). -->
+    <changeSet author="graal" id="updates-1.14-session-1-table">
+        <createTable tableName="session">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_session_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="workspace_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kernel" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_time_used" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="session" indexName="session_tenant_idx">
+            <column name="tenant_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="session"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

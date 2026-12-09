@@ -1,0 +1,101 @@
+# Collecteur OpenTelemetry du profil local `observability` (dev/compose.yaml, service `lgtm`).
+#
+# REMPLACE /otel-lgtm/otelcol-config.yaml de l'image grafana/otel-lgtm 0.35.0 (collecteur
+# otelcol-contrib 0.161.0). Base : le fichier de l'image, recopié tel quel (récepteur OTLP,
+# exportateurs vers le Prometheus, le Tempo, le Loki et le Pyroscope internes) ; AJOUT : le
+# récepteur `prometheus/graal`, qui SCRAPE les trois composants de graal lancés sur l'hôte.
+# ⚠️ À rapprocher du fichier de l'image à chaque montée de tag :
+#   docker run --rm --entrypoint cat grafana/otel-lgtm:<tag> /otel-lgtm/otelcol-config.yaml
+#
+# Les cibles viennent de l'environnement du conteneur (GRAAL_OBS_*_TARGET, défauts dans
+# dev/compose.yaml) : `host.docker.internal` = l'hôte, via `extra_hosts: host-gateway`.
+# Les labels `namespace` et `container` reproduisent ceux du scrape en cluster (VMPodScrape) :
+# les tableaux de bord de deploy/graal/dashboards filtrent dessus, et ce sont les MÊMES fichiers.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+        cors:
+          allowed_origins:
+            - http://*
+  prometheus/collector:
+    config:
+      scrape_configs:
+        - job_name: "opentelemetry-collector"
+          scrape_interval: 1s
+          static_configs:
+            - targets: ["127.0.0.1:8888"]
+  prometheus/graal:
+    config:
+      scrape_configs:
+        # graal-api : l'actuator. En boucle locale, un seul port (GRAAL_MANAGEMENT_PORT vide) ;
+        # si on le sépare sur le poste, pointer GRAAL_OBS_API_TARGET sur le port de gestion.
+        - job_name: "graal-api"
+          scrape_interval: 15s
+          metrics_path: /actuator/prometheus
+          static_configs:
+            - targets: ["${env:GRAAL_OBS_API_TARGET}"]
+              labels: { namespace: graal, container: api }
+        # Moteur low-code (`uv run python -m etl.run`, port 8000) : starlette_exporter.
+        - job_name: "graal-lowcode"
+          scrape_interval: 15s
+          metrics_path: /metrics
+          static_configs:
+            - targets: ["${env:GRAAL_OBS_LOWCODE_TARGET}"]
+              labels: { namespace: graal, container: lowcode }
+        # Serveur MCP : listener séparé (GRAAL_MCP_METRICS_PORT). Joignable depuis le conteneur
+        # seulement si le serveur écoute sur toutes les interfaces (GRAAL_MCP_HOST=0.0.0.0).
+        - job_name: "graal-mcp"
+          scrape_interval: 15s
+          metrics_path: /metrics
+          static_configs:
+            - targets: ["${env:GRAAL_OBS_MCP_TARGET}"]
+              labels: { namespace: graal, container: mcp }
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+    path: "/ready"
+
+processors:
+  batch:
+
+exporters:
+  otlp_http/metrics:
+    endpoint: http://127.0.0.1:9090/api/v1/otlp
+    tls:
+      insecure: true
+  otlp_http/traces:
+    endpoint: http://127.0.0.1:4418
+    tls:
+      insecure: true
+  otlp_http/logs:
+    endpoint: http://127.0.0.1:3100/otlp
+    tls:
+      insecure: true
+  otlp_grpc/profiles:
+    endpoint: http://127.0.0.1:4040
+    tls:
+      insecure: true
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp_http/traces]
+    metrics:
+      receivers: [otlp, prometheus/collector, prometheus/graal]
+      processors: [batch]
+      exporters: [otlp_http/metrics]
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp_http/logs]
+    profiles:
+      receivers: [otlp]
+      exporters: [otlp_grpc/profiles]

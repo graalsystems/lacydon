@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-0.1-data.xml">
+
+    <!-- Run -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.1-data-run">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/updates-0.1-data-run.csv"
+                quotchar="'"
+                separator=";"
+                tableName="run">
+            <column name="tenant_id" type="STRING"/>
+            <column name="scope" type="STRING"/>
+            <column name="project_id" type="STRING"/>
+            <column name="job_id" type="STRING"/>
+            <column name="status" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="parameters" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Event -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.1-data-event">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/updates-0.1-data-event.csv"
+                quotchar="'"
+                separator=";"
+                tableName="event">
+            <column name="tenant_id" type="STRING"/>
+            <column name="type" type="STRING"/>
+            <column name="message" type="STRING"/>
+            <column name="object_type" type="STRING"/>
+            <column name="object_id" type="STRING"/>
+            <column name="at" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Quota -->
+    <changeSet author="Issame HAMAOUI" id="updates-0.1-data-quota">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/updates-0.1-data-quota.csv"
+                quotchar="'"
+                separator=";"
+                tableName="quota">
+            <column name="tenant_id" type="STRING"/>
+            <column name="key" type="STRING"/>
+            <column name="level" type="STRING"/>
+            <column name="scope" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="sku" type="STRING"/>
+            <column name="limit" type="NUMERIC"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Projects -->
+    <changeSet author="Vincent DEVILLERS" id="init-data-project">
+        <validCheckSum>ANY</validCheckSum>
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.project</sqlCheck>
+        </preConditions>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/updates-0.1-data-project.csv"
+                quotchar="'"
+                separator=";"
+                tableName="project">
+            <column name="tenant_id" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="scope" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="banner" type="STRING"/>
+            <column name="labels" type="STRING"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+
+    <!-- Bridge -->
+    <changeSet author="Vincent DEVILLERS" id="init-data-bridge">
+        <validCheckSum>ANY</validCheckSum>
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.bridge</sqlCheck>
+        </preConditions>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/updates-0.1-data-bridge.csv"
+                quotchar="'"
+                separator=";"
+                tableName="bridge">
+            <column name="tenant_id" type="STRING"/>
+            <column name="type" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="labels" type="STRING"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+</databaseChangeLog>

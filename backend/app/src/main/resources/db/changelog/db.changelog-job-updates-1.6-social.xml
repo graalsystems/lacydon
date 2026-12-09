@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.6-social.xml">
+
+    <!-- 2026-10-06, feat/social : le volet social du contrat (activités, commentaires, réactions,
+         abonnements), jusque-là en 501 par le repli du contrat. L'ancien service Python le gardait dans
+         Cassandra (keyspace timeline, une table par vue) ; ici quatre tables PostgreSQL, et la timeline
+         d'une ressource se calcule par requête au lieu d'être recopiée chez chaque abonné (fan-out).
+         Une activité porte sa cible, le parent direct de la cible (le projet d'un job, la base d'une
+         table) et son ancêtre (le projet, ou le catalogue d'une table) : la timeline d'un projet est
+         « cible, parent ou ancêtre = ce projet ». timestamptz d'emblée (ADR 0031). Additive. -->
+    <changeSet author="graal" id="updates-1.6-social-1-activity">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="activity"/>
+            </not>
+        </preConditions>
+        <createTable tableName="activity">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_activity" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="time" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="verb" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- NULL : une activité écrite par la plateforme (POST /activities sous le jeton plateforme). -->
+            <column name="actor_id" type="VARCHAR(255)"/>
+            <column name="target_type" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="target_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="parent_type" type="VARCHAR(32)"/>
+            <column name="parent_id" type="VARCHAR(255)"/>
+            <column name="ancestor_type" type="VARCHAR(32)"/>
+            <column name="ancestor_id" type="VARCHAR(255)"/>
+            <column name="data" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="activity" indexName="ix_activity_target">
+            <column name="tenant_id"/>
+            <column name="target_type"/>
+            <column name="target_id"/>
+            <column name="time"/>
+        </createIndex>
+        <createIndex tableName="activity" indexName="ix_activity_parent">
+            <column name="tenant_id"/>
+            <column name="parent_type"/>
+            <column name="parent_id"/>
+            <column name="time"/>
+        </createIndex>
+        <createIndex tableName="activity" indexName="ix_activity_ancestor">
+            <column name="tenant_id"/>
+            <column name="ancestor_type"/>
+            <column name="ancestor_id"/>
+            <column name="time"/>
+        </createIndex>
+        <createIndex tableName="activity" indexName="ix_activity_actor">
+            <column name="tenant_id"/>
+            <column name="actor_id"/>
+            <column name="time"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-1.6-social-2-comment">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="activity_comment"/>
+            </not>
+        </preConditions>
+        <createTable tableName="activity_comment">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_activity_comment" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="activity_id" type="VARCHAR(255)">
+                <constraints nullable="false" foreignKeyName="fk_activity_comment_activity"
+                             referencedTableName="activity" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="user_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="comment" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="activity_comment" indexName="ix_activity_comment_activity">
+            <column name="tenant_id"/>
+            <column name="activity_id"/>
+            <column name="created"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- Une réaction par utilisateur et par activité, comme dans l'ancien service : réagir autrement
+         remplace la réaction précédente. -->
+    <changeSet author="graal" id="updates-1.6-social-3-reaction">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="activity_reaction"/>
+            </not>
+        </preConditions>
+        <createTable tableName="activity_reaction">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="activity_id" type="VARCHAR(255)">
+                <constraints nullable="false" foreignKeyName="fk_activity_reaction_activity"
+                             referencedTableName="activity" referencedColumnNames="id" deleteCascade="true"/>
+            </column>
+            <column name="user_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reaction" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="activity_reaction" columnNames="activity_id,user_id" constraintName="pk_activity_reaction"/>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-1.6-social-4-follow">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="follow"/>
+            </not>
+        </preConditions>
+        <createTable tableName="follow">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_follow" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resource_type" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resource_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="follower_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="follow" columnNames="tenant_id,resource_type,resource_id,follower_id"
+                             constraintName="uq_follow_resource_follower"/>
+        <createIndex tableName="follow" indexName="ix_follow_follower">
+            <column name="tenant_id"/>
+            <column name="follower_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

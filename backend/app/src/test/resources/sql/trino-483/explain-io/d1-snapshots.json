@@ -1,0 +1,29 @@
+{
+  "inputTableColumnInfos" : [ {
+    "table" : {
+      "catalog" : "iceberg",
+      "schemaTable" : {
+        "schema" : "t_energie_demo",
+        "table" : "preuve_facade$snapshots"
+      }
+    },
+    "constraint" : {
+      "none" : false,
+      "columnConstraints" : [ ]
+    },
+    "estimate" : {
+      "outputRowCount" : "NaN",
+      "outputSizeInBytes" : "NaN",
+      "cpuCost" : "NaN",
+      "maxMemory" : 0.0,
+      "networkCost" : 0.0
+    }
+  } ],
+  "estimate" : {
+    "outputRowCount" : "NaN",
+    "outputSizeInBytes" : "NaN",
+    "cpuCost" : "NaN",
+    "maxMemory" : 0.0,
+    "networkCost" : 0.0
+  }
+}

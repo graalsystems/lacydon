@@ -1,0 +1,205 @@
+package graal.systems.system.scheduler.k8s;
+
+/*-
+ * #%L
+ * Graal Platform
+ * %%
+ * Copyright (C) 2024 GraalSystems
+ * %%
+ * Copyright (C) 2024 GraalSystems
+ * SPDX-License-Identifier: Apache-2.0
+ * #L%
+ */
+
+import graal.systems.system.Bucket;
+import graal.systems.system.ManagedBucketStorage;
+import graal.systems.system.StandardErrorCodes;
+import graal.systems.system.ManagedS3Uri;
+import graal.systems.system.adapter.InfrastructureRepositoryAdapter;
+import graal.systems.system.adapter.ManagedBucketStorageDriver;
+import graal.systems.core.InternalException;
+import graal.systems.core.Secret;
+import graal.systems.core.ServiceUnavailableException;
+import graal.systems.core.Tenant;
+import graal.systems.core.reactive.Blocking;
+import io.minio.*;
+import io.minio.admin.MinioAdminClient;
+import io.minio.admin.UserInfo;
+import io.minio.errors.ErrorResponseException;
+import io.minio.messages.Item;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
+
+import java.io.IOException;
+import java.net.URI;
+import java.util.Base64;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor(onConstructor = @__(@Autowired))
+public class MinioManagedBucketInfrastructureAdapter implements ManagedBucketStorageDriver {
+
+    private final InfrastructureRepositoryAdapter infrastructureRepositoryAdapter;
+
+    /** Le défaut : une infrastructure sans {@code custom-blob-storage-type} (aiguillage : {@code ManagedBucketInfrastructureRouter}). */
+    @Override
+    public String storageType() {
+        return ManagedBucketStorage.TYPE_MINIO;
+    }
+
+    @Override
+    public Mono<Bucket> createManagedBucket(Tenant tenant, Bucket bucket, Secret accessKey, Secret secretKey) {
+        ManagedS3Uri uri = (ManagedS3Uri) bucket.getUri();
+
+        if (StringUtils.isBlank(uri.getInfrastructureId())) {
+            return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("infrastructure_id"));
+        }
+        return this.infrastructureRepositoryAdapter.findInfrastructureById(tenant, uri.getInfrastructureId())
+                .switchIfEmpty(Mono.error(() -> StandardErrorCodes.INFRASTRUCTURE_NOT_FOUND.wrapAsException(uri.getInfrastructureId())))
+                .flatMap(i -> Mono.fromCallable(() -> {
+                    String bucketName = getBucketName(tenant, bucket);
+                    String policy = bucketName + "-policy";
+
+                    // 400 INFRASTRUCTURE_CONFIGURATION_ERROR nommé, plus un NPE (prod, 2026-10-30).
+                    ManagedBucketStorage storage = ManagedBucketStorage.require(i);
+                    String endpoint = storage.endpoint();
+                    String adminAccessKey = storage.accessId();
+                    String adminSecretKey = storage.accessSecret();
+
+                    MinioClient minioClient =
+                            MinioClient.builder()
+                                    .endpoint(endpoint)
+                                    .credentials(adminAccessKey, adminSecretKey)
+                                    .build();
+                    MinioAdminClient minioAdminClient =
+                            MinioAdminClient.builder()
+                                    .endpoint(endpoint)
+                                    .credentials(adminAccessKey, adminSecretKey)
+                                    .build();
+
+                    try {
+                        // Create bucket
+                        minioClient.makeBucket(MakeBucketArgs.builder()
+                                .bucket(bucketName)
+                                .build());
+
+                        // Set bucket policy
+                        String config = """
+                                {
+                                    "Version": "2012-10-17",
+                                    "Statement": [
+                                        {
+                                            "Effect": "Allow",
+                                            "Action": [  "s3:ListBucket", "s3:GetBucketLocation", "s3:ListBucketMultipartUploads" ],
+                                            "Resource": ["arn:aws:s3:::__REPLACE__"]
+                                        },
+                                        {
+                                            "Effect": "Allow",
+                                            "Action": [
+                                              "s3:AbortMultipartUpload", "s3:DeleteObject", "s3:GetObject", "s3:PutObject"
+                                            ],
+                                            "Resource": ["arn:aws:s3:::__REPLACE__/*"]
+                                        }
+                                    ]
+                                }
+                                """.replace("__REPLACE__", bucketName);
+
+                        // Create policy
+                        minioAdminClient.addCannedPolicy(policy, config);
+
+                        // Create user
+                        String rawAccessKey = new String(Base64.getDecoder().decode(accessKey.getData()));
+                        String rawSecretKey = new String(Base64.getDecoder().decode(secretKey.getData()));
+
+                        minioAdminClient.addUser(rawAccessKey, UserInfo.Status.ENABLED, rawSecretKey, policy, null);
+                        minioAdminClient.setPolicy(rawAccessKey, false, policy);
+
+//                        minioAdminClient.setBucketQuota(bucketName, uri.getMaxSize(), QuotaUnit.MB);
+
+                    } catch (ErrorResponseException e) {
+                        // Un refus du stockage : 400 nommé par son code S3, jamais un 500 anonyme.
+                        log.error("Error when creating bucket " + bucketName, e);
+                        throw StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException(e.errorResponse().code() + " on bucket " + bucketName);
+                    } catch (IOException e) {
+                        log.error("Error when creating bucket " + bucketName, e);
+                        throw new ServiceUnavailableException("object storage of infrastructure " + i.getId());
+                    } catch (Exception e) {
+                        // L'API d'administration MinIO absente (un RGW Ceph ne la sert pas), une réponse illisible :
+                        // nommé, sans le message du client (il peut citer l'URL d'administration).
+                        log.error("Error when creating bucket " + bucketName, e);
+                        throw StandardErrorCodes.BUCKET_STORAGE_REFUSED.wrapAsException(e.getClass().getSimpleName() + " on bucket " + bucketName
+                                + " (managed buckets need the MinIO administration API on infrastructure " + i.getId()
+                                + ", or " + ManagedBucketStorage.TYPE + "=" + ManagedBucketStorage.TYPE_CEPH + " for a Ceph RGW)");
+                    }
+
+                    return bucket;
+                })).subscribeOn(Schedulers.boundedElastic());
+    }
+    private String getBucketName(Tenant tenant, Bucket bucket) {
+        return URI.create(bucket.getUri().getPath()).getHost();
+    }
+
+    @Override
+    public Mono<Void> deleteManagedBucket(Tenant tenant, Bucket bucket) {
+        ManagedS3Uri uri = (ManagedS3Uri) bucket.getUri();
+        String bucketName = getBucketName(tenant, bucket);
+
+        if (StringUtils.isBlank(uri.getInfrastructureId())) {
+            log.warn("Missing infrastructure for managed bucket {}", bucketName);
+            return Mono.just(bucket).then();
+        }
+
+        return this.infrastructureRepositoryAdapter.findInfrastructureById(tenant, uri.getInfrastructureId())
+                .flatMap(i -> Blocking.call(() -> {
+                    ManagedBucketStorage storage;
+                    try {
+                        storage = ManagedBucketStorage.require(i);
+                    } catch (InternalException e) {
+                        // Une infrastructure qui n'a jamais pu porter ce bucket : rien à vider dans le stockage, et
+                        // refuser bloquerait la suppression de la ligne (prod, 2026-10-30 : buckets laissés par le 500).
+                        log.warn("Managed bucket {} : stockage non vidé, {}", bucketName, e.getMessage());
+                        return bucket;
+                    }
+                    String endpoint = storage.endpoint();
+                    String adminAccessKey = storage.accessId();
+                    String adminSecretKey = storage.accessSecret();
+
+                    MinioClient minioClient =
+                            MinioClient.builder()
+                                    .endpoint(endpoint)
+                                    .credentials(adminAccessKey, adminSecretKey)
+                                    .build();
+
+                    Iterable<Result<Item>> results = minioClient.listObjects(
+                            ListObjectsArgs.builder()
+                                    .bucket(bucketName)
+                                    .recursive(true)
+                                    .build()
+                    );
+                    for (Result<Item> result : results) {
+                        minioClient.removeObject(RemoveObjectArgs.builder()
+                                .bucket(bucketName)
+                                .object(result.get().objectName())
+                                .build());
+                    }
+
+                    try {
+                        minioClient.removeBucket(RemoveBucketArgs.builder()
+                                .bucket(bucketName)
+                                .build());
+                    } catch (ErrorResponseException e) {
+                        if ("NoSuchBucket".equalsIgnoreCase(e.errorResponse().code())) {
+                            log.warn("Bucket {} not found, already deleted?", bucketName);
+                            return bucket;
+                        }
+                        throw new RuntimeException(e);
+                    }
+                    return bucket;
+                })).then();
+    }
+}

@@ -1,0 +1,95 @@
+<#ftl output_format="HTML">
+<#--
+  Courriel « facture payée, PDF joint » (dette 27, 2026-10-06), rendu par MessageManager sous le nom
+  « invoice.html » pour NotificationBridges#sendInvoiceMail. A ne pas confondre avec invoice.html.ftl,
+  le gabarit du PDF.
+
+  Variables (cartes aux cles du JSON, voir NotificationBridges) : contact, company, tenant_id,
+  invoice (id, status, start_period, end_period, total, sub_total, taxes_total), pdf_attached
+  (faux quand la facture n'a pas de document : génération PDF coupée, R3.1) ; MessageManager
+  ajoute console_url. Aucune autre URL : ni police distante, ni lien codé en dur.
+
+  Ecrit a la main, sans source MJML : une table et des styles en ligne suffisent ici. L'echappement
+  HTML est automatique (output_format ci-dessus) : un nom de societe ne peut pas injecter de balise.
+-->
+<#macro money amount><#if amount?? && amount.amount??>${amount.amount?string["0.00"]} ${amount.currency!""}<#else>-</#if></#macro>
+<#function day instant><#return (instant?length >= 10)?then(instant[0..9], instant)></#function>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Invoice ${invoice.id}</title>
+</head>
+<body style="margin:0; padding:0; background-color:#ccd3e0; font-family:Arial, Helvetica, sans-serif; color:#000000;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#ccd3e0;">
+  <tr>
+    <td align="center" style="padding:32px 12px;">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px; width:100%; background-color:#ffffff;">
+        <tr>
+          <td style="padding:40px 32px 16px 32px; font-size:15px; line-height:22px;">
+            <p style="margin:0 0 24px 0; font-size:26px; font-weight:bold;">Hello<#if contact?? && contact.first_name?has_content> ${contact.first_name}</#if>,</p>
+            <p style="margin:0 0 16px 0;">Thank you for your payment. Invoice <strong>${invoice.id}</strong> for the account <strong>${tenant_id}</strong> is now paid;<#if pdf_attached!false> you will find it attached to this e-mail as a PDF.<#else> its PDF is not attached to this e-mail: it will be available in the console once generated.</#if></p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:0 32px 24px 32px;">
+            <table role="presentation" width="100%" cellpadding="8" cellspacing="0" border="0" style="font-size:14px; border-collapse:collapse;">
+              <tr style="border-bottom:1px solid #ccd3e0;">
+                <td>Invoice number</td>
+                <td align="right"><strong>${invoice.id}</strong></td>
+              </tr>
+              <#if company?? && company.name?has_content>
+              <tr style="border-bottom:1px solid #ccd3e0;">
+                <td>Billed to</td>
+                <td align="right">${company.name}</td>
+              </tr>
+              </#if>
+              <#if invoice.start_period?has_content && invoice.end_period?has_content>
+              <tr style="border-bottom:1px solid #ccd3e0;">
+                <td>Billing period</td>
+                <td align="right">${day(invoice.start_period)} &rarr; ${day(invoice.end_period)}</td>
+              </tr>
+              </#if>
+              <#if invoice.sub_total??>
+              <tr style="border-bottom:1px solid #ccd3e0;">
+                <td>Subtotal</td>
+                <td align="right"><@money invoice.sub_total/></td>
+              </tr>
+              </#if>
+              <#if invoice.taxes_total??>
+              <tr style="border-bottom:1px solid #ccd3e0;">
+                <td>Taxes</td>
+                <td align="right"><@money invoice.taxes_total/></td>
+              </tr>
+              </#if>
+              <tr>
+                <td style="font-size:16px;"><strong>Total</strong></td>
+                <td align="right" style="font-size:18px; font-family:'Courier New', Courier, monospace;"><strong><@money invoice.total!/></strong></td>
+              </tr>
+              <#if invoice.status?has_content>
+              <tr>
+                <td>Status</td>
+                <td align="right">${invoice.status}</td>
+              </tr>
+              </#if>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td align="center" style="padding:16px 32px 40px 32px; background-color:#356cc7;">
+            <p style="margin:16px 0 24px 0; font-size:15px; color:#ffffff;">Your invoices and payment methods are available in the console.</p>
+            <a href="${console_url}" style="display:inline-block; padding:12px 28px; border:1px solid #ffffff; border-radius:5px; color:#ffffff; font-size:17px; text-decoration:none;">Go to the console</a>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 32px; background-color:#000000; color:#ffffff; font-size:12px; line-height:18px;">
+            This message was sent automatically after your payment; please do not reply to it.
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

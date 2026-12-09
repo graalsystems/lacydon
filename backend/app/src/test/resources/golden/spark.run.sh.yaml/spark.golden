@@ -1,0 +1,133 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-run-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  run.sh: |-
+    #!/bin/bash
+    if [ -f /workspace/secrets/unseal.properties ]; then
+      COUNT=0
+      while IFS= read -r LINE || [ -n "$LINE" ]; do
+        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
+        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+        case "$LINE" in *=*) ;; *) continue ;; esac
+        NAME=${LINE%%=*}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        export "$NAME=${LINE#*=}"
+        COUNT=$((COUNT + 1))
+      done < /workspace/secrets/unseal.properties
+      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+    fi
+    if [ -d /var/run/graal-connection-tokens ]; then
+      for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
+        [ -f "$GRAAL_TOKEN_FILE" ] || continue
+        NAME=${GRAAL_TOKEN_FILE##*/}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        IFS= read -r VALUE < "$GRAAL_TOKEN_FILE" || [ -n "$VALUE" ] || continue
+        export "$NAME=$VALUE"
+      done
+      unset GRAAL_TOKEN_FILE VALUE
+    fi
+    if [ -f /workspace/secrets/mlflow.env ]; then
+      . /workspace/secrets/mlflow.env
+      echo "Suivi MLflow : $MLFLOW_TRACKING_URI"
+    fi
+    mkdir -p /tmp/spark-local /tmp/spark-ivy /tmp/spark-warehouse
+    cd /workspace
+    export GRAAL_CATALOG_CONFIG=/workspace/secrets/iceberg.json
+    GRAAL_SPARK_PROPERTIES=/tmp/graal-catalog/spark.properties
+    mkdir -p /tmp/graal-catalog
+    (umask 077; : > "$GRAAL_SPARK_PROPERTIES")
+    CATALOG=(--properties-file "$GRAAL_SPARK_PROPERTIES")
+    if [ -s /workspace/secrets/catalog/spark.conf ]; then
+      sed -e 's/\\/\\\\/g' /workspace/secrets/catalog/spark.conf >> "$GRAAL_SPARK_PROPERTIES"
+      GRAAL_ICEBERG_NS=$(sed -n -e 's/^spark[.]sql[.]catalog[.]graal[.]default-namespace=//p' /workspace/secrets/catalog/spark.conf)
+      echo "Catalogue Iceberg graal du locataire (namespace $GRAAL_ICEBERG_NS) : les tables se lisent par leur nom"
+    else
+      GRAAL_ICEBERG_NS=
+      echo "Aucun jeton de catalogue pour ce run : catalogue Iceberg graal non configuré (identité sans droit /catalog/read, ou façade coupée)"
+    fi
+    export GRAAL_ICEBERG_NS
+    GRAAL_LINEAGE_EVENTS=/tmp/graal-lineage/events.jsonl
+    LINEAGE=()
+    if compgen -G '/opt/spark/jars/openlineage-spark_*.jar' > /dev/null; then
+      mkdir -p /tmp/graal-lineage
+      : > "$GRAAL_LINEAGE_EVENTS"
+      printf '%s\n' spark.openlineage.transport.type=file \
+        "spark.openlineage.transport.location=$GRAAL_LINEAGE_EVENTS" \
+        'spark.openlineage.namespace=graal://energie-demo' \
+        spark.openlineage.facets.spark.logicalPlan.disabled=true \
+        spark.openlineage.facets.debug.disabled=true \
+        spark.openlineage.facets.spark_unknown.disabled=true \
+        >> "$GRAAL_SPARK_PROPERTIES"
+      LINEAGE=(--conf spark.extraListeners=io.openlineage.spark.agent.OpenLineageSparkListener)
+      echo "Lignage OpenLineage : événements écrits dans $GRAAL_LINEAGE_EVENTS, réimprimés en fin de run"
+    fi
+    echo "Waiting for the Spark master on port 7077..."
+    for i in $(seq 1 120); do
+      if (exec 3<>/dev/tcp/'master.r-runkey.graal-run.svc.cluster.local'/7077) 2>/dev/null; then echo "Spark master is up"; break; fi
+      if [ "$i" = 120 ]; then echo "Spark master unreachable after 240 s" >&2; exit 1; fi
+      sleep 2
+    done
+    (umask 077; printf 'spark.authenticate.secret %s\n' "$_SPARK_AUTH_SECRET" >> "$GRAAL_SPARK_PROPERTIES")
+    echo "Submitting (standalone, 2 workers x 4 cores, executor 9011m, driver 4915m)..."
+    /opt/spark/bin/spark-submit \
+      --master 'spark://master.r-runkey.graal-run.svc.cluster.local:7077' \
+      --deploy-mode client \
+      --verbose \
+      --driver-memory 4915m \
+      --conf spark.authenticate=true \
+      --conf spark.network.crypto.enabled=true \
+      --conf "spark.driver.host=$POD_IP" \
+      --conf spark.driver.bindAddress=0.0.0.0 \
+      --conf spark.driver.port=7078 \
+      --conf spark.blockManager.port=7079 \
+      --conf spark.executor.cores=4 \
+      --conf spark.executor.memory=9011m \
+      --conf spark.cores.max=8 \
+      --conf spark.scheduler.minRegisteredResourcesRatio=1.0 \
+      --conf spark.scheduler.maxRegisteredResourcesWaitingTime=300s \
+      --class 'fr.example.Main' \
+      --py-files '/workspace/src/module0.py' \
+      --conf spark.local.dir=/tmp/spark-local \
+      --conf spark.jars.ivy=/tmp/spark-ivy \
+      --conf spark.sql.warehouse.dir=/tmp/spark-warehouse \
+      --conf spark.ui.port=4040 \
+      --conf spark.files.overwrite=true \
+      --conf spark.app.id='run-id' \
+      --conf spark.app.name='Job de test (run-id)' \
+      --conf spark.logConf=true \
+      --conf spark.eventLog.enabled=false \
+      "${CATALOG[@]}" \
+      "${LINEAGE[@]}" \
+      --conf 'spark.sql.shuffle.partitions=8' \
+      --packages 'lib/extra.jar' \
+      '/workspace/src/main.py' 'arg0' 'arg1' 'run-arg0'
+    EXIT_CODE=$?
+    if [ -s "$GRAAL_LINEAGE_EVENTS" ]; then
+      (
+        LC_ALL=C
+        printed=0
+        while IFS= read -r event || [ -n "$event" ]; do
+          [ "$printed" -ge 20 ] && break
+          [ "${#event}" -gt 1048000 ] && continue
+          case "$event" in
+            '{'*'"eventType":"COMPLETE"'*|'{'*'"eventType":"FAIL"'*) ;;
+            *) continue ;;
+          esac
+          case "$event" in
+            *'"inputs":[{'*|*'"outputs":[{'*) printf 'GRAAL_OPENLINEAGE %s\n' "$event"; printed=$((printed + 1)) ;;
+          esac
+        done < "$GRAAL_LINEAGE_EVENTS"
+        echo "Lignage OpenLineage : $printed événement(s) réimprimé(s)"
+      )
+    fi
+    echo "Exit with status $EXIT_CODE"
+    exit $EXIT_CODE

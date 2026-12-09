@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-26-usage-period.xml">
+
+    <!-- 2026-10-26 (facturation à l'usage) : usage_period, jusqu'où une ressource QUI DURE (endpoint de
+         serving, espace de travail en marche, flux et entrepôt gérés) a déjà été facturée. Avant, un endpoint
+         n'était facturé qu'à sa suppression : un endpoint qui tournait tout le mois n'apparaissait pas dans la
+         facture du mois. Désormais chaque période se clôt à l'arrêt ou à la suppression ET à chaque changement
+         de mois (UsagePeriodCloser, leader seulement).
+
+           billed_until   la fin de la dernière période facturée : la suivante part de là ;
+           claimed_from   la valeur de billed_until AVANT la dernière réservation (nulle à la première) :
+                          rendue par l'UPSERT, elle dit à celui qui a gagné la réservation d'où partir.
+
+         Une réservation est UNE instruction (insert … on conflict do update … where billed_until < :until
+         returning claimed_from) : deux répliques, ou la clôture mensuelle et une suppression concurrentes,
+         ne facturent jamais deux fois la même minute. Table ADDITIVE ; rollback : la supprimer. -->
+    <changeSet author="graal" id="2026-10-26-usage-period-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="usage_period"/>
+            </not>
+        </preConditions>
+        <createTable tableName="usage_period">
+            <column name="kind" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resource_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="billed_until" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="claimed_from" type="TIMESTAMPTZ">
+                <constraints nullable="true"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="usage_period" columnNames="kind,resource_id" constraintName="pk_usage_period"/>
+        <rollback>
+            <dropTable tableName="usage_period"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

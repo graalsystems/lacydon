@@ -1,0 +1,6 @@
+id;tenant_id;key;current
+0;ba8981e4-426f-43c6-be96-16cfedad8b76;users.max;2
+1;ba8981e4-426f-43c6-be96-16cfedad8b76;jobs.max;2
+2;ba8981e4-426f-43c6-be96-16cfedad8b76;projects.max;3
+3;ba8981e4-426f-43c6-be96-16cfedad8b76;bridges.max;1
+

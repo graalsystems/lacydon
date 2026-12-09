@@ -1,0 +1,29 @@
+# Routes que graal-api sert et que merged.yaml ne decrit pas (RouterFunction seulement).
+# Figees par RoutesOutsideContractTest (module app). Cette liste NE PEUT QUE BAISSER :
+#   - une nouvelle route hors contrat fait echouer le test : la decrire au contrat, ou la retirer ;
+#   - une route retiree ou entree au contrat doit etre retiree d'ici (ROUTES_HORS_CONTRAT_UPDATE=true).
+# Une ligne = METHODE chemin, variables de chemin ecrites {}.
+ANY /mlflow/{}/{}/{}
+DELETE /iceberg/{}/v1/namespaces/{}/tables/{}
+GET /iceberg/{}/v1/config
+GET /iceberg/{}/v1/namespaces
+GET /iceberg/{}/v1/namespaces/{}
+GET /iceberg/{}/v1/namespaces/{}/tables
+GET /iceberg/{}/v1/namespaces/{}/tables/{}
+GET /serving/{}/{}/model.zip
+GET /yarn/v1/applications
+GET /yarn/v1/applications/{}
+GET /yarn/v1/applications/{}/state
+HEAD /iceberg/{}/v1/namespaces/{}
+HEAD /iceberg/{}/v1/namespaces/{}/tables/{}
+POST /iceberg/{}/run-token
+POST /iceberg/{}/v1/aws/s3/sign
+POST /iceberg/{}/v1/namespaces
+POST /iceberg/{}/v1/namespaces/{}/tables
+POST /iceberg/{}/v1/namespaces/{}/tables/{}
+POST /iceberg/{}/v1/namespaces/{}/tables/{}/metrics
+POST /internal/edge/broker/{}
+POST /yarn/v1/applications
+POST /yarn/v1/applications/{}/containers
+POST /yarn/v1/applications/{}/kill
+PUT /yarn/v1/applications/{}/state

@@ -1,0 +1,320 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-0.1.xml">
+
+    <!--
+    table and field naming convention: singular, hungarian case (lower case separated by '_'. ex: table 'roles', column 'userid' or 'detailed_message'
+    id are generated from:
+    - Sequence: <<sequence>>-0-sequence
+    - Table: <<table>>-1-table
+    - Index: <<table>>-2-index-<<index number>>
+    - Constraint: <<table>>-3-constraint-<<constraint number>>
+    - Foreign key: <<table>>-4-fk-<<foreign key number>>
+
+    More on: http://www.sqlstyle.guide/
+     -->
+
+    <!-- Event -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.1-event-1-table">
+        <createTable tableName="event">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_event_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="object_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="object_type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="message" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="at" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-0.1-event-2-index-1">
+        <createIndex tableName="event" indexName="idx-event-main">
+            <column name="tenant_id"/>
+            <column name="object_type"/>
+            <column name="object_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="updates-0.1-run-1-table-status">
+        <addColumn tableName="run">
+            <column name="status" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="run">
+            <column name="status" value="unknown"/>
+        </update>
+        <addNotNullConstraint tableName="run" columnName="status" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <!-- Quota -->
+    <changeSet author="Issame HAMAOUI" id="updates-0.1-quota">
+        <createTable tableName="quota">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_quota_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="key" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="level" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="scope" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="sku" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="limit" type="NUMERIC">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-0.1-quota-3-uc">
+        <addUniqueConstraint columnNames="key,level,scope,sku,tenant_id"
+                             tableName="quota"
+                             constraintName="main"/>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-0.1-quota-3-uc-1">
+        <dropUniqueConstraint tableName="quota"
+                             constraintName="main"/>
+        <addUniqueConstraint columnNames="tenant_id,key,level,scope,sku"
+                             tableName="quota"
+                             constraintName="main"/>
+    </changeSet>
+
+    <changeSet author="Vincent Devillers" id="updates-0.1-quota-current">
+        <createTable tableName="quota_current">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_quota_current_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="key" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="current" type="NUMERIC">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-0.1-quota_current-3-uc">
+        <addUniqueConstraint columnNames="tenant_id,key"
+                             tableName="quota_current"
+                             constraintName="quota_current_3_constraint_1"/>
+    </changeSet>
+
+    <!-- Bridge -->
+    <changeSet author="Vincent DEVILLERS" id="init-bridge-1-table">
+        <createTable tableName="bridge">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_bridge_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="labels" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="configuration" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-0.1-bridge-3-uc">
+        <addUniqueConstraint columnNames="tenant_id,type"
+                             tableName="bridge"
+                             constraintName="type"/>
+    </changeSet>
+
+    <!-- Add scope for job -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.1-job-1-table-scope">
+        <addColumn tableName="job">
+            <column name="scope" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="job">
+            <column name="scope" value="user"/>
+        </update>
+        <addNotNullConstraint tableName="job" columnName="scope" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <!-- Gateway -->
+    <changeSet author="Vincent DEVILLERS" id="init-gateway-1-table">
+        <createTable tableName="gateway">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_gateway_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="labels" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="configuration" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Project -->
+    <changeSet author="Vincent DEVILLERS" id="init-project-1-table">
+        <createTable tableName="project">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_project_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="banner" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="labels" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Add project_id for job -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.1-job-1-table-project_id">
+        <addColumn tableName="job">
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="job">
+            <column name="project_id" value="default"/>
+        </update>
+        <addNotNullConstraint tableName="job" columnName="project_id" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+    <!-- Add project_id for run -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.1-run-1-table-project_id">
+        <addColumn tableName="run">
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="run">
+            <column name="project_id" value="default"/>
+        </update>
+        <addNotNullConstraint tableName="run" columnName="project_id" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="updates-0.1-job-1-table-libraries">
+        <addColumn tableName="job">
+            <column name="libraries" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-0.1-job-1-table-secrets">
+        <addColumn tableName="job">
+            <column name="secrets" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+
+    <!-- Add scope for project -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-project-1-table-scope">
+        <addColumn tableName="project">
+            <column name="scope" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="project">
+            <column name="scope" value="user"/>
+        </update>
+        <addNotNullConstraint tableName="project" columnName="scope" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+</databaseChangeLog>

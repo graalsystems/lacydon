@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.15-workspace-started.xml">
+    <!-- F8.12 (2026-10-10, complet/plateforme-securite) : le DEBUT de la periode de marche courante
+         d'un espace de travail, pose par la creation et par POST /workspaces/{id}/start. L'usage
+         (minutes d'instance) s'ecrit a chaque ARRET pour la periode ecoulee, et a la suppression pour
+         la periode en cours seulement : avant, la suppression facturait created -> maintenant, periodes
+         arretees comprises, et rien avant elle. NULL-able (timestamptz) : un espace d'avant se compte
+         depuis sa creation (coalesce). Hors contrat, jamais ecrite par un PATCH. Additive. -->
+    <changeSet author="graal" id="updates-1.15-workspace-started-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="workspace" columnName="started"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="workspace">
+            <column name="started" type="TIMESTAMP WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

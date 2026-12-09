@@ -1,0 +1,24 @@
+{{- if .Values.api.metrics.podScrape.enabled }}
+# F9.7 (ADR 0053) : où sont les métriques de graal-api, pour le vmagent de la plateforme
+# (un VMPodScrape dans le chart de l'application, découvert par le vmagent de la plateforme).
+# Sélectionne le POD (port nommé `management`, `api.managementPort` : l'actuator n'est plus sur le
+# port de l'API depuis le 2026-10-19), chemin /actuator/prometheus (permitAll dans
+# GraalSecurityConfig). Prérequis HORS chart : la NetworkPolicy du namespace doit admettre le
+# namespace `victoriametrics` SUR CE PORT (extraIngress de la plateforme hôte) — sans quoi le scrape expire.
+# Installation sans opérateur VictoriaMetrics (k3d, values-vanilla) : `api.metrics.podScrape.enabled: false`.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: {{ include "graal.fullname" . }}-api
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "api") | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "graal.selectorLabels" (dict "ctx" . "component" "api") | nindent 6 }}
+  podMetricsEndpoints:
+    - port: management
+      path: /actuator/prometheus
+      interval: {{ .Values.api.metrics.podScrape.interval | quote }}
+{{- end }}

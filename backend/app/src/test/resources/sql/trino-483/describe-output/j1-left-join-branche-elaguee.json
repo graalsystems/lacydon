@@ -1,0 +1,19 @@
+{
+  "query": "SELECT t.region, f.valeur AS v FROM temperature_quotidienne t LEFT JOIN (SELECT * FROM iceberg.t_autre_demo.secret_voisin WHERE false) f ON true",
+  "columns": [
+    {
+      "name": "region",
+      "catalog": "iceberg",
+      "schema": "t_energie_demo",
+      "table": "temperature_quotidienne",
+      "type": "varchar"
+    },
+    {
+      "name": "v",
+      "catalog": "iceberg",
+      "schema": "t_autre_demo",
+      "table": "secret_voisin",
+      "type": "varchar"
+    }
+  ]
+}

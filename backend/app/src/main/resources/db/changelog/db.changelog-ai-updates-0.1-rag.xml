@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-ai-updates-0.1-rag.xml">
+
+    <!-- Le RAG (F7.7, ADR 0080 §4) : index d'un projet, documents, morceaux. Les vecteurs sont en
+         real[] : la fonction marche sur tout PostgreSQL. Si l'extension vector (pgvector) est là,
+         graal-api pose À L'EXÉCUTION un index HNSW partiel par index RAG, sur l'expression
+         (embedding::vector(<dimension>)) — la dimension n'est connue qu'au premier document. -->
+    <changeSet author="graal" id="ai-rag-1-index">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="rag_index"/>
+            </not>
+        </preConditions>
+        <createTable tableName="rag_index">
+            <column name="id" type="VARCHAR(64)">
+                <constraints primaryKey="true" primaryKeyName="pk_rag_index" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT"/>
+            <column name="embedding_model" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="dimension" type="INTEGER"/>
+            <column name="chunk_size" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="chunk_overlap" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="backend" type="VARCHAR(16)"/>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="rag_index" columnNames="tenant_id, project_id, name" constraintName="uq_rag_index_name"/>
+    </changeSet>
+
+    <changeSet author="graal" id="ai-rag-2-document">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="rag_document"/>
+            </not>
+        </preConditions>
+        <createTable tableName="rag_document">
+            <column name="id" type="VARCHAR(64)">
+                <constraints primaryKey="true" primaryKeyName="pk_rag_document" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="index_id" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="title" type="VARCHAR(512)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="source" type="VARCHAR(2048)"/>
+            <column name="mime_type" type="VARCHAR(128)"/>
+            <column name="size_bytes" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="chunk_count" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT"/>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="rag_document" indexName="ix_rag_document_index">
+            <column name="tenant_id"/>
+            <column name="index_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet author="graal" id="ai-rag-3-chunk">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="rag_chunk"/>
+            </not>
+        </preConditions>
+        <createTable tableName="rag_chunk">
+            <column name="id" type="VARCHAR(64)">
+                <constraints primaryKey="true" primaryKeyName="pk_rag_chunk" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="index_id" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="document_id" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="ordinal" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="content" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="embedding" type="REAL[]">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="rag_chunk" indexName="ix_rag_chunk_index">
+            <column name="tenant_id"/>
+            <column name="index_id"/>
+        </createIndex>
+        <createIndex tableName="rag_chunk" indexName="ix_rag_chunk_document">
+            <column name="document_id"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

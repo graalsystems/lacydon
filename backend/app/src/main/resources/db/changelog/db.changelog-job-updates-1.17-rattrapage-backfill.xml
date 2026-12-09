@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.17-rattrapage-backfill.xml">
+
+    <!-- 2026-10-06 (`feat/planification-rattrapage`) : rattrapage des échéances manquées, planification
+         des WORKFLOWS, et backfills. Additif : les lignes existantes de job_schedule restent des jobs
+         (`kind` = job) à la politique par défaut (`catch_up` = last). timestamptz d'emblée (ADR 0031). -->
+    <changeSet author="graal" id="updates-1.17-schedule-kind-catch-up">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="job_schedule" columnName="kind"/>
+            </not>
+        </preConditions>
+        <!-- `job_id` porte l'identifiant de la CIBLE : un job (kind = job) ou un workflow (kind = workflow).
+             Les identifiants sont des UUID tirés par le serveur : la clé (tenant_id, job_id) reste unique. -->
+        <addColumn tableName="job_schedule">
+            <column name="kind" type="VARCHAR(16)" defaultValue="job">
+                <constraints nullable="false"/>
+            </column>
+            <column name="catch_up" type="VARCHAR(16)" defaultValue="last">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-1.17-backfill-tables">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="backfill"/>
+            </not>
+        </preConditions>
+        <createTable tableName="backfill">
+            <column name="id" type="VARCHAR(255)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_backfill"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kind" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="target_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="start_at" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="end_at" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="infrastructure_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="device_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="max_parallel" type="INT" defaultValueNumeric="1">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="backfill" indexName="idx_backfill_target">
+            <column name="tenant_id"/>
+            <column name="kind"/>
+            <column name="target_id"/>
+        </createIndex>
+        <createTable tableName="backfill_item">
+            <column name="backfill_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kind" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="target_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="logical_date" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="run_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="error" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="backfill_item" columnNames="backfill_id, logical_date" constraintName="pk_backfill_item"/>
+        <createIndex tableName="backfill_item" indexName="idx_backfill_item_status">
+            <column name="status"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- Une date logique d'une cible ne se rejoue qu'une fois à la fois : deux backfills qui se recouvrent
+         ne lancent jamais deux runs pour la même date (une ligne annulée libère la sienne). -->
+    <changeSet author="graal" id="updates-1.17-backfill-item-unique" dbms="postgresql">
+        <sql splitStatements="false"><![CDATA[
+create unique index if not exists backfill_item_target_date_unique
+    on ${database.defaultSchemaName}.backfill_item (tenant_id, kind, target_id, logical_date)
+    where status <> 'cancelled'
+        ]]></sql>
+        <rollback>
+            <sql>select 1</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,8 @@
+runtime_id;id;name;technical_name;description;enabled;created;updated;metadata
+apachespark;apachespark3.1.2;3.1.2;3.1.2;;true;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+apachespark;apachespark2.4.7;2.4.7;2.4.7;;true;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+apachespark;apachespark2.4.5;2.4.5;2.4.5;;true;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+python;python3.10;3.10;3.10;;true;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+bash;bash;1.0;1.0;;true;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+knime;knime;4.6.2;4.6.2;;true;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+

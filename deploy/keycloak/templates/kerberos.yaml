@@ -1,0 +1,41 @@
+{{- /*
+SSO Windows par SPNEGO (lot K7, ADR 0114 décision 7 ; installation MONO-LOCATAIRE seulement) : la garde du réglage
+`global.graal.kerberos` et, si son contenu est donné, la ConfigMap du `krb5.conf`. Éteint (défaut) : rien n'est rendu.
+
+La keytab n'est JAMAIS rendue ici (règle 4 de CLAUDE.md : aucun Secret dans deploy/) : c'est le Secret que l'exploitant
+crée et que nomme `keytabSecretName`. Les montages sont dans `keycloakx.extraVolumes` / `extraVolumeMounts` (values.yaml),
+à la suite du realm et du thème. Banc : dev/smoke/sso-spnego.sh ; guide : docs/guides/sso-windows-mono-locataire.md.
+*/ -}}
+{{- $krb := .Values.global.graal.kerberos | default dict -}}
+{{- if $krb.enabled -}}
+{{- if not $krb.keytabSecretName -}}
+{{- fail "keycloak: global.graal.kerberos.keytabSecretName est requis quand kerberos.enabled — le Secret de la keytab HTTP/<hôte>@REALM, créé PAR VOUS (kubectl create secret generic … --from-file=http.keytab=…), jamais par ce chart." -}}
+{{- end -}}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$" $krb.keytabSecretName) -}}
+{{- fail (printf "keycloak: global.graal.kerberos.keytabSecretName vaut %q — un nom d'objet Kubernetes (RFC 1123) est attendu." $krb.keytabSecretName) -}}
+{{- end -}}
+{{- if not (regexMatch "^[-._a-zA-Z0-9]+$" ($krb.keytabKey | default "http.keytab")) -}}
+{{- fail "keycloak: global.graal.kerberos.keytabKey doit être une clé de Secret valide ([-._a-zA-Z0-9]+) : elle devient le nom du fichier sous /opt/keycloak/kerberos." -}}
+{{- end -}}
+{{- if and $krb.krb5Conf $krb.krb5ConfigMapName -}}
+{{- fail "keycloak: global.graal.kerberos : krb5Conf (ConfigMap rendue par le chart) OU krb5ConfigMapName (la vôtre), pas les deux." -}}
+{{- end -}}
+{{- if not (or $krb.krb5Conf $krb.krb5ConfigMapName) -}}
+{{- fail "keycloak: global.graal.kerberos : krb5Conf ou krb5ConfigMapName est requis quand kerberos.enabled — sans krb5.conf, la JVM de Keycloak ne connaît pas le realm." -}}
+{{- end -}}
+{{- with $krb.krb5Conf }}
+---
+# Le krb5.conf de la JVM de Keycloak (global.graal.kerberos.krb5Conf), monté sur /etc/krb5.conf. Il ne contient AUCUN
+# secret (realm, KDC, enctypes). Keycloak ne le relit qu'au démarrage : redémarrer le StatefulSet après un changement.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: graal-keycloak-krb5
+  namespace: {{ $.Values.namespace }}
+  labels:
+    {{- include "graalKeycloak.labels" $ | nindent 4 }}
+data:
+  krb5.conf: |
+{{ . | indent 4 }}
+{{- end }}
+{{- end }}

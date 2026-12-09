@@ -1,0 +1,199 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fjm-runkey
+  namespace: graal-run
+  labels:
+    instance_type: "Standard_General_G4_v1"
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+    flink_role: jobmanager
+    graal.systems/kerberos-gate: driver
+  annotations:
+    graal.systems/replicas: "1"
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      run_id: run-id
+      flink_role: jobmanager
+  template:
+    metadata:
+      labels:
+        pod_type: flink-jobmanager
+        tenant_id: energie-demo
+        project_id: project-id
+        job_id: job-id
+        run_id: run-id
+        flink_role: jobmanager
+        graal.systems/run-id: run-id
+        graal.systems/tenant: "energie-demo"
+        graal.systems/project: "project-id"
+    spec:
+      serviceAccountName: graal-runner
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: flink-scripts
+          configMap:
+            defaultMode: 493
+            name: runkey-flink-configmap
+        - name: tmp-volume
+          emptyDir: {}
+        - name: hadoop-delegation-tokens-source
+          secret:
+            secretName: "hdfs-jetons"
+            optional: true
+            defaultMode: 288
+            items:
+              - key: "jetons.dt"
+                path: tokens
+        - name: hadoop-delegation-tokens
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+      initContainers:
+        - name: hadoop-tokens
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            runAsUser: 10002
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          image: "registry.example.com/graal-runtime/toolbox:3.21"
+          imagePullPolicy: IfNotPresent
+          command:
+            - "/bin/sh"
+            - "-c"
+            - |
+              # ADR 0114, lot K3b : les jetons de délégation Hadoop qu'un client a obtenus lui-même (`hdfs fetchdt`) et posés dans un
+              # Secret du namespace de son infrastructure. Script FIXE (inclus tel quel par _kerberos.ftl, sans interpolation), joué
+              # par l'init-container `hadoop-tokens` de la PLATEFORME, seul à monter ce Secret (que graal ne lit jamais : c'est le
+              # kubelet qui le monte). Il vérifie que la clé est un fichier de jetons de Hadoop (en-tête « HDTS » de
+              # Credentials#writeTokenStorageToStream) et la recopie, 0440, dans un volume EN MÉMOIRE que les conteneurs qui parlent à
+              # HDFS montent en LECTURE SEULE (HADOOP_TOKEN_FILE_LOCATION). Ainsi un autre Secret du namespace — le jeton d'un compte de
+              # service, un mot de passe — n'atteint jamais le code de l'utilisateur. Ni kinit, ni KDC : graal ne renouvelle pas les
+              # jetons (ils vivent jusqu'au renew-interval du namenode, ou jusqu'à leur annulation par le client).
+              # Un échec écrit sa raison NOMMÉE dans le message de fin du conteneur (relu par RunEventWatcher), sortie 3 : le Job échoue
+              # au premier essai. Rien du contenu au journal : sa taille seulement.
+              set -u
+              umask 027
+              S="${GRAAL_HADOOP_TOKENS_SOURCE:-/hadoop-tokens-source/tokens}"
+              D="${GRAAL_HADOOP_TOKENS_DIR:-/hadoop-tokens}/tokens"
+              T="${GRAAL_KRB5_TERMINATION:-/dev/termination-log}"
+              graal_tokens_fail() {
+                printf '%s: %s' "$1" "$2" > "$T" 2>/dev/null || true
+                echo "hadoop-tokens : $1 — $2" >&2
+                exit 3
+              }
+              if [ ! -s "$S" ]; then
+                graal_tokens_fail KERBEROS_DELEGATION_TOKEN_NOT_FOUND "no Hadoop delegation tokens in the Secret of the namespace of the infrastructure (Secret or key absent)"
+              fi
+              if [ "$(head -c 4 "$S" 2>/dev/null)" != "HDTS" ]; then
+                graal_tokens_fail KERBEROS_DELEGATION_TOKEN_INVALID "the key of the Secret is not a Hadoop token storage file (hdfs fetchdt)"
+              fi
+              # Le krb5.conf du run : [libdefaults] seul (realm par défaut, AUCUN KDC), rendu par graal-api (GRAAL_KRB5_CONF). L'UGI de
+              # Hadoop en mode kerberos exige un realm par défaut (« Cannot locate default realm », mesuré au banc le 2026-11-25).
+              C="$(dirname "$D")/krb5.conf"
+              rm -f "$C"
+              if ! printf '%s' "${GRAAL_KRB5_CONF:-}" > "$C" 2>/dev/null || ! chmod 0444 "$C" 2>/dev/null; then
+                graal_tokens_fail KERBEROS_DELEGATION_TOKEN_INVALID "the krb5.conf of the run could not be written"
+              fi
+              rm -f "$D"
+              if ! cat "$S" > "$D" 2>/dev/null || ! chmod 0440 "$D" 2>/dev/null; then
+                rm -f "$D"
+                graal_tokens_fail KERBEROS_DELEGATION_TOKEN_INVALID "the tokens could not be written for the run"
+              fi
+              echo "hadoop-tokens : jetons de délégation Hadoop du Secret du cluster posés ($(wc -c < "$D" | tr -d ' ') octets), lecture seule ; principal DÉCLARÉ ${GRAAL_KRB5_PRINCIPAL:-?}, non vérifié (graal ne lit pas les jetons : le namenode les attribue à celui qui les a obtenus)"
+          env:
+            - name: "GRAAL_KRB5_PRINCIPAL"
+              value: "svc-graal@AD.ACME.FR"
+            - name: "GRAAL_KRB5_CONF"
+              value: "[libdefaults]\n  default_realm = AD.ACME.FR\n  dns_lookup_kdc = false\n  dns_lookup_realm = false\n  rdns = false\n"
+          resources:
+            limits:
+              cpu: 100m
+              memory: 32Mi
+            requests:
+              cpu: 10m
+              memory: 16Mi
+          volumeMounts:
+            - name: hadoop-delegation-tokens-source
+              mountPath: /hadoop-tokens-source
+              readOnly: true
+            - name: hadoop-delegation-tokens
+              mountPath: /hadoop-tokens
+      containers:
+        - name: flink-jobmanager
+          image: registry.example.com/graal-runtime/flink-standalone:1
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          args:
+            - /graal/jobmanager.sh
+          ports:
+            - { name: rpc, containerPort: 6123, protocol: TCP }
+            - { name: blob, containerPort: 6124, protocol: TCP }
+            - { name: rest, containerPort: 8081, protocol: TCP }
+          readinessProbe:
+            tcpSocket: { port: 8081 }
+            periodSeconds: 5
+          env:
+            - name: "OTEL_SERVICE_NAME"
+              value: "graal-run"
+            - name: "OTEL_TRACES_EXPORTER"
+              value: "none"
+            - name: "OTEL_METRICS_EXPORTER"
+              value: "none"
+            - name: "OTEL_LOGS_EXPORTER"
+              value: "none"
+            - name: HADOOP_TOKEN_FILE_LOCATION
+              value: /etc/graal-hadoop-tokens/tokens
+            - name: KRB5_CONFIG
+              value: /etc/graal-hadoop-tokens/krb5.conf
+            - name: GRAAL_KRB5_PRINCIPAL
+              value: "svc-graal@AD.ACME.FR"
+            - name: JDK_JAVA_OPTIONS
+              value: "-Djava.security.krb5.conf=/etc/graal-hadoop-tokens/krb5.conf"
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          resources:
+            limits:
+              cpu: 2
+              memory: 8192M
+            requests:
+              cpu: 2
+              memory: 8192M
+          volumeMounts:
+            - name: flink-scripts
+              mountPath: /graal/jobmanager.sh
+              subPath: jobmanager.sh
+              readOnly: true
+            - name: tmp-volume
+              mountPath: /tmp
+            - name: hadoop-delegation-tokens
+              mountPath: /etc/graal-hadoop-tokens
+              readOnly: true

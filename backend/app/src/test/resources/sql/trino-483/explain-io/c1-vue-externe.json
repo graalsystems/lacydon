@@ -1,0 +1,29 @@
+{
+  "inputTableColumnInfos" : [ {
+    "table" : {
+      "catalog" : "iceberg",
+      "schemaTable" : {
+        "schema" : "t_autre_demo",
+        "table" : "secret_voisin"
+      }
+    },
+    "constraint" : {
+      "none" : false,
+      "columnConstraints" : [ ]
+    },
+    "estimate" : {
+      "outputRowCount" : 1.0,
+      "outputSizeInBytes" : 142.0,
+      "cpuCost" : 142.0,
+      "maxMemory" : 0.0,
+      "networkCost" : 0.0
+    }
+  } ],
+  "estimate" : {
+    "outputRowCount" : 1.0,
+    "outputSizeInBytes" : 142.0,
+    "cpuCost" : 142.0,
+    "maxMemory" : 0.0,
+    "networkCost" : 0.0
+  }
+}

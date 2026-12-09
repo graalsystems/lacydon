@@ -1,0 +1,34 @@
+# Surcharge LOCALE (k3d) de deploy/keycloak — rien de tout ceci ne va dans deploy/.
+#
+# Trois écarts avec l'infra cible, et rien d'autre :
+#   1. l'image vient de quay.io et non du proxy-cache Harbor (pas de pull secret
+#      `graal-pull-harbor` sur k3d, pas de route vers Harbor) ;
+#   2. l'hôte public est `identity.graal.localhost` — il n'existe pas de DNS ici ;
+#      on l'atteint par le contrôleur NGINX avec un en-tête `Host:` explicite ;
+#   3. le certificat est AUTO-SIGNÉ (Issuer local `graal-issuer`) au lieu de
+#      venir d'ACME dns01 — mais on reste en **https**, et ce n'est pas un
+#      détail : `KC_HOSTNAME` fige le schéma ET l'hôte. Avec `http://` derrière
+#      un ingress qui envoie `X-Forwarded-Proto: https`, Keycloak répond **403
+#      Forbidden** sur TOUTES ses routes, y compris la découverte OIDC. Mesuré.
+environment: dev
+hostname: identity.graal.localhost
+urls:
+  console: https://app.graal.localhost
+  identity: https://identity.graal.localhost
+
+global:
+  graal:
+    identityUrl: https://identity.graal.localhost
+
+keycloakx:
+  image:
+    repository: quay.io/keycloak/keycloak
+    tag: "26.7.4"
+  # Aucun secret de pull sur k3d : les images sont chargées par `k3d image import`.
+  imagePullSecrets: []
+
+# Le seed, le smoke et le MCP de la pile A obtiennent un jeton d'utilisateur `graal-ui` par le grant
+# `password` : ouvert ICI (valeur du realm), et non plus à la main par le seed — la réconciliation
+# du realm (ADR 0034) refermerait un grant ouvert hors du fichier.
+realm:
+  uiDirectAccessGrants: true

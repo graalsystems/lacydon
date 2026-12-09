@@ -1,0 +1,8 @@
+*
+# Liste blanche : seul ce qui est nécessaire au build entre dans le contexte.
+# Sans ça, `.venv/` (plusieurs centaines de Mo) et les jeux de données e2e
+# partaient au démon à chaque build.
+!pyproject.toml
+!uv.lock
+!README.md
+!src/

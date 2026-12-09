@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.8-quotas-runs.xml">
+
+    <!-- 2026-10-06, SEC-12 : quotas de ressources des runs (QuotaEnforcerJobEnricher). Défauts de
+         PLATEFORME (portée default) pour la somme des runs en cours d'un locataire : sans eux,
+         run.max.parallel (100) × job.cpu.max (4) laissait un seul locataire réclamer 400 vCPU sur le
+         cluster partagé (graal-run : 6 vCPU de requests en dev). 4 vCPU = un run de la taille maximale
+         (job.cpu.max), ou huit runs Standard_Development_D1_v1 ; 16 Gio couvre un run de
+         job.memory.max (10). Relever pour un locataire : une ligne de portée tenant (même clé,
+         tenant_id renseigné). Sans contexte : joué partout. Additive ; une ligne déjà présente
+         (posée à la main) n'est pas écrasée. -->
+    <changeSet author="graal" id="updates-1.8-quotas-runs-cpu-default">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.quota WHERE key = 'runs.cpu.max' AND scope = 'default'</sqlCheck>
+        </preConditions>
+        <insert tableName="quota">
+            <column name="id" value="runs.cpu.max-default"/>
+            <column name="key" value="runs.cpu.max"/>
+            <column name="level" value="tenant"/>
+            <column name="scope" value="default"/>
+            <column name="name" value="Max CPU for running jobs"/>
+            <column name="description" value="Max CPU reserved by all the running jobs of a tenant (in vCPU)"/>
+            <column name="limit" valueNumeric="4"/>
+        </insert>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-1.8-quotas-runs-memory-default">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.quota WHERE key = 'runs.memory.max' AND scope = 'default'</sqlCheck>
+        </preConditions>
+        <insert tableName="quota">
+            <column name="id" value="runs.memory.max-default"/>
+            <column name="key" value="runs.memory.max"/>
+            <column name="level" value="tenant"/>
+            <column name="scope" value="default"/>
+            <column name="name" value="Max memory for running jobs"/>
+            <column name="description" value="Max memory reserved by all the running jobs of a tenant (in GB)"/>
+            <column name="limit" valueNumeric="16"/>
+        </insert>
+    </changeSet>
+
+</databaseChangeLog>

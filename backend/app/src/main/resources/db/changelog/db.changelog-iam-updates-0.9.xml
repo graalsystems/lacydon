@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 LAYER4
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-0.9.xml">
+
+    <!-- RBAC du catalogue (2026-09-30). Les permissions `/catalog/*` d'update-0.6 visaient les roles
+         EXPERIENCE (0044-0046) au lieu des roles CATALOG (0047-0049), qui n'avaient donc aucune
+         permission. Le CSV est corrige pour une base neuve ; une base DEJA seedee ne rejoue pas son
+         changeset (backend/CLAUDE.md, « Migrations ») : on la rebranche ici, ligne par ligne, par
+         identifiant ET ancien role (idempotent : une base neuve n'a rien a changer). Ajouts :
+         `/catalog/read` au Tenant Member (le catalogue etait lisible par tous avant d'avoir un
+         RBAC), `/catalog/create` au Catalog Contributor. -->
+    <changeSet author="graal" id="updates-0.9-catalog-permissions">
+        <sql>
+            UPDATE permission SET role_id = '0000-0000-0000-0047' WHERE id = '0000-0000-0000-111e' AND role_id = '0000-0000-0000-0044';
+            UPDATE permission SET role_id = '0000-0000-0000-0048' WHERE id = '0000-0000-0000-111f' AND role_id = '0000-0000-0000-0045';
+            UPDATE permission SET role_id = '0000-0000-0000-0048' WHERE id = '0000-0000-0000-1120' AND role_id = '0000-0000-0000-0045';
+            UPDATE permission SET role_id = '0000-0000-0000-0048' WHERE id = '0000-0000-0000-0111' AND role_id = '0000-0000-0000-0045';
+            UPDATE permission SET role_id = '0000-0000-0000-0049' WHERE id = '0000-0000-0000-0112' AND role_id = '0000-0000-0000-0046';
+            INSERT INTO permission (id, role_id, permission) VALUES ('0000-0000-0000-1123', '0000-0000-0000-0003', '/catalog/read') ON CONFLICT DO NOTHING;
+            INSERT INTO permission (id, role_id, permission) VALUES ('0000-0000-0000-1124', '0000-0000-0000-0048', '/catalog/create') ON CONFLICT DO NOTHING;
+        </sql>
+    </changeSet>
+
+    <!-- Le même rebranchement, PAR CONTENU et non par identifiant (2026-10-02). Une base seedée par un
+         autre contexte porte les lignes `/catalog/*` des rôles Experience sous d'AUTRES identifiants
+         (mesuré sur la base partagée de la pile locale : 0108/0109/0110) : l'UPDATE par id ci-dessus
+         n'y changeait rien, et une identité « Catalog Contributor » recevait 403 sur la façade Iceberg.
+         Idempotent : la contrainte (role_id, permission) rend chaque insertion muette si la paire existe. -->
+    <changeSet author="graal" id="updates-0.9-catalog-permissions-by-content">
+        <sql>
+            INSERT INTO permission (id, role_id, permission) VALUES ('0000-0000-0000-1127', '0000-0000-0000-0047', '/catalog/*') ON CONFLICT DO NOTHING;
+            INSERT INTO permission (id, role_id, permission) VALUES ('0000-0000-0000-1128', '0000-0000-0000-0048', '/catalog/read') ON CONFLICT DO NOTHING;
+            INSERT INTO permission (id, role_id, permission) VALUES ('0000-0000-0000-1129', '0000-0000-0000-0048', '/catalog/admin') ON CONFLICT DO NOTHING;
+            INSERT INTO permission (id, role_id, permission) VALUES ('0000-0000-0000-112a', '0000-0000-0000-0048', '/catalog/edit') ON CONFLICT DO NOTHING;
+            INSERT INTO permission (id, role_id, permission) VALUES ('0000-0000-0000-112b', '0000-0000-0000-0049', '/catalog/read') ON CONFLICT DO NOTHING;
+            DELETE FROM permission WHERE role_id IN ('0000-0000-0000-0044', '0000-0000-0000-0045', '0000-0000-0000-0046') AND permission LIKE '/catalog/%';
+        </sql>
+    </changeSet>
+
+    <!-- Les entrepôts du Tenant Privileged / Tenant Member (2026-10-01). Dans le CSV du contexte
+         `graal`, update-0.4 donne `/datawarehouse/*` au Tenant Privileged (id ...0102) et
+         `/datawarehouse/read` au Tenant Member (id ...0106). Une base seedée plus tôt par un autre
+         contexte porte ces DEUX identifiants sur des lignes `/experiment/*` (loadUpdateData clé sur
+         `id` : la ligne écrasée disparaît sans un mot — backend/CLAUDE.md, « Dix identifiants de
+         permission étaient en double »). Mesuré sur la base partagée de la pile locale : `claire`
+         (Tenant Privileged) recevait 400 UNAUTHORIZED sur POST /datawarehouses. Idempotent : la
+         contrainte (role_id, permission) rend l'insertion muette sur une base neuve. -->
+    <changeSet author="graal" id="updates-0.9-datawarehouse-tenant-permissions">
+        <sql>
+            INSERT INTO permission (id, role_id, permission) VALUES ('0000-0000-0000-1125', '0000-0000-0000-0002', '/datawarehouse/*') ON CONFLICT DO NOTHING;
+            INSERT INTO permission (id, role_id, permission) VALUES ('0000-0000-0000-1126', '0000-0000-0000-0003', '/datawarehouse/read') ON CONFLICT DO NOTHING;
+        </sql>
+    </changeSet>
+
+    <!-- Revue sécurité du 2026-10-02 (décision de l'orchestrateur) : le Tenant Member ne lit PLUS le
+         catalogue. `/catalog/read` ouvre aussi la façade Iceberg et donc les tables de tout le
+         locataire (ADR 0029 : un entrepôt = le locataire) ; la lecture demande désormais un rôle
+         Catalog Reader (0049) explicite. Changeset À PART, et non une ligne retirée plus haut : des
+         bases ont déjà joué `updates-0.9-catalog-permissions` (sa somme de contrôle ne doit pas
+         changer), et le CSV d'update-0.6 pose la même ligne sur une base neuve. Idempotent. -->
+    <changeSet author="graal" id="updates-0.9-tenant-member-without-catalog-read">
+        <sql>
+            DELETE FROM permission WHERE role_id = '0000-0000-0000-0003' AND permission = '/catalog/read';
+        </sql>
+    </changeSet>
+
+</databaseChangeLog>

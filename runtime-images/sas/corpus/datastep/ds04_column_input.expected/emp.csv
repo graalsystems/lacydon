@@ -1,0 +1,4 @@
+id,name$,salary,dept$
+101,Martin,45000,RH
+102,Durand,52500,IT
+103,Petit,,IT

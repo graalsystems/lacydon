@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+import {
+  BellIcon,
+  CircleCheckIcon,
+  CircleXIcon,
+  SparklesIcon,
+  TriangleAlertIcon,
+  type LucideIcon,
+} from 'lucide-react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { formatRelative } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import type { AppNotification, NotificationKind } from './types';
+
+const ICONS: Record<NotificationKind, { icon: LucideIcon; className: string }> = {
+  success: { icon: CircleCheckIcon, className: 'text-success' },
+  failure: { icon: CircleXIcon, className: 'text-danger' },
+  agent: { icon: SparklesIcon, className: 'text-agent' },
+  warning: { icon: TriangleAlertIcon, className: 'text-warning' },
+};
+
+export function NotificationsMenu({
+  notifications,
+  now,
+  onMarkAllRead,
+}: {
+  notifications: AppNotification[];
+  now: Date;
+  onMarkAllRead?: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const unread = notifications.filter((n) => n.unread).length;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon-sm" className="relative" aria-label={t('topbar.notifications')}>
+          <BellIcon />
+          {unread > 0 && (
+            <span
+              // Violet quand la plus récente non lue vient d'un agent : c'est le plan de l'acte 7.
+              className={cn(
+                'absolute top-1 right-1 size-2 rounded-full border-2 border-surface-1',
+                notifications.find((n) => n.unread)?.kind === 'agent' ? 'bg-agent' : 'bg-signal',
+              )}
+              data-testid="notifications-unread"
+              aria-hidden
+            />
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-96 gap-0 p-0">
+        <div className="flex items-center justify-between border-b px-3 py-2.5">
+          <div>
+            <p className="text-sm font-medium">{t('topbar.notifications')}</p>
+            <p className="text-xs text-muted-foreground">{t('topbar.unread', { count: unread })}</p>
+          </div>
+          <Button variant="ghost" size="xs" onClick={onMarkAllRead} disabled={!onMarkAllRead || unread === 0}>
+            {t('topbar.markAllRead')}
+          </Button>
+        </div>
+        <ul className="max-h-96 divide-y overflow-y-auto">
+          {notifications.map((notification) => {
+            const { icon: Icon, className } = ICONS[notification.kind];
+            return (
+              <li
+                key={notification.id}
+                className="flex gap-3 px-3 py-2.5 hover:bg-surface-3/60"
+                data-notification-kind={notification.kind}
+                data-unread={notification.unread ? 'true' : 'false'}
+              >
+                <Icon className={cn('mt-0.5 size-4 shrink-0', className)} aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm text-foreground">{notification.title}</p>
+                  <p className="truncate text-xs text-muted-foreground">{notification.detail}</p>
+                </div>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <span className="text-2xs text-muted-foreground">
+                    {formatRelative(new Date(notification.at), now, i18n.language)}
+                  </span>
+                  {notification.unread && <span className="size-1.5 rounded-full bg-signal" aria-hidden />}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="border-t p-1.5">
+          <Button variant="ghost" size="sm" className="w-full">
+            {t('topbar.viewAll')}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

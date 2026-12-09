@@ -1,0 +1,344 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "graal.fullname" . }}-api
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "api") | nindent 4 }}
+  annotations:
+    {{- include "graal.secretAutoReload" . | nindent 4 }}
+spec:
+  # ┌─ PLUSIEURS RÉPLIQUES POSSIBLES (audit R3.6, 2026-10-02) ───────────────────┐
+  # │ Les trois états qui imposaient UNE réplique en `Recreate` ne vivent plus   │
+  # │ dans le seul processus :                                                   │
+  # │   - notifications : boîte en base, websocket alimenté par LISTEN/NOTIFY ;  │
+  # │   - watcher des runs : UN leader, élu par verrou consultatif PostgreSQL ;  │
+  # │   - cron : `FOR UPDATE SKIP LOCKED` (déjà) ; arrêt des workflows diffusé. │
+  # │ Le pourquoi du défaut à 1 et du `maxSurge: 0` : values.yaml, `api:`.       │
+  # └────────────────────────────────────────────────────────────────────────────┘
+  replicas: {{ .Values.api.replicaCount }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  strategy:
+    type: {{ .Values.api.strategy }}
+    {{- if eq .Values.api.strategy "RollingUpdate" }}
+    rollingUpdate:
+      maxSurge: {{ .Values.api.rollingUpdate.maxSurge }}
+      maxUnavailable: {{ .Values.api.rollingUpdate.maxUnavailable }}
+    {{- end }}
+  selector:
+    matchLabels:
+      {{- include "graal.selectorLabels" (dict "ctx" . "component" "api") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        # `graal.labels` CONTIENT déjà `app` et `release`, les deux labels du
+        # selector : ne pas y ajouter `graal.selectorLabels`, qui produirait des
+        # clés YAML en double.
+        {{- include "graal.labels" (dict "ctx" . "component" "api") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/api-configmap.yaml") . | sha256sum }}
+        {{- with (.Values.edge).keyGeneration }}
+        graal.systems/edge-key-generation: {{ . | quote }}
+        {{- end }}
+    spec:
+      # Le SEUL pod du namespace dont le jeton est monté : il crée les charges
+      # dans `graal-run`. Voir templates/serviceaccount.yaml.
+      serviceAccountName: {{ .Values.wiring.apiServiceAccount }}
+      # `server.shutdown: graceful` côté Spring : on laisse le temps aux requêtes
+      # en cours et au watcher de se fermer proprement.
+      # La pause preStop (api.preStopSleepSeconds) est COMPTÉE dans ce délai.
+      terminationGracePeriodSeconds: 45
+      {{- if eq .Values.api.antiAffinity "soft" }}
+      # Anti-affinité DOUCE : deux répliques sur deux nœuds quand c'est possible.
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "graal.selectorLabels" (dict "ctx" . "component" "api") | nindent 20 }}
+      {{- end }}
+      # ┌─ LES LIENS DE SERVICE POLLUENT L'ESPACE DE NOMS `GRAAL_*` ─────────────┐
+      # │ Par défaut Kubernetes injecte, dans TOUS les pods du namespace, une    │
+      # │ variable par Service et par port, sous la forme <NOM_DU_SERVICE>_PORT,│
+      # │ _SERVICE_HOST… Mesuré sur k3d le 2026-09-25 : le Service              │
+      # │ `graal-keycloak-http` pose `GRAAL_KEYCLOAK_HTTP_PORT=tcp://10.43…`     │
+      # │ dans graal-api.                                                        │
+      # │                                                                         │
+      # │ Aucune collision AUJOURD'HUI — mais le préfixe est exactement celui    │
+      # │ que l'application lit. Un futur Service `graal-smtp` poserait          │
+      # │ `GRAAL_SMTP_PORT=tcp://10.43.x.y:25`, qui écraserait le port SMTP de   │
+      # │ l'application. Sans erreur, sans trace : la variable EXISTE, donc le   │
+      # │ défaut `${GRAAL_SMTP_PORT:587}` ne s'applique pas.                     │
+      # │                                                                         │
+      # │ Rien ici ne se sert des liens de service : tout passe par le DNS du    │
+      # │ cluster. On ferme donc la classe entière de pannes.                    │
+      # └─────────────────────────────────────────────────────────────────────────┘
+      enableServiceLinks: false
+      securityContext:
+        {{- include "graal.podSecurityContext" (dict "ctx" . "uid" 10001) | nindent 8 }}
+      {{- if .Values.api.preflight.enabled }}
+      initContainers:
+        {{- include "graal.secretPreflight" . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: api
+          image: {{ include "graal.image" (dict "ctx" . "img" .Values.api.image "name" "api") }}
+          imagePullPolicy: {{ .Values.api.image.pullPolicy }}
+          # Pause AVANT le SIGTERM : la sortie du pod des Endpoints atteint le contrôleur NGINX avec
+          # un temps de retard, et `server.shutdown: graceful` refuse les NOUVELLES connexions dès le
+          # signal — sans elle, une requête routée vers le pod qui s'arrête prend un 502 (mesuré sur
+          # k3d à 2 répliques le 2026-10-03 : 1 réponse non 200 sur 159 pendant un rollout restart).
+          # Action `sleep` native (Kubernetes ≥ 1.30) : aucun binaire requis dans l'image.
+          {{- with .Values.api.preStopSleepSeconds }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ . }}
+          {{- end }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.api.port }}
+              protocol: TCP
+            # L'actuator (health, info, prometheus), SEUL sur ce port : sondes et
+            # VMPodScrape. Aucun VirtualServer ni Ingress ne le route.
+            - name: management
+              containerPort: {{ .Values.api.managementPort }}
+              protocol: TCP
+            {{- if and .Values.edge.enabled (gt (int .Values.edge.hookPort) 0) }}
+            # Hook du broker edge (ADR 0085) sur son port DÉDIÉ : jamais derrière l'Ingress.
+            - name: edge-hook
+              containerPort: {{ .Values.edge.hookPort }}
+              protocol: TCP
+            {{- end }}
+          {{- if .Values.probes.enabled }}
+          # Le startupProbe porte TOUTE l'attente de démarrage (JVM + contexte
+          # Spring + Liquibase) : 30 × 10 s = 5 min. Tant qu'il n'a pas réussi,
+          # readiness et liveness sont suspendues — c'est ce qui évite qu'une
+          # migration un peu longue fasse tuer le pod en boucle.
+          #
+          # Sondé SERRÉ (ADR 0103, 2026-11-03) : graal-api est prêt en ~7 s avec le cache AOT de
+          # l'image et le saut de Liquibase (mesuré à 2 CPU, la limite ci-dessous). L'ancien réglage
+          # (première sonde à 15 s, puis toutes les 10 s) plafonnait le pod à 15-25 s quel que soit
+          # le démarrage réel : le gain n'aurait jamais atteint le Service. Même budget total qu'avant
+          # (5 + 150 × 2 = 305 s, contre 15 + 30 × 10 = 315 s) ; une sonde coûte un GET local sur
+          # le port de gestion.
+          startupProbe:
+            httpGet:
+              path: {{ .Values.api.probePaths.startup }}
+              port: management
+            initialDelaySeconds: 5
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 150
+          # readiness = « prêt à recevoir du trafic » : l'état de disponibilité ET
+          # la base (indicateur `r2dbc`, application.yml). Pas Keycloak, pas le SMTP :
+          # leur panne ne doit pas vider le Service.
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.api.probePaths.readiness }}
+              port: management
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # liveness = « le processus est vivant », JAMAIS une dépendance : une
+          # liveness qui interroge la base redémarre le pod quand c'est la base
+          # qui va mal, ce qui ne répare rien et supprime les logs utiles.
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.api.probePaths.liveness }}
+              port: management
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 6
+          {{- end }}
+          envFrom:
+            # LE SEUL `envFrom` du conteneur `api`. Le Secret applicatif n'y est
+            # PLUS : `envFrom: secretRef` injecte les clés sous le nom que porte
+            # le Secret et ne sait pas renommer, alors que le coffre nomme
+            # `KEYCLOAK_ADMIN_USERNAME` ce que l'application lit sous
+            # `GRAAL_KEYCLOAK_ADMIN_USERNAME`. Les secrets arrivent donc par des
+            # `env:` explicites (helper `graal.appSecretEnv`), ce qui rend le
+            # contrat visible et n'injecte plus ~31 secrets dans un processus
+            # qui en lit onze.
+            - configMapRef:
+                name: {{ include "graal.fullname" . }}-api-config
+          env:
+            # `env` l'emporte sur `envFrom` : les identifiants de la base
+            # viennent de l'opérateur Zalando, point final (ADR 0003). Seuls
+            # leurs NOMS ont changé (GRAAL_DB_*), pas leur source.
+            {{- include "graal.postgresEnv" . | nindent 12 }}
+            # Le coffre Infisical, clé par clé, renommée vers ce que lit
+            # l'application. Voir `api.secretEnv` dans values.yaml.
+            {{- include "graal.appSecretEnv" . | nindent 12 }}
+            {{- if .Values.trino.enabled }}
+            # Clé de signature des jetons que graal-api présente au Trino de la
+            # plateforme (ADR 0020 §3). `optional` : sans elle, l'API démarre et les
+            # requêtes SQL sur un entrepôt `trino` répondent une erreur nommée ; le
+            # garde du pod Trino, lui, refuse de démarrer (`trino.requiredSecretKeys`).
+            - name: GRAAL_DATAWAREHOUSE_TRINO_JWT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "graal.appSecretsName" . }}
+                  key: TRINO_JWT_KEY
+                  optional: true
+            {{- if .Values.api.s3.sts.enabled }}
+            # ADR 0101 : l'appelant du STS (utilisateur RGW `graal-sts`, en qui seul le rôle `graal-run` a
+            # confiance). Ses clés ne quittent jamais graal-api ; les runs reçoivent des identifiants temporaires.
+            # Armé sans elles, graal-api refuse de démarrer en nommant la variable.
+            - name: GRAAL_STORAGE_STS_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: STORAGE_STS_ACCESS_KEY_ID, optional: true }
+            - name: GRAAL_STORAGE_STS_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: STORAGE_STS_SECRET_ACCESS_KEY, optional: true }
+            {{- end }}
+            # Façade REST Iceberg (ADR 0029) : les clés de l'entrepôt, qui ne quittent jamais graal-api
+            # (les runs n'obtiennent que des signatures), et le rôle `trino` du catalogue JDBC.
+            - name: GRAAL_ICEBERG_S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: TRINO_S3_ACCESS_KEY_ID, optional: true }
+            - name: GRAAL_ICEBERG_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: TRINO_S3_SECRET_ACCESS_KEY, optional: true }
+            # Clé HMAC DÉDIÉE des jetons de run de la façade (ADR 0029), montée dans graal-api SEUL.
+            # `optional` : sans elle, aucun jeton de run n'est émis ni accepté (les runs n'ont pas de
+            # catalogue), l'API démarre ; présente et courte (< 32 octets), l'API refuse de démarrer.
+            - name: GRAAL_ICEBERG_RUN_TOKEN_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: ICEBERG_RUN_TOKEN_KEY, optional: true }
+            - name: GRAAL_ICEBERG_JDBC_USER
+              valueFrom:
+                secretKeyRef: { name: {{ printf "%s.%s.credentials.postgresql.acid.zalan.do" .Values.trino.catalog.postgresUser .Values.wiring.postgresCluster }}, key: username, optional: true }
+            - name: GRAAL_ICEBERG_JDBC_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ printf "%s.%s.credentials.postgresql.acid.zalan.do" .Values.trino.catalog.postgresUser .Values.wiring.postgresCluster }}, key: password, optional: true }
+            {{- end }}
+            {{- if .Values.edge.enabled }}
+            # Edge (ADR 0085) : `optional` des deux côtés (backend/ENV.md §1). Sans la clé de signature,
+            # le mode agent est coupé et le dit au démarrage ; sans le mot de passe, la connexion AMQP
+            # est refusée et se reprend seule. Le broker, lui, exige son mot de passe (init
+            # `edge-definitions` du StatefulSet, qui nomme la clé manquante).
+            - name: GRAAL_EDGE_SIGNING_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: {{ .Values.edge.signingKeyKey }}, optional: true }
+            - name: GRAAL_EDGE_BROKER_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: {{ .Values.edge.passwordKey }}, optional: true }
+            # §3.1 du protocole : l'ancienne clé, qui endosse la liste des clés pendant une rotation (backend/ENV.md §1).
+            - name: GRAAL_EDGE_ENDORSING_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: {{ .Values.edge.endorsingKeyKey | default "EDGE_ENDORSING_KEY" }}, optional: true }
+            {{- end }}
+            {{- if .Values.polaris.enabled }}
+            # ── Catalogue Iceberg REST (ADR 0084, Polaris : ADR 0087) — graal-api SEUL lit ces clés.
+            # `optional` : absentes, graal-api démarre ; l'émetteur OIDC répond 501 sans clé de signature,
+            # et le catalogue n'est pas créé sans les clés du compte RGW de Polaris (journal WARN qui les
+            # nomme).
+            # Clé ES256 (PKCS#8 PEM, en base64) des jetons que Polaris croit (ADR 0084 §2).
+            - name: GRAAL_ICEBERG_CATALOG_SIGNING_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: ICEBERG_CATALOG_SIGNING_KEY, optional: true }
+            # Rotation : l'ancienne clé, publiée dans le JWKS le temps que ses jetons (10 min) expirent.
+            - name: GRAAL_ICEBERG_CATALOG_PREVIOUS_SIGNING_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: ICEBERG_CATALOG_PREVIOUS_SIGNING_KEY, optional: true }
+            # Le client technique à qui l'émetteur rend un jeton (client_credentials) : le catalogue de
+            # Trino. La MÊME valeur que celle que lit le pod Trino en mode `rest`.
+            - name: GRAAL_ICEBERG_TRINO_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: POLARIS_TRINO_CLIENT_SECRET, optional: true }
+            # Le compte RGW DÉDIÉ de Polaris : celui avec lequel Polaris fait AssumeRole (le pod Polaris
+            # le lit en AWS_*) ; graal-api ne s'en sert pas pour lire ou écrire des données.
+            - name: GRAAL_ICEBERG_POLARIS_S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: POLARIS_S3_ACCESS_KEY_ID, optional: true }
+            - name: GRAAL_ICEBERG_POLARIS_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: POLARIS_S3_SECRET_ACCESS_KEY, optional: true }
+            {{- end }}
+          volumeMounts:
+            # ┌─ /tmp, ET CE QUI Y ÉCRIT VRAIMENT ────────────────────────────┐
+            # │ Le rootfs est figé (`readOnlyRootFilesystem`, cf. helpers).   │
+            # │ Trois choses écrivent quand même, et il a fallu les mesurer :  │
+            # │  1. Netty extrait `libnetty_transport_native_epoll_*.so` et    │
+            # │     l'EXÉCUTE. Un /tmp `noexec` ne casse rien — il bascule en  │
+            # │     NIO en le disant seulement en INFO. Un emptyDir n'est pas  │
+            # │     noexec : c'est pour ça qu'on en monte un, et pas un        │
+            # │     `emptyDir: {medium: Memory}` durci.                        │
+            # │  2. la JVM y pose hsperfdata (l'image passe -XX:-UsePerfData,  │
+            # │     mais le chart réécrit JAVA_TOOL_OPTIONS : voir plus bas).   │
+            # │  3. `DefaultPartHttpMessageReader` y DÉVERSE les parties       │
+            # │     multipart au-delà de 256 Ko. Or l'ingress laisse passer    │
+            # │     des corps sans plafond (`client-max-body-size: "0"`, pour  │
+            # │     les wheels et les jeux de données). Le `sizeLimit` ci-      │
+            # │     dessous est donc, de fait, LE PLAFOND D'UN TÉLÉVERSEMENT :  │
+            # │     le dépasser fait évincer le pod par le kubelet.            │
+            # └────────────────────────────────────────────────────────────────┘
+            - name: tmp
+              mountPath: /tmp
+            {{- if .Values.trino.enabled }}
+            - name: trino-tls
+              mountPath: /etc/graal/trino-tls
+              readOnly: true
+            {{- end }}
+            {{- if and .Values.api.starburst.enabled .Values.api.starburst.image }}
+            - name: starburst-licence
+              mountPath: /etc/graal/starburst
+              readOnly: true
+            {{- end }}
+            {{- if .Values.api.keycloak.realmSync.enabled }}
+            # SANS subPath : le kubelet remplace le fichier sur place quand le ConfigMap change.
+            - name: keycloak-realm
+              mountPath: /etc/graal/keycloak-realm
+              readOnly: true
+            {{- end }}
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ .Values.api.tmpSizeLimit }}
+        {{- if .Values.trino.enabled }}
+        # L'AUTORITÉ du certificat de Trino (Secret émis par cert-manager, pas par ce
+        # chart), et elle seule : graal-api vérifie la chaîne et le nom du serveur.
+        # `optional` : tant que cert-manager n'a pas émis, l'API démarre quand même.
+        - name: trino-tls
+          secret:
+            secretName: {{ include "graal.fullname" . }}-trino-tls
+            optional: true
+            defaultMode: 0444
+            items:
+              - { key: ca.crt, path: ca.crt }
+        {{- end }}
+        {{- if and .Values.api.starburst.enabled .Values.api.starburst.image }}
+        # La licence Starburst de l'exploitant (coffre STARBURST_LICENCE), lue une fois au démarrage par graal-api et
+        # recopiée dans le Secret du moteur. `optional` : absente, l'API démarre et Starburst reste en 501.
+        - name: starburst-licence
+          secret:
+            secretName: {{ include "graal.appSecretsName" . }}
+            optional: true
+            defaultMode: 0440
+            items:
+              - { key: STARBURST_LICENCE, path: starburstdata.license }
+        {{- end }}
+        {{- with .Values.api.keycloak.realmSync }}
+        {{- if .enabled }}
+        # Rendu par deploy/keycloak (même namespace). `optional` : son absence ne bloque pas l'API.
+        - name: keycloak-realm
+          configMap:
+            name: {{ .configMap }}
+            optional: true
+            items:
+              - { key: {{ .key }}, path: {{ .key }} }
+        {{- end }}
+        {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

@@ -1,0 +1,471 @@
+{
+  "id": "preparation",
+  "tasks": [
+    {
+      "id": "ventes",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "ventes",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "structure": [
+          {
+            "name": "region",
+            "type": "str"
+          },
+          {
+            "name": "ville",
+            "type": "str"
+          },
+          {
+            "name": "mois",
+            "type": "str"
+          },
+          {
+            "name": "produit",
+            "type": "str"
+          },
+          {
+            "name": "qte",
+            "type": "double"
+          },
+          {
+            "name": "prix",
+            "type": "double"
+          },
+          {
+            "name": "tags",
+            "type": "str"
+          }
+        ],
+        "object": {
+          "type": "csv",
+          "header": true,
+          "path": "brut/"
+        }
+      }
+    },
+    {
+      "id": "autres",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "ventes",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "structure": [
+          {
+            "name": "region",
+            "type": "str"
+          },
+          {
+            "name": "ville",
+            "type": "str"
+          },
+          {
+            "name": "mois",
+            "type": "str"
+          },
+          {
+            "name": "produit",
+            "type": "str"
+          },
+          {
+            "name": "qte",
+            "type": "double"
+          },
+          {
+            "name": "prix",
+            "type": "double"
+          },
+          {
+            "name": "tags",
+            "type": "str"
+          }
+        ],
+        "object": {
+          "type": "csv",
+          "header": true,
+          "path": "brut/"
+        }
+      }
+    },
+    {
+      "id": "sans_nulls",
+      "type": "drop_null",
+      "dependency": ["ventes"],
+      "params": {
+        "columns": ["qte"],
+        "how": "any"
+      }
+    },
+    {
+      "id": "toutes",
+      "type": "union",
+      "dependency": ["ventes", "autres"],
+      "params": {
+        "distinct": true
+      }
+    },
+    {
+      "id": "long",
+      "type": "unpivot",
+      "dependency": ["autres"],
+      "params": {
+        "id_columns": ["ville"],
+        "value_columns": ["qte", "prix"],
+        "variable_column": "mesure",
+        "value_column": "valeur"
+      }
+    },
+    {
+      "id": "tags",
+      "type": "fill_null",
+      "dependency": ["sans_nulls"],
+      "params": {
+        "values": {
+          "tags": "aucun"
+        }
+      }
+    },
+    {
+      "id": "croise",
+      "type": "pivot",
+      "dependency": ["toutes"],
+      "params": {
+        "index": ["region"],
+        "pivot_column": "produit",
+        "value_column": "qte",
+        "aggregation": "sum",
+        "pivot_values": ["pomme", "poire"]
+      }
+    },
+    {
+      "id": "sortie_long",
+      "type": "write",
+      "dependency": ["long"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "ventes",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "object": {
+          "type": "parquet",
+          "mode": "overwrite",
+          "path": "prepare/long"
+        }
+      }
+    },
+    {
+      "id": "montant",
+      "type": "compute",
+      "dependency": ["tags"],
+      "params": {
+        "column": "montant",
+        "expression": {
+          "type": "multiply",
+          "left": {
+            "type": "column",
+            "name": "qte"
+          },
+          "right": {
+            "type": "add",
+            "left": {
+              "type": "column",
+              "name": "prix"
+            },
+            "right": {
+              "type": "literal",
+              "value": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "sortie_pivot",
+      "type": "write",
+      "dependency": ["croise"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "ventes",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "object": {
+          "type": "parquet",
+          "mode": "overwrite",
+          "path": "prepare/pivot"
+        }
+      }
+    },
+    {
+      "id": "entier",
+      "type": "cast",
+      "dependency": ["montant"],
+      "params": {
+        "columns": [
+          {
+            "name": "qte",
+            "type": "int64"
+          }
+        ]
+      }
+    },
+    {
+      "id": "majuscules",
+      "type": "string",
+      "dependency": ["entier"],
+      "params": {
+        "column": "region",
+        "operation": "upper"
+      }
+    },
+    {
+      "id": "annee",
+      "type": "date_part",
+      "dependency": ["majuscules"],
+      "params": {
+        "column": "mois",
+        "part": "year",
+        "output": "annee"
+      }
+    },
+    {
+      "id": "initiale",
+      "type": "regex",
+      "dependency": ["annee"],
+      "params": {
+        "column": "ville",
+        "operation": "extract",
+        "pattern": "^([A-Z])[a-z]+",
+        "group": 1,
+        "output": "initiale"
+      }
+    },
+    {
+      "id": "masque",
+      "type": "regex",
+      "dependency": ["initiale"],
+      "params": {
+        "column": "tags",
+        "operation": "replace",
+        "pattern": "[0-9]",
+        "replacement": "#"
+      }
+    },
+    {
+      "id": "mois_iso",
+      "type": "date_parse",
+      "dependency": ["masque"],
+      "params": {
+        "column": "mois",
+        "format": "YYYY-MM-DD",
+        "output": "mois_iso"
+      }
+    },
+    {
+      "id": "gamme",
+      "type": "bin",
+      "dependency": ["mois_iso"],
+      "params": {
+        "column": "prix",
+        "edges": [0, 1.5, 10],
+        "labels": ["bas", "haut"],
+        "output": "gamme"
+      }
+    },
+    {
+      "id": "precedent",
+      "type": "window",
+      "dependency": ["gamme"],
+      "params": {
+        "function": "lag",
+        "partition_by": ["region"],
+        "order_by": [
+          {
+            "name": "mois",
+            "direction": "asc"
+          }
+        ],
+        "column": "prix",
+        "offset": 1,
+        "output": "prix_precedent"
+      }
+    },
+    {
+      "id": "glissant",
+      "type": "window",
+      "dependency": ["precedent"],
+      "params": {
+        "function": "rolling_mean",
+        "partition_by": ["region"],
+        "order_by": [
+          {
+            "name": "mois",
+            "direction": "asc"
+          }
+        ],
+        "column": "qte",
+        "size": 3,
+        "output": "qte_moyenne"
+      }
+    },
+    {
+      "id": "rang",
+      "type": "window",
+      "dependency": ["glissant"],
+      "params": {
+        "function": "row_number",
+        "partition_by": ["region"],
+        "order_by": [
+          {
+            "name": "mois",
+            "direction": "desc"
+          }
+        ],
+        "output": "rang"
+      }
+    },
+    {
+      "id": "eclate",
+      "type": "explode",
+      "dependency": ["rang"],
+      "params": {
+        "column": "tags",
+        "separator": "|"
+      }
+    },
+    {
+      "id": "tri",
+      "type": "order",
+      "dependency": ["eclate"],
+      "params": {
+        "columns": [
+          {
+            "name": "region",
+            "direction": "asc"
+          },
+          {
+            "name": "rang",
+            "direction": "desc"
+          }
+        ]
+      }
+    },
+    {
+      "id": "uniques",
+      "type": "distinct",
+      "dependency": ["tri"],
+      "params": {}
+    },
+    {
+      "id": "commune",
+      "type": "rename",
+      "dependency": ["uniques"],
+      "params": {
+        "old_name": "ville",
+        "new_name": "commune"
+      }
+    },
+    {
+      "id": "dernier",
+      "type": "deduplicate",
+      "dependency": ["commune"],
+      "params": {
+        "keys": ["commune"],
+        "order_by": [
+          {
+            "name": "mois",
+            "direction": "desc"
+          },
+          {
+            "name": "rang",
+            "direction": "asc"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sans_tags",
+      "type": "drop",
+      "dependency": ["dernier"],
+      "params": {
+        "columns": ["tags"]
+      }
+    },
+    {
+      "id": "colonnes",
+      "type": "select",
+      "dependency": ["sans_tags"],
+      "params": {
+        "columns": ["region", "commune", "annee", "montant", "rang"]
+      }
+    },
+    {
+      "id": "premiers",
+      "type": "limit",
+      "dependency": ["colonnes"],
+      "params": {
+        "n": 1000
+      }
+    },
+    {
+      "id": "tirage",
+      "type": "sample",
+      "dependency": ["premiers"],
+      "params": {
+        "fraction": 0.5,
+        "seed": 7
+      }
+    },
+    {
+      "id": "sortie",
+      "type": "write",
+      "dependency": ["tirage"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "ventes",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "object": {
+          "type": "parquet",
+          "mode": "overwrite",
+          "path": "prepare/ventes"
+        }
+      }
+    }
+  ]
+}

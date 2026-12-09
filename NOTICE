@@ -1,0 +1,43 @@
+Lacydon, the open-source core of graal Data Platform
+Copyright (C) 2021-2026 LAYER4
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+Source: https://github.com/graalsystems/lacydon
+
+Third-party material included in this repository
+-------------------------------------------------
+
+Dependencies fetched at build time (Maven, npm, PyPI) are not part of this source distribution
+and keep their own licenses. The material below is copied into the repository itself.
+
+* Keycloak.X Helm chart 7.3.2 (deploy/keycloak/charts/keycloakx-7.3.2.tgz)
+  Copyright codecentric AG and contributors — https://github.com/codecentric/helm-charts
+  Licensed under the Apache License, Version 2.0.
+
+* Geist and Geist Mono fonts (deploy/keycloak/theme/graal/login/resources/fonts/,
+  web/tools/keycloak-theme/graal/login/resources/fonts/)
+  Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
+  Licensed under the SIL Open Font License, Version 1.1 (LICENSE-OFL.txt next to the fonts).
+
+* SAS test files airline.sas7bdat and datetime.sas7bdat (backend/app/src/test/resources/connections/,
+  lowcode/tests/unit/resources/, runtime-images/sas/corpus/libraries/files/data/)
+  From the pandas test data (https://github.com/pandas-dev/pandas, pandas/tests/io/sas/data).
+  Copyright (c) 2008-2011, AQR Capital Management, LLC, Lambda Foundry, Inc. and PyData Development Team
+  Copyright (c) 2011-2024, Open source contributors.
+  Licensed under the BSD 3-Clause License (backend/app/src/test/resources/connections/PANDAS-LICENSE.txt).
+
+* Technology icons of the console (web/apps/console/src/assets/tech/)
+  Each icon's origin and license: web/apps/console/public/THIRD_PARTY_NOTICES.txt.
+  Product and project logos are trademarks of their respective owners, used only to name the
+  technology a workload runs (nominative use).
+
+Third-party binaries in the published container images
+------------------------------------------------------
+
+* Oracle JDBC driver ojdbc11 (Maven com.oracle.database.jdbc:ojdbc11), bundled unmodified in the
+  graal-api and spark-py images to connect to Oracle databases.
+  Copyright Oracle and/or its affiliates. NOT open source: licensed under the Oracle Free Use Terms
+  and Conditions (FUTC), whose text ships inside the jar (META-INF/license.txt). The FUTC allows
+  free use and redistribution of the unmodified driver, including in a for-fee product that adds
+  substantial value, provided no additional fee is charged for the driver itself, its notices are
+  kept, it is not reverse engineered, and export control laws are complied with.

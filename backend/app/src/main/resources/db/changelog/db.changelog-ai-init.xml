@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-ai-init.xml">
+
+    <!-- La passerelle LLM (F7.6) : fournisseurs et modèles d'un locataire, clés de projet (empreinte
+         seulement), budgets de jetons, consommation par fenêtre, journal d'usage (métadonnées). -->
+    <changeSet author="graal" id="ai-init-1-llm-provider">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="llm_provider"/>
+            </not>
+        </preConditions>
+        <createTable tableName="llm_provider">
+            <column name="id" type="VARCHAR(64)">
+                <constraints primaryKey="true" primaryKeyName="pk_llm_provider" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kind" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="base_url" type="VARCHAR(1024)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- Scellée par le coffre des locataires (ADR 0015, enc:v1:) ; NULL = amont sans clé. -->
+            <column name="api_key" type="TEXT"/>
+            <column name="enabled" type="BOOLEAN" defaultValueBoolean="true">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT"/>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="llm_provider" columnNames="tenant_id, name" constraintName="uq_llm_provider_name"/>
+    </changeSet>
+
+    <changeSet author="graal" id="ai-init-2-llm-model">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="llm_model"/>
+            </not>
+        </preConditions>
+        <createTable tableName="llm_model">
+            <column name="id" type="VARCHAR(64)">
+                <constraints primaryKey="true" primaryKeyName="pk_llm_model" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- Un fournisseur du locataire, ou « platform » (le composant llm du chart, sans ligne). -->
+            <column name="provider_id" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="upstream_model" type="VARCHAR(256)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="capability" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="context_window" type="INTEGER"/>
+            <column name="enabled" type="BOOLEAN" defaultValueBoolean="true">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="llm_model" columnNames="tenant_id, name" constraintName="uq_llm_model_name"/>
+    </changeSet>
+
+    <changeSet author="graal" id="ai-init-3-llm-key">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="llm_key"/>
+            </not>
+        </preConditions>
+        <createTable tableName="llm_key">
+            <column name="id" type="VARCHAR(64)">
+                <constraints primaryKey="true" primaryKeyName="pk_llm_key" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- SHA-256 du secret, en hexadécimal : la clé en clair n'est jamais gardée. -->
+            <column name="secret_hash" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_four" type="VARCHAR(8)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(255)"/>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="expires" type="TIMESTAMPTZ"/>
+            <column name="revoked" type="TIMESTAMPTZ"/>
+            <column name="last_used" type="TIMESTAMPTZ"/>
+        </createTable>
+        <createIndex tableName="llm_key" indexName="ix_llm_key_project">
+            <column name="tenant_id"/>
+            <column name="project_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet author="graal" id="ai-init-4-llm-budget">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="llm_budget"/>
+            </not>
+        </preConditions>
+        <createTable tableName="llm_budget">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="period" type="VARCHAR(8)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="token_limit" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="pii_masking" type="BOOLEAN" defaultValueBoolean="true">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="llm_budget" columnNames="tenant_id, project_id" constraintName="pk_llm_budget"/>
+    </changeSet>
+
+    <!-- La consommation d'une fenêtre : la réservation se fait par un UPDATE conditionnel sur cette
+         ligne (used + reserved + n <= limite), donc atomique entre requêtes et entre répliques. -->
+    <changeSet author="graal" id="ai-init-5-llm-consumption">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="llm_consumption"/>
+            </not>
+        </preConditions>
+        <createTable tableName="llm_consumption">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="window_start" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="used" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reserved" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="llm_consumption" columnNames="tenant_id, project_id, window_start" constraintName="pk_llm_consumption"/>
+    </changeSet>
+
+    <changeSet author="graal" id="ai-init-6-llm-usage">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="llm_usage"/>
+            </not>
+        </preConditions>
+        <createTable tableName="llm_usage">
+            <column name="id" type="VARCHAR(64)">
+                <constraints primaryKey="true" primaryKeyName="pk_llm_usage" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="key_id" type="VARCHAR(64)"/>
+            <column name="principal_type" type="VARCHAR(32)"/>
+            <column name="principal_id" type="VARCHAR(255)"/>
+            <column name="model" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="operation" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="prompt_tokens" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="completion_tokens" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="latency_ms" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="error_code" type="VARCHAR(128)"/>
+            <column name="pii_masked" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="llm_usage" indexName="ix_llm_usage_project">
+            <column name="tenant_id"/>
+            <column name="project_id"/>
+            <column name="created"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

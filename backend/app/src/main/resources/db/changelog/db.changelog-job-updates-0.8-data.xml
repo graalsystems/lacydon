@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-0.8-data.xml">
+
+    <!-- Quota -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.8-data-quota">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/updates-0.8-data-quota.csv"
+                quotchar="'"
+                separator=";"
+                tableName="quota">
+            <column name="tenant_id" type="STRING"/>
+            <column name="key" type="STRING"/>
+            <column name="level" type="STRING"/>
+            <column name="scope" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="sku" type="STRING"/>
+            <column name="limit" type="NUMERIC"/>
+        </loadUpdateData>
+    </changeSet>
+
+</databaseChangeLog>

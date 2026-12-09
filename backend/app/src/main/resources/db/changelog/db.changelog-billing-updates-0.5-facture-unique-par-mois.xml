@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-billing-updates-0.5-facture-unique-par-mois.xml">
+    <!-- Une seule facture non annulée par locataire et par mois (2026-10-26, ADR 0089, factures mensuelles
+         automatiques). InvoiceManager refuse déjà la seconde (400 INVOICE_ALREADY_EXISTS, lecture puis écriture) ;
+         cet index la refuse aussi dans la base, contre deux émissions CONCURRENTES : deux répliques qui se croient
+         leader pendant la fenêtre de PostgresLeaderElection (au plus un intervalle), ou l'émission automatique et un
+         POST /invoices au même instant. Le prédicat est celui de `findInvoiceForPeriod` : une facture (pas un avoir),
+         non annulée — un mois annulé par un avoir se réémet (ADR 0038).
+
+         ADDITIF et SÛR sur une base existante : au 2026-10-26, la prod n'a aucune facture. Une base qui porterait déjà
+         deux factures non annulées du même mois (écrites avant le contrôle de L01) : la précondition le voit, le
+         changeset est SAUTÉ (`CONTINUE` : retenté à chaque démarrage, jamais marqué joué), le démarrage n'échoue pas et
+         InvoiceManager refuse quand même tout nouveau doublon. Pour le poser : annuler le doublon par un avoir
+         (POST /invoices/{id}/credit-notes), puis redémarrer. Contrôle : InvoicePeriodUniquenessOnPostgresTest. -->
+    <changeSet author="graal" id="billing-updates-0.5-facture-unique-par-mois" dbms="postgresql">
+        <preConditions onFail="CONTINUE" onFailMessage="s_billing.invoice porte deux factures non annulées d'un même mois pour un locataire : index unique non posé (ADR 0089)">
+            <sqlCheck expectedResult="0">
+                select count(*) from (select 1 from ${database.defaultSchemaName}.invoice
+                                      where kind = 'invoice' and upper(coalesce(status, '')) &lt;&gt; 'CANCELLED'
+                                      group by tenant_id, start_period
+                                      having count(*) > 1) d
+            </sqlCheck>
+        </preConditions>
+        <sql splitStatements="false"><![CDATA[
+create unique index if not exists invoice_tenant_period_unique on ${database.defaultSchemaName}.invoice (tenant_id, start_period)
+    where kind = 'invoice' and upper(coalesce(status, '')) <> 'CANCELLED'
+        ]]></sql>
+        <rollback>
+            <sql>drop index if exists ${database.defaultSchemaName}.invoice_tenant_period_unique</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

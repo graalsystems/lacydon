@@ -1,0 +1,10 @@
+region$,produit$,qte,ca,moy,_BREAK_$
+Est,A,4,40,10,
+Est,B,1,20,20,
+Est,,5,60,12,region
+Nord,A,,,,
+Nord,,,,,region
+Ouest,A,2,20,10,
+Ouest,B,4,80,20,
+Ouest,,6,100,16.666666667,region
+Total,,11,160,14.545454545,_RBREAK_

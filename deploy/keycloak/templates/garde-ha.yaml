@@ -1,0 +1,14 @@
+{{- /*
+Garde de la haute disponibilité (registre F9.3, 2026-10-10). Ne rend AUCUN objet.
+
+Le PodDisruptionBudget est celui du sous-chart (`keycloakx.podDisruptionBudget`), rendu dès que la
+valeur n'est pas vide — le sous-chart ne regarde pas le nombre de répliques. Or un PDB à UNE réplique
+ne protège rien (`maxUnavailable: 1`) ou bloque le drain d'un nœud (`minAvailable: 1`,
+`maxUnavailable: 0`). Même règle que `api.podDisruptionBudget` de deploy/graal : un PDB n'existe
+qu'à partir de deux répliques. Un overlay qui ramènerait `replicas` à 1 en gardant le PDB échoue
+ici, au rendu, au lieu de bloquer un drain le jour d'une maintenance.
+*/ -}}
+{{- $kc := .Values.keycloakx -}}
+{{- if and $kc.podDisruptionBudget (not $kc.autoscaling.enabled) (lt (int $kc.replicas) 2) -}}
+{{- fail (printf "keycloak: keycloakx.podDisruptionBudget est posé avec keycloakx.replicas=%v — un PDB à une réplique ne protège rien et peut bloquer le drain d'un nœud. Passer replicas à 2 (ou plus), ou retirer le PDB (podDisruptionBudget: {})." $kc.replicas) -}}
+{{- end -}}

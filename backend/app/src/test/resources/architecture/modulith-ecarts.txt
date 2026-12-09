@@ -1,0 +1,4 @@
+# Ecarts releves par Spring Modulith (ApplicationModules.detectViolations) sur graal.systems, hors app.
+# Fige par ModularityTest (module app) le 2026-09-28. Cette liste NE PEUT QUE BAISSER : un ecart
+# nouveau fait echouer le test ; un ecart corrige aussi, tant que sa ligne reste (ECARTS_UPDATE=true
+# retire les lignes corrigees, et n'en ajoute jamais). Les numeros de ligne sont retires.

@@ -1,0 +1,182 @@
+{{- if .Values.edge.enabled }}
+{{- /*
+  Broker de l'edge événementiel (ADR 0085, lot E3) : RabbitMQ 4, plugins MQTT et web_mqtt,
+  authentification des boîtiers DÉLÉGUÉE à graal-api (`rabbitmq_auth_backend_http` derrière
+  `cache`), compte AMQP INTERNE pour graal-api.
+
+  Aucun Secret n'est rendu ici (règle 4). Le mot de passe du compte interne vient de
+  `graal-app-secrets` (Infisical /app, clé `edge.passwordKey`) ; l'init-container
+  `edge-definitions` n'en écrit que l'EMPREINTE salée (rabbit_password_hashing_sha256), dans un
+  emptyDir en mémoire que RabbitMQ importe au démarrage (`definitions.local.path`). Le mot de
+  passe ne passe sur aucune ligne de commande et n'est écrit sur aucun disque.
+
+  Rotation : les définitions sont réimportées à CHAQUE démarrage (mesuré sur 4.3.6 le
+  2026-10-19 : nouveau mot de passe accepté, ancien refusé après redémarrage, même PVC).
+  L'annotation `secrets.infisical.com/auto-reload` redémarre le broker ET graal-api quand la
+  clé change.
+
+  Aucun `guest` : quand des définitions sont importées au démarrage, RabbitMQ ne crée ni le
+  vhost ni l'utilisateur par défaut (« Will not seed default virtual host and user »). Le vhost
+  est donc déclaré dans les définitions.
+*/ -}}
+{{- $fullname := include "graal.fullname" . }}
+{{- $e := .Values.edge }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-edge-svc
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "edge") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    # AMQP : graal-api seul doit le joindre — la baseline du namespace l'ouvre à tout pod de
+    # `graal` : le resserrage est une CiliumNetworkPolicy de la plateforme hôte (handoff E3).
+    - name: amqp
+      port: {{ $e.amqpPort }}
+      targetPort: amqp
+      protocol: TCP
+    # MQTT sur WebSocket : la cible de la route `/mqtt` de l'Ingress.
+    - name: web-mqtt
+      port: {{ $e.webMqttPort }}
+      targetPort: web-mqtt
+      protocol: TCP
+  selector:
+    {{- include "graal.selectorLabels" (dict "ctx" . "component" "edge") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $fullname }}-edge
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "edge") | nindent 4 }}
+  annotations:
+    {{- include "graal.secretAutoReload" . | nindent 4 }}
+spec:
+  # UNE réplique : pas de cluster RabbitMQ en v1 (ADR 0085). Le nom du nœud Erlang suit le nom
+  # d'hôte du pod (`rabbit@<fullname>-edge-0`), stable dans un StatefulSet : ses données sur le
+  # PVC restent les siennes d'un redémarrage à l'autre.
+  replicas: 1
+  serviceName: {{ $fullname }}-edge-svc
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  selector:
+    matchLabels:
+      {{- include "graal.selectorLabels" (dict "ctx" . "component" "edge") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "graal.labels" (dict "ctx" . "component" "edge") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/edge-configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ .Values.wiring.workloadServiceAccount }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # Arrêt propre : RabbitMQ ferme les connexions et écrit ses index avant de sortir.
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        {{- include "graal.podSecurityContext" (dict "ctx" . "uid" (int $e.runAsUser)) | nindent 8 }}
+      initContainers:
+        # Le garde ET l'écriture des définitions : la MÊME image, aucun pull de plus.
+        - name: edge-definitions
+          image: {{ include "graal.image" (dict "ctx" . "img" $e.image "name" "edge") }}
+          imagePullPolicy: {{ $e.image.pullPolicy }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" . | nindent 12 }}
+          command: ["/bin/sh", "/etc/rabbitmq/render-definitions.sh"]
+          env:
+            # `optional` : absente, le garde ci-dessus arrête le pod en NOMMANT la clé, au lieu
+            # d'un `CreateContainerConfigError` muet.
+            - name: EDGE_BROKER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "graal.appSecretsName" . }}
+                  key: {{ $e.passwordKey }}
+                  optional: true
+          volumeMounts:
+            - { name: config, mountPath: /etc/rabbitmq, readOnly: true }
+            - { name: definitions, mountPath: /run/graal-edge }
+            # Le cookie Erlang du PVC, remis en 0400 (render-definitions.sh).
+            - { name: data, mountPath: /var/lib/rabbitmq }
+          resources:
+            {{- toYaml $e.init.resources | nindent 12 }}
+      containers:
+        - name: rabbitmq
+          image: {{ include "graal.image" (dict "ctx" . "img" $e.image "name" "edge") }}
+          imagePullPolicy: {{ $e.image.pullPolicy }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - { name: amqp, containerPort: {{ $e.amqpPort }}, protocol: TCP }
+            - { name: web-mqtt, containerPort: {{ $e.webMqttPort }}, protocol: TCP }
+          {{- if .Values.probes.enabled }}
+          # Démarrage : l'écouteur AMQP s'ouvre APRÈS les plugins et l'import des définitions.
+          # Mesuré à 31 s sous 0,5 CPU ; 36 × 5 s = 180 s de marge.
+          startupProbe:
+            tcpSocket:
+              port: amqp
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 36
+          # Trafic : la route `/mqtt` de l'Ingress vise web_mqtt.
+          readinessProbe:
+            tcpSocket:
+              port: web-mqtt
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Vivant : `ping` interroge la VM Erlang (un écouteur TCP répond encore quand elle est
+          # figée : le noyau accepte dans le backlog). ~5 s sous 0,5 CPU, d'où le délai de 20 s.
+          livenessProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "ping"]
+            periodSeconds: 30
+            timeoutSeconds: 20
+            failureThreshold: 4
+          {{- end }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/rabbitmq, readOnly: true }
+            - { name: definitions, mountPath: /run/graal-edge, readOnly: true }
+            # Base (Khepri/Mnesia), magasins de messages, `.erlang.cookie` : HOME de l'image.
+            - { name: data, mountPath: /var/lib/rabbitmq }
+            # Rootfs figé : ce que l'image écrit encore hors de ses données.
+            - { name: tmp, mountPath: /tmp }
+            - { name: logs, mountPath: /var/log/rabbitmq }
+          resources:
+            {{- toYaml $e.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $fullname }}-edge-config
+            defaultMode: 0444
+        - name: definitions
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: logs
+          emptyDir:
+            sizeLimit: 64Mi
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "graal.selectorLabels" (dict "ctx" . "component" "edge") | nindent 10 }}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with $e.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $e.persistence.size }}
+{{- end }}

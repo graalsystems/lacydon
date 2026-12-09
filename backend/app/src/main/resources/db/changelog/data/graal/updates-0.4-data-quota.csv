@@ -1,0 +1,5 @@
+id;tenant_id;key;level;scope;name;description;sku;limit
+17;;workflows.max;tenant;default;Max workflows;Max workflows in a single tenant;;100
+18;;workspaces.max;tenant;default;Max workspaces;Max workspaces in a single tenant;;5
+100;;buckets.max;tenant;default;Max buckets;Max buckets in a single tenant;;100
+101;;streams.max;tenant;default;Max streams;Max streams in a single tenant;;5

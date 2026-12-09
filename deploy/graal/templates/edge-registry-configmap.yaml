@@ -1,0 +1,149 @@
+{{- if and .Values.edge.enabled .Values.edge.registry.enabled }}
+{{- /* La configuration nginx du relais d'images (ADR 0099) : voir edge-registry.yaml. */ -}}
+{{- $fullname := include "graal.fullname" . }}
+{{- $r := .Values.edge.registry }}
+{{- $project := required "graal: edge.registry.project est requis" $r.project }}
+{{- $upstream := required "graal: edge.registry.upstream est requis" $r.upstream }}
+{{- $appHost := include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host) }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-edge-registry-config
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "edge-registry") | nindent 4 }}
+data:
+  nginx.conf: |
+    # Rootfs figé : pid et fichiers temporaires dans /tmp (emptyDir).
+    worker_processes 1;
+    pid /tmp/nginx.pid;
+    error_log /dev/stderr notice;
+    events { worker_connections 1024; }
+    http {
+      client_body_temp_path /tmp/client_temp;
+      proxy_temp_path /tmp/proxy_temp;
+      fastcgi_temp_path /tmp/fastcgi_temp;
+      uwsgi_temp_path /tmp/uwsgi_temp;
+      scgi_temp_path /tmp/scgi_temp;
+      server_tokens off;
+      # Le jeton n'est jamais journalisé : il voyage dans Authorization, pas dans l'URL.
+      # Côté amont : adresse, statut, temps de CONNEXION (0.000 = connexion persistante réutilisée), d'en-tête
+      # et de réponse. C'est ce qui distingue une connexion neuve refusée d'une connexion réutilisée morte.
+      log_format relais '$time_iso8601 $http_x_real_ip "$request" $status $body_bytes_sent $request_time '
+                        'amont=$upstream_addr st=$upstream_status uct=$upstream_connect_time '
+                        'uht=$upstream_header_time urt=$upstream_response_time cr=$connection_requests';
+      access_log /dev/stdout relais;
+
+      # Le défi de Harbor renvoie le client vers SON service de jeton, injoignable d'Internet :
+      # on garde service et scope, on remplace le realm par celui du relais. Hôte ÉCRIT ici, jamais
+      # pris de la requête : le relais n'est routé que sur l'hôte de l'API de la plateforme.
+      map $upstream_http_www_authenticate $graal_challenge {
+        "~^(?<pre>.*)realm=\"[^\"]*\"(?<post>.*)$" '${pre}realm="https://{{ $appHost }}/v2/_token"${post}';
+        default $upstream_http_www_authenticate;
+      }
+      # Ping et jeton : jamais l'identifiant d'un client vers Harbor (jeton ANONYME seulement). Posé au
+      # niveau du serveur : un `proxy_set_header` dans une location y annulerait l'héritage de TOUS
+      # ceux du serveur, Host compris (mesuré : Harbor répond alors 404).
+      # Ailleurs : un jeton Bearer seulement (celui que /v2/_token vient de délivrer). Un Basic
+      # (identifiants d'un robot) n'atteint jamais Harbor : on ne lui offre pas d'oracle d'Internet.
+      map $http_authorization $graal_bearer {
+        "~^Bearer [A-Za-z0-9._~+/=-]+$" $http_authorization;
+        default "";
+      }
+      map $uri $graal_authorization {
+        /v2/ "";
+        /v2/_token "";
+        default $graal_bearer;
+      }
+      # Par adresse cliente : X-Real-IP est posé (écrasé) par l'Ingress. Sans en-tête (sondes du
+      # kubelet), la clé est vide et rien n'est compté.
+      limit_req_zone $http_x_real_ip zone=pull:1m rate={{ $r.rateLimit.perSecond }}r/s;
+      limit_conn_zone $http_x_real_ip zone=pullconn:1m;
+      # Plafond GLOBAL : sans lui, quelques adresses saturent Harbor (partagé par toute la
+      # plateforme) et la sortie de l'entrée publique, qui est aussi celle de l'API.
+      limit_conn_zone $server_port zone=pullall:1m;
+
+      # Harbor est RE-RÉSOLU en continu, par le DNS du cluster. La sortie vers Harbor est une règle Cilium
+      # `toFQDNs` : une IP n'y est permise que tant que Cilium a vu, depuis CE pod, une réponse DNS encore
+      # valide qui la donne, et `tofqdns-idle-connection-grace-period: 0s` coupe alors aussi les flux
+      # établis. Résolu une seule fois au démarrage (l'upstream statique d'avant), le relais perdait Harbor
+      # à l'expiration : connexions qui pendent, couche figée en plein transfert (mesuré le 2026-10-28 :
+      # 36 échecs sur 36 depuis le pod de dev, 0 sur 36 depuis un poste ; une résolution faite dans le pod
+      # rouvrait aussitôt le passage).
+      resolver {{ $r.resolver }} valid={{ $r.resolveEvery }} ipv6=off;
+      resolver_timeout 5s;
+      upstream harbor {
+        zone harbor 64k;
+        server {{ $upstream }}:443 resolve;
+        keepalive 8;
+        # Une connexion vers Harbor n'est jamais gardée plus de {{ $r.keepaliveTime }} (ni inactive plus de
+        # {{ $r.keepaliveIdle }}). En prod, Harbor se résout en 172.16.3.2 (dev : 10.0.240.3, par une règle
+        # coredns-custom que la prod n'a pas), et sur ce chemin une connexion persistante MEURT EN SILENCE
+        # au bout d'~40 s : nginx la réutilisait et attendait une réponse qui ne venait jamais (mesuré le
+        # 2026-10-30 : un échec toutes les ~42 s à une requête par seconde, `uct=0.000` = connexion réutilisée,
+        # aucun en-tête amont ; dev : 0 échec).
+        keepalive_time {{ $r.keepaliveTime }};
+        keepalive_timeout {{ $r.keepaliveIdle }};
+      }
+
+      server {
+        listen {{ $r.port }};
+        limit_req zone=pull burst={{ $r.rateLimit.burst }} nodelay;
+        limit_conn pullconn {{ $r.rateLimit.connections }};
+        limit_conn pullall {{ $r.rateLimit.totalConnections }};
+        limit_rate {{ $r.rateLimit.bytesPerConnection }};
+        limit_req_status 429;
+        limit_conn_status 429;
+
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host {{ $upstream }};
+        proxy_set_header Authorization $graal_authorization;
+        proxy_set_header Cookie "";
+        proxy_ssl_server_name on;
+        proxy_ssl_name {{ $upstream }};
+        proxy_ssl_verify on;
+        proxy_ssl_verify_depth 3;
+        proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
+        # Une couche pèse jusqu'à ~1 Gio : relayée au fil de l'eau, jamais écrite sur disque.
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_max_temp_file_size 0;
+        proxy_read_timeout {{ $r.readTimeout }};
+        proxy_hide_header WWW-Authenticate;
+        proxy_hide_header Set-Cookie;
+        proxy_ignore_headers Set-Cookie;
+        add_header WWW-Authenticate $graal_challenge always;
+
+        location = /healthz {
+          access_log off;
+          return 200 "ok\n";
+        }
+
+        location = /v2/ {
+          limit_except GET HEAD { deny all; }
+          proxy_pass https://harbor/v2/;
+        }
+
+        # Jeton ANONYME, pour le seul projet public. containerd encode la portée (`%3A`, `%2F`).
+        location = /v2/_token {
+          limit_except GET { deny all; }
+          if ($arg_service != "harbor-registry") { return 403; }
+          if ($arg_scope !~ "^repository(:|%3[aA]){{ $project }}(/|%2[fF])[a-z0-9]+([._-][a-z0-9]+)*(:|%3[aA])pull$") { return 403; }
+          proxy_pass https://harbor/service/token?service=harbor-registry&scope=$arg_scope;
+        }
+
+        # `$uri` : le chemin NORMALISÉ, celui que la regex a validé (un proxy_pass sans URI transmettrait
+        # le chemin brut du client, `..` et `%2F` compris) ; la chaîne de requête du client est abandonnée.
+        location ~ "^/v2/{{ $project }}/[a-z0-9]+(?:[._-][a-z0-9]+)*/(?:manifests|blobs)/sha256:[0-9a-f]{64}$" {
+          limit_except GET HEAD { deny all; }
+          proxy_pass https://harbor$uri;
+        }
+
+        location / {
+          return 404;
+        }
+      }
+    }
+{{- end }}

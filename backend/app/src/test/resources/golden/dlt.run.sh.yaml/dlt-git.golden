@@ -1,0 +1,1053 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-run-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  run.sh: |-
+    #!/bin/bash
+    [ -w "${HOME:-/nonexistent}" ] || export HOME=/tmp/graal-home
+    export DLT_DATA_DIR=/tmp/graal-dlt
+    export RUNTIME__DLTHUB_TELEMETRY=false
+    export PYTHONDONTWRITEBYTECODE=1
+    export GRAAL_DLT_TRACES=/tmp/graal-dlt/graal/traces.jsonl
+    export GRAAL_DLT_EXCEPTION=/tmp/graal-dlt/graal/exception.json
+    export GRAAL_DLT_PIPELINE_NAME='entra'
+    mkdir -p "$HOME" /tmp/graal-dlt/graal
+    rm -f "$GRAAL_DLT_TRACES" "$GRAAL_DLT_EXCEPTION"
+    REPO=/workspace/repo
+    if [ ! -d "$REPO/.git" ]; then
+      echo "dlt : le dépôt n'a pas été cloné dans $REPO (voir le journal de l'init-container git-clone)" >&2
+      exit 2
+    fi
+    if [ -f /workspace/secrets/unseal.properties ]; then
+      COUNT=0
+      while IFS= read -r LINE || [ -n "$LINE" ]; do
+        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
+        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+        case "$LINE" in *=*) ;; *) continue ;; esac
+        NAME=${LINE%%=*}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        export "$NAME=${LINE#*=}"
+        COUNT=$((COUNT + 1))
+      done < /workspace/secrets/unseal.properties
+      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+    fi
+    if [ -d /var/run/graal-connection-tokens ]; then
+      for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
+        [ -f "$GRAAL_TOKEN_FILE" ] || continue
+        NAME=${GRAAL_TOKEN_FILE##*/}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        IFS= read -r VALUE < "$GRAAL_TOKEN_FILE" || [ -n "$VALUE" ] || continue
+        export "$NAME=$VALUE"
+      done
+      unset GRAAL_TOKEN_FILE VALUE
+    fi
+
+    cat > /tmp/graal-dlt/graal/sitecustomize.py <<'GRAAL_DLT_SITECUSTOMIZE'
+    # Capture des traces dlt d'un run graal (ADR 0110). Écrit par dlt.run.sh.ftl sous le nom `sitecustomize.py`
+    # dans un dossier de la plateforme placé EN TÊTE du PYTHONPATH : Python l'importe au démarrage de l'interpréteur,
+    # avant le code du client, qui n'est pas modifié. Un sitecustomize.py du dépôt du client, plus loin dans le
+    # PYTHONPATH, n'est donc pas lu (écart documenté dans l'ADR).
+    #
+    # Le crochet est celui que dlt offre lui-même à ses modules de suivi : `dlt.pipeline.trace.TRACKING_MODULES`
+    # (on_start_trace, on_start_trace_step, on_end_trace_step, on_end_trace), appelé pour CHAQUE `pipeline.run()`,
+    # `extract()`, `normalize()`, `load()`, et dont chaque appel est protégé par dlt (`suppress_and_warn`) : une erreur
+    # ici ne fait jamais échouer le pipeline. dlt n'est pas importé d'avance (une seconde d'import) : un chercheur de
+    # `sys.meta_path` attend que le code du client importe le paquet `dlt.pipeline` — c'est lui qui REMPLACE la liste
+    # (`trace.TRACKING_MODULES = [track, platform]`, dlt 1.29) — puis y ajoute le suivi, une fois le paquet exécuté.
+    #
+    # Chaque fin d'étape écrit UNE ligne JSON dans $GRAAL_DLT_TRACES (append) : pipeline, étape, horaires, exception
+    # (tronquée), et ce que dlt en dit — éléments par table (extract), lignes par table (normalize), paquets de
+    # chargement, tâches en échec, tables écrites et destination (load). La destination est relue de
+    # `destination_displayable_credentials`, où dlt masque déjà le mot de passe ; on n'en garde que schéma, hôte,
+    # port, base et chemin — jamais l'utilisateur. Le journal du run n'en voit rien : dlt_results.py et
+    # dlt_openlineage.py lisent ce fichier après le programme.
+    #
+    # Un programme qui échoue AVANT tout pipeline.run() n'écrit aucune trace : un crochet `sys.excepthook` (chaîné à
+    # celui d'avant, qui imprime toujours la trace Python) écrit dans $GRAAL_DLT_EXCEPTION la seule DERNIÈRE ligne de
+    # l'exception non rattrapée (« Type: première ligne du message »), jamais la pile ni les variables. dlt_results.py la
+    # caviarde et la tronque avant d'en faire l'étape en échec du rapport. Un `sys.exit(n)` n'y passe pas (SystemExit).
+    import os
+    import sys
+
+    _STEPS = ("extract", "normalize", "load", "run")
+    _MAX_MESSAGE = 1000
+    _MAX_TABLES = 2000
+
+
+    def _iso(value):
+        try:
+            return value.isoformat()
+        except Exception:
+            return None
+
+
+    def _seconds(start, end):
+        try:
+            return round((end - start).total_seconds(), 3)
+        except Exception:
+            return None
+
+
+    def _text(value):
+        if value is None:
+            return None
+        text = str(value)
+        return text if len(text) <= _MAX_MESSAGE else text[:_MAX_MESSAGE - 3] + "..."
+
+
+    def _destination(info):
+        """Schéma, hôte, port, base, chemin de la destination ; ni utilisateur ni mot de passe."""
+        from urllib.parse import urlsplit
+        raw = getattr(info, "destination_displayable_credentials", None)
+        out = {"name": getattr(info, "destination_name", None),
+               "type": getattr(info, "destination_type", None),
+               "dataset": getattr(info, "dataset_name", None)}
+        if not raw:
+            return out
+        try:
+            parts = urlsplit(str(raw))
+            out["scheme"] = parts.scheme or None
+            out["host"] = parts.hostname
+            out["port"] = parts.port
+            path = parts.path or ""
+            if parts.scheme in ("duckdb", "motherduck", "sqlite", "file") or parts.hostname is None:
+                # duckdb:////tmp/x.duckdb : urlsplit rend « //tmp/x.duckdb »
+                out["path"] = "/" + path.lstrip("/") if path.startswith("/") else path
+            else:
+                out["database"] = path.lstrip("/").split("/")[0] or None
+                if parts.scheme in ("s3", "gs", "gcs", "az", "abfss"):
+                    out["bucket"] = parts.hostname
+                    out["path"] = path
+        except Exception:
+            pass
+        return out
+
+
+    def _counts(rows, key):
+        counts = {}
+        for row in rows or []:
+            name = row.get(key)
+            if name is None:
+                continue
+            counts[name] = counts.get(name, 0) + int(row.get("items_count") or 0)
+            if len(counts) >= _MAX_TABLES:
+                break
+        return counts
+
+
+    def _columns(columns):
+        return [{"name": c.get("name"), "type": c.get("data_type")} for c in (columns or {}).values() if c.get("name")]
+
+
+    def _schema_of(pipeline, name):
+        """Le schéma dlt `name` du pipeline (celui du paquet), sinon son schéma par défaut ; None si aucun."""
+        try:
+            if name:
+                return pipeline.schemas[name]
+        except Exception:
+            pass
+        try:
+            return pipeline.default_schema
+        except Exception:
+            return None
+
+
+    def _packages(info, pipeline=None):
+        """Paquets de chargement et, par table écrite, ses colonnes.
+
+        Les colonnes sont le schéma COMPLET de la table (`Schema.get_table_columns`), pas la seule évolution du
+        paquet : `schema_update` ne porte que ce que le chargement a changé, donc rien dès le deuxième run d'une
+        table stable, et une seule colonne quand une colonne s'ajoute (mesuré en prod le 2026-11-08 : 1 événement
+        dlt sur 102 portait une facette `schema`, celui d'une colonne ajoutée). L'évolution reste le repli quand le
+        schéma n'est pas lisible.
+        """
+        packages = []
+        tables = {}
+        for p in getattr(info, "load_packages", None) or []:
+            completed, failed = set(), []
+            jobs = getattr(p, "jobs", None) or {}
+            for state, items in jobs.items():
+                for job in items or []:
+                    table = getattr(getattr(job, "job_file_info", None), "table_name", None)
+                    if state == "completed_jobs" and table:
+                        completed.add(table)
+                    elif state == "failed_jobs":
+                        failed.append({"table": table, "message": _text(getattr(job, "failed_message", None))})
+            packages.append({"load_id": getattr(p, "load_id", None), "state": getattr(p, "state", None),
+                             "completed_tables": sorted(completed), "completed_jobs": len(jobs.get("completed_jobs") or []),
+                             "failed_jobs": failed[:100], "failed_count": len(failed)})
+            schema = _schema_of(pipeline, getattr(p, "schema_name", None)) if pipeline is not None else None
+            if schema is not None:
+                for name in sorted(completed):
+                    if name in tables or len(tables) >= _MAX_TABLES:
+                        continue
+                    try:
+                        columns = _columns(schema.get_table_columns(name))
+                    except Exception:
+                        columns = []
+                    if columns:
+                        tables[name] = columns
+            for update in (getattr(p, "schema_update", None) or {}).values():
+                name = update.get("name")
+                if name and name not in tables and len(tables) < _MAX_TABLES:
+                    tables[name] = _columns(update.get("columns"))
+        return packages, tables
+
+
+    class _GraalTracking:
+        """Un module de suivi au sens de dlt (SupportsTracking) : une ligne par fin d'étape."""
+
+        def __init__(self, path):
+            self.path = path
+
+        def on_start_trace(self, trace, step, pipeline):
+            pass
+
+        def on_start_trace_step(self, trace, step, pipeline):
+            pass
+
+        def on_end_trace(self, trace, pipeline, send_state):
+            pass
+
+        def on_end_trace_step(self, trace, step, pipeline, step_info, send_state):
+            import json
+            if step.step not in _STEPS:
+                return
+            record = {"trace_id": getattr(trace, "transaction_id", None),
+                      "pipeline": getattr(pipeline, "pipeline_name", None),
+                      "step": step.step,
+                      "started_at": _iso(step.started_at),
+                      "finished_at": _iso(step.finished_at),
+                      "duration_seconds": _seconds(step.started_at, step.finished_at),
+                      "exception": _text(step.step_exception)}
+            try:
+                import dlt
+                record["dlt_version"] = dlt.__version__
+            except Exception:
+                pass
+            info = step_info
+            try:
+                if step.step == "extract" and info is not None:
+                    record["tables"] = _counts(info.asdict().get("table_metrics"), "table_name")
+                elif step.step == "normalize" and info is not None:
+                    record["tables"] = {k: int(v) for k, v in list((info.row_counts or {}).items())[:_MAX_TABLES]}
+                elif step.step in ("load", "run") and info is not None and hasattr(info, "load_packages"):
+                    record["destination"] = _destination(info)
+                    if step.step == "load":
+                        record["load_packages"], record["schemas"] = _packages(info, pipeline)
+            except Exception as e:  # le détail manque, la ligne reste
+                record["capture_error"] = _text(type(e).__name__ + ": " + str(e))
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(record, separators=(",", ":"), default=str) + "\n")
+
+
+    def _attach():
+        module = sys.modules.get("dlt.pipeline.trace")
+        modules = getattr(module, "TRACKING_MODULES", None)
+        if modules is None or any(isinstance(m, _GraalTracking) for m in modules):
+            return
+        modules.append(_GraalTracking(os.environ["GRAAL_DLT_TRACES"]))
+
+
+    class _TraceFinder:
+        """Attend l'import du paquet `dlt.pipeline` pour ajouter le suivi, sans importer dlt d'avance."""
+
+        def find_spec(self, name, path=None, target=None):
+            if name != "dlt.pipeline":
+                return None
+            for finder in sys.meta_path:
+                if finder is self or not hasattr(finder, "find_spec"):
+                    continue
+                spec = finder.find_spec(name, path, target)
+                if spec is None or spec.loader is None or not hasattr(spec.loader, "exec_module"):
+                    continue
+                original = spec.loader.exec_module
+
+                def exec_module(module, _original=original):
+                    _original(module)
+                    try:
+                        _attach()
+                    except Exception:
+                        pass
+
+                spec.loader.exec_module = exec_module
+                return spec
+            return None
+
+
+    _MAX_EXCEPTION_LINE = 2000
+
+
+    def _exception_line(kind, value):
+        name = getattr(kind, "__qualname__", None) or getattr(kind, "__name__", None) or "Exception"
+        module = getattr(kind, "__module__", None)
+        if module and module not in ("builtins", "__main__"):
+            name = module + "." + name
+        lines = [line.strip() for line in str(value).splitlines() if line.strip()]
+        line = name + ": " + lines[0] if lines else name
+        return line[:_MAX_EXCEPTION_LINE]
+
+
+    def _install_excepthook(path):
+        previous = sys.excepthook
+
+        def hook(kind, value, tb):
+            try:
+                import json
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump({"line": _exception_line(kind, value)}, f)
+            except Exception:
+                pass
+            previous(kind, value, tb)
+
+        sys.excepthook = hook
+
+
+    if os.environ.get("GRAAL_DLT_EXCEPTION"):
+        _install_excepthook(os.environ["GRAAL_DLT_EXCEPTION"])
+
+    if os.environ.get("GRAAL_DLT_TRACES"):
+        if "dlt.pipeline" in sys.modules:
+            _attach()
+        else:
+            sys.meta_path.insert(0, _TraceFinder())
+    GRAAL_DLT_SITECUSTOMIZE
+    cat > /tmp/graal-dlt/graal-results.py <<'GRAAL_DLT_RESULTS'
+    # Résultats et rapport d'un run dlt (ADR 0110), lancés par dlt.run.sh.ftl APRÈS le programme du client, quel que
+    # soit son code de sortie. Lit les traces écrites par le sitecustomize de la plateforme ($GRAAL_DLT_TRACES, une
+    # ligne par fin d'étape de chaque pipeline.run()) et imprime :
+    #   - GRAAL_RUN_RESULTS {json} : lignes chargées par table, total, paquets de chargement, tâches en échec, statut
+    #     (RunResults, ≤ 60 000 caractères, la dernière ligne l'emporte) ;
+    #   - GRAAL_RUN_METRICS {json} : les mesures du run (ADR 0111, RunMeasures) — dlt.rows_loaded (total), lignes par
+    #     table, tables, paquets, tâches en échec, pipeline.run(), durée par phase ; ≤ 200 points, ≤ 64 Kio ;
+    #   - GRAAL_RUN_REPORT {json} : le rapport de la plateforme (RunReport) — `producer: dlt`, une invocation par
+    #     pipeline.run(), une étape par table et par phase extract / normalize / load (≤ 900 000 caractères). Un
+    #     programme qui échoue AVANT tout pipeline.run() (exception de la source au démarrage, sys.exit) a quand même
+    #     son rapport : une étape `program` en échec, avec la dernière ligne de l'exception (relevée par le crochet
+    #     sys.excepthook du sitecustomize dans $GRAAL_DLT_EXCEPTION), caviardée puis tronquée.
+    # Caviardage (scrub) de tout message qui sort : valeurs des secrets du job (unseal.properties), des jetons montés et
+    # de toute variable au nom de secret, identifiants d'une URL (user:pass@), paramètres de requête au nom de secret,
+    # en-têtes Bearer/Basic.
+    # Stdlib seulement, lancé par `python3 -I` : ni PYTHONPATH du client, ni sitecustomize. Un échec ici n'imprime qu'une
+    # ligne et sort en 0 : le code du run reste celui du programme.
+    import json
+    import os
+    import re
+    import sys
+    from datetime import datetime, timezone
+    from urllib.parse import quote
+
+    RESULTS_LIMIT = 60000
+    REPORT_LIMIT = 900000
+    MAX_LINES = 20000
+    MAX_FAILED = 50
+    PHASES = ("extract", "normalize", "load")
+    MAX_ERROR = 300
+    # Bornes de RunMeasures (ADR 0111) : un point hors borne serait écarté par la plateforme, on ne l'émet pas.
+    METRICS_MAX_POINTS = 200
+    METRICS_MAX_BYTES = 64 * 1024 - 1024  # marge pour le marqueur et la fin de ligne
+    METRICS_MAX_DIMENSIONS = 4
+    METRICS_MAX_DIMENSION_VALUE = 64
+    METRIC_NAME = re.compile(r"^[a-z][a-z0-9_.]{0,63}$")
+    OTHER_TABLES = "(autres)"
+    SECRET_NAME = re.compile(r"PASSWORD|PASSWD|SECRET|TOKEN|CREDENTIAL|AUTH_HEADER|ACCESS_KEY|PRIVATE_KEY|API_KEY|APIKEY"
+                             r"|_KEY$|^KEY$|_DSN$|^DSN$", re.I)
+    SECRETS_FILE = "/workspace/secrets/unseal.properties"
+    TOKENS_DIR = "/var/run/graal-connection-tokens"
+    URL_USERINFO = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*://)[^/@\s]+@")
+    QUERY_SECRET = re.compile(r"([?&;][^=&;\s#]*(?:token|key|secret|password|passwd|signature|sig|auth|code|credential)"
+                              r"[^=&;\s#]*=)[^&;\s#]+", re.I)
+    AUTH_SCHEME = re.compile(r"\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{6,}", re.I)
+    # Le statut d'une étape traduit en issue de la plateforme (RunReport.OUTCOMES).
+    OUTCOMES = {"completed": "success", "loaded": "success", "failed": "failure", "partial": "warning",
+                "skipped": "skipped"}
+
+
+    def internal(table):
+        """Les tables de dlt lui-même (_dlt_loads, _dlt_pipeline_state, _dlt_version) : ni comptées ni montrées."""
+        return str(table).startswith("_dlt_")
+
+
+    def secret_values():
+        """Les valeurs à ne jamais imprimer : secrets du job, jetons montés, variables au nom de secret (≥ 4 caractères)."""
+        names = set()
+        try:
+            with open(SECRETS_FILE, encoding="utf-8") as f:
+                for line in f:
+                    if "=" in line:
+                        names.add(line.split("=", 1)[0].strip())
+        except OSError:
+            pass
+        try:
+            names.update(os.listdir(TOKENS_DIR))
+        except OSError:
+            pass
+        values = set()
+        for name, value in os.environ.items():
+            if name in names or SECRET_NAME.search(name):
+                values.add(value)
+        for name in names:
+            try:
+                with open(os.path.join(TOKENS_DIR, name), encoding="utf-8") as f:
+                    values.add(f.readline().strip())
+            except OSError:
+                pass
+        out = set()
+        for v in values:
+            v = (v or "").strip()
+            if len(v) >= 4:
+                out.add(v)
+                out.add(quote(v, safe=""))
+        return sorted(out, key=len, reverse=True)
+
+
+    def scrub(text, secrets, limit=None):
+        """Un message sans secret, puis tronqué ; `None` reste `None`."""
+        if text is None:
+            return None
+        text = str(text)
+        for value in secrets:
+            text = text.replace(value, "***")
+        text = URL_USERINFO.sub(r"\1***@", text)
+        text = QUERY_SECRET.sub(r"\1***", text)
+        text = AUTH_SCHEME.sub(r"\1 ***", text)
+        # un message déjà tronqué en amont (sitecustomize) peut finir sur le DÉBUT d'un secret
+        for value in secrets:
+            for n in range(min(len(value) - 1, len(text)), 3, -1):
+                if text.endswith(value[:n]):
+                    text = text[:-n] + "***"
+                    break
+        if limit is not None and len(text) > limit:
+            text = text[:limit - 3] + "..."
+        return text
+
+
+    def last_exception(path):
+        """La dernière ligne d'exception du programme (« Type: message »), relevée par le crochet du sitecustomize."""
+        if not path:
+            return None
+        try:
+            with open(path, encoding="utf-8") as f:
+                record = json.load(f)
+        except (OSError, ValueError):
+            return None
+        line = record.get("line") if isinstance(record, dict) else None
+        return line if isinstance(line, str) and line.strip() else None
+
+
+    def elapsed_since(started):
+        try:
+            start = datetime.strptime(started, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            return max(0.0, round((datetime.now(timezone.utc) - start).total_seconds(), 3))
+        except (TypeError, ValueError):
+            return None
+
+
+    def read_traces(path, pipeline_name):
+        records = []
+        try:
+            with open(path, encoding="utf-8") as f:
+                for i, line in enumerate(f):
+                    if i >= MAX_LINES:
+                        break
+                    try:
+                        record = json.loads(line)
+                    except ValueError:
+                        continue
+                    if pipeline_name and record.get("pipeline") != pipeline_name:
+                        continue
+                    records.append(record)
+        except OSError:
+            pass
+        return records
+
+
+    def runs(records):
+        """Les traces groupées par pipeline.run() (trace_id), dans l'ordre d'apparition."""
+        ordered = {}
+        for r in records:
+            ordered.setdefault(r.get("trace_id") or "?", []).append(r)
+        out = []
+        for trace_id, steps in ordered.items():
+            by_step = {}
+            for s in steps:
+                by_step[s.get("step")] = s  # une étape rejouée (retry) : la dernière l'emporte
+            out.append({"trace_id": trace_id, "pipeline": steps[0].get("pipeline"), "steps": by_step})
+        return out
+
+
+    def commit():
+        try:
+            with open("/workspace/.graal-git-commit", encoding="utf-8") as f:
+                value = f.read().strip()
+            return value if len(value) <= 64 else None
+        except OSError:
+            return None
+
+
+    def summarize(all_runs, exit_code, secrets=(), error=None):
+        tables, packages, failed, destinations = {}, [], [], []
+        failed_count = 0
+        for run in all_runs:
+            steps = run["steps"]
+            normalized = (steps.get("normalize") or {}).get("tables") or {}
+            load = steps.get("load") or {}
+            loaded_tables = set()
+            for p in load.get("load_packages") or []:
+                loaded_tables.update(p.get("completed_tables") or [])
+                failed_count += int(p.get("failed_count") or 0)
+                packages.append({"pipeline": run["pipeline"], "load_id": p.get("load_id"), "state": p.get("state"),
+                                 "completed_jobs": p.get("completed_jobs"), "failed_jobs": p.get("failed_count")})
+                for job in p.get("failed_jobs") or []:
+                    if len(failed) < MAX_FAILED:
+                        failed.append({"pipeline": run["pipeline"], "load_id": p.get("load_id"),
+                                       "table": job.get("table"), "message": scrub(job.get("message"), secrets)})
+            for table, rows in normalized.items():
+                if internal(table) or table not in loaded_tables:
+                    continue
+                key = table if len({r["pipeline"] for r in all_runs}) == 1 else run["pipeline"] + "." + table
+                tables[key] = tables.get(key, 0) + int(rows or 0)
+            dest = load.get("destination") or (steps.get("run") or {}).get("destination")
+            if dest:
+                entry = {"pipeline": run["pipeline"], "destination": dest.get("name"), "dataset": dest.get("dataset")}
+                if entry not in destinations:
+                    destinations.append(entry)
+        errors = [s.get("exception") for run in all_runs for s in run["steps"].values() if s.get("exception")]
+        if exit_code != 0 or errors:
+            status = "failure"
+        elif failed_count:
+            status = "warning"
+        elif not all_runs:
+            status = "no_pipeline"
+        else:
+            status = "success"
+        payload = {"type": "dlt", "status": status, "exit_code": exit_code,
+                   "pipelines": sorted({r["pipeline"] for r in all_runs if r["pipeline"]}),
+                   "runs": len(all_runs), "rows_loaded": sum(tables.values()), "tables": tables,
+                   "load_packages": packages, "failed_jobs": failed, "failed_jobs_count": failed_count,
+                   "destinations": destinations}
+        if error and status == "failure":
+            payload["error"] = error
+        if commit():
+            payload["commit"] = commit()
+        return payload
+
+
+    def metric_point(name, value, unit, dimensions=None):
+        """Un point aux bornes de RunMeasures : nom valide, valeur finie, ≤ 4 dimensions de 64 caractères (au-delà :
+        les premières clés dans l'ordre trié, une valeur coupée à 64)."""
+        if not METRIC_NAME.match(name) or value is None:
+            return None
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            return None
+        if value != value or value in (float("inf"), float("-inf")):
+            return None
+        point = {"name": name, "value": int(value) if value.is_integer() else round(value, 3), "unit": unit}
+        dims = {}
+        for key in sorted(dimensions or {}):
+            text = str(dimensions[key])[:METRICS_MAX_DIMENSION_VALUE]
+            if text and len(dims) < METRICS_MAX_DIMENSIONS:
+                dims[key] = text
+        if dims:
+            point["dimensions"] = dims
+        return point
+
+
+    def metrics(all_runs, payload):
+        """Les points du run (ADR 0111). Le total `dlt.rows_loaded` est un nom à lui, SANS dimension : la série d'un job
+        SOMME les dimensions d'une unité additive, un même nom porteur du total et des tables compterait deux fois. Les
+        tables (`dlt.table.rows_loaded`, dimension `table`, et `pipeline` s'il y en a plusieurs) tiennent dans le reste des
+        200 points : les plus grosses d'abord, le reste sommé sous `table=(autres)` — la somme des tables reste le total."""
+        if not all_runs:
+            return []
+        points = [metric_point("dlt.rows_loaded", payload["rows_loaded"], "rows"),
+                  metric_point("dlt.tables", len(payload["tables"]), "count"),
+                  metric_point("dlt.load_packages", len(payload["load_packages"]), "count"),
+                  metric_point("dlt.failed_jobs", payload["failed_jobs_count"], "count"),
+                  metric_point("dlt.pipeline_runs", payload["runs"], "count")]
+        phases = {}
+        for run in all_runs:
+            for phase in PHASES:
+                seconds = (run["steps"].get(phase) or {}).get("duration_seconds")
+                if isinstance(seconds, (int, float)):
+                    phases[phase] = phases.get(phase, 0.0) + seconds
+        for phase in PHASES:
+            if phase in phases:
+                points.append(metric_point("dlt.phase_seconds", round(phases[phase], 3), "seconds", {"phase": phase}))
+        points = [p for p in points if p]
+        several = len({r["pipeline"] for r in all_runs}) > 1
+        rows = {}
+        for run in all_runs:
+            steps = run["steps"]
+            loaded = set()
+            for p in (steps.get("load") or {}).get("load_packages") or []:
+                loaded.update(p.get("completed_tables") or [])
+            for table, n in ((steps.get("normalize") or {}).get("tables") or {}).items():
+                if internal(table) or table not in loaded:
+                    continue
+                key = (run["pipeline"] if several else None, str(table)[:METRICS_MAX_DIMENSION_VALUE])
+                rows[key] = rows.get(key, 0) + int(n or 0)
+        ordered = sorted(rows.items(), key=lambda kv: (-kv[1], kv[0][1], kv[0][0] or ""))
+        room = METRICS_MAX_POINTS - len(points)
+        if len(ordered) > room:
+            kept, rest = ordered[:room - 1], ordered[room - 1:]
+            ordered = kept + [((None, OTHER_TABLES), sum(n for _, n in rest))]
+        for (pipeline, table), n in ordered:
+            dims = {"table": table}
+            if pipeline:
+                dims["pipeline"] = pipeline
+            point = metric_point("dlt.table.rows_loaded", n, "rows", dims)
+            if point:
+                points.append(point)
+        return points
+
+
+    def bounded_metrics(points):
+        """La ligne ≤ 64 Kio : au-delà, les tables les plus petites rejoignent `(autres)` (jamais les points fixes)."""
+        def render(items):
+            return json.dumps({"metrics": items}, separators=(",", ":"), ensure_ascii=False)
+
+        text = render(points)
+        while len(text.encode("utf-8")) > METRICS_MAX_BYTES:
+            tables = [p for p in points if p["name"] == "dlt.table.rows_loaded"]
+            if len(tables) <= 1:
+                break
+            fixed = [p for p in points if p["name"] != "dlt.table.rows_loaded"]
+            keep = tables[: max(1, len(tables) // 2) - 1]
+            other = sum(p["value"] for p in tables[len(keep):])
+            points = fixed + keep + [metric_point("dlt.table.rows_loaded", other, "rows", {"table": OTHER_TABLES})]
+            text = render(points)
+        return text
+
+
+    def bounded_results(payload):
+        text = json.dumps(payload, separators=(",", ":"))
+        while len(text) > RESULTS_LIMIT and (payload["load_packages"] or payload["failed_jobs"] or payload["tables"]):
+            for key in ("load_packages", "failed_jobs"):
+                payload[key] = payload[key][: len(payload[key]) // 2]
+            if len(text) > RESULTS_LIMIT * 2 and payload["tables"]:
+                items = sorted(payload["tables"].items(), key=lambda kv: -kv[1])
+                payload["tables"] = dict(items[: len(items) // 2])
+            payload["truncated"] = True
+            text = json.dumps(payload, separators=(",", ":"))
+        return text
+
+
+    def phase_steps(run, command):
+        """Une étape par table et par phase ; une phase sans table connue (échec avant) : une étape à son nom."""
+        out = []
+        steps = run["steps"]
+        load = steps.get("load") or {}
+        completed, failed = set(), {}
+        for p in load.get("load_packages") or []:
+            completed.update(p.get("completed_tables") or [])
+            for job in p.get("failed_jobs") or []:
+                entry = failed.setdefault(job.get("table"), {"count": 0, "message": job.get("message")})
+                entry["count"] += 1
+        normalized = (steps.get("normalize") or {}).get("tables") or {}
+        previous = {}
+        for phase in PHASES:
+            s = steps.get(phase)
+            if s is None:
+                continue
+            error = s.get("exception")
+            if phase == "load":
+                names = sorted(t for t in set(completed) | set(failed) | set(normalized) if t and not internal(t))
+            else:
+                names = sorted(t for t in (s.get("tables") or {}) if not internal(t))
+            if not names:
+                out.append({"id": "%s.%s.%s" % (run["pipeline"], run["trace_id"], phase), "name": phase, "kind": phase,
+                            "invocation": command, "status": "failed" if error else "completed",
+                            "outcome": "failure" if error else "success",
+                            "duration_seconds": s.get("duration_seconds"), "message": error,
+                            "depends_on": list(previous.values())[:1]})
+                continue
+            current = {}
+            for table in names:
+                step_id = "%s.%s.%s.%s" % (run["pipeline"], run["trace_id"], table, phase)
+                step = {"id": step_id, "name": table, "kind": phase, "invocation": command,
+                        "duration_seconds": s.get("duration_seconds"), "depends_on": [previous[table]] if table in previous else []}
+                if phase == "load":
+                    if table in failed:
+                        status = "partial" if table in completed else "failed"
+                        step["failures"] = failed[table]["count"]
+                        step["message"] = failed[table]["message"]
+                    elif table in completed:
+                        status = "loaded"
+                        if table in normalized:
+                            step["rows_affected"] = int(normalized[table])
+                    else:
+                        status = "failed" if error else "skipped"
+                        if error:
+                            step["message"] = error
+                else:
+                    status = "failed" if error else "completed"
+                    step["rows_affected"] = int((s.get("tables") or {}).get(table) or 0)
+                    if error:
+                        step["message"] = error
+                step["status"] = status
+                step["outcome"] = OUTCOMES.get(status, "unknown")
+                out.append({k: v for k, v in step.items() if v is not None})
+                current[table] = step_id
+            previous = current
+        return out
+
+
+    def report(all_runs, exit_code=0, secrets=(), error=None, program=None, elapsed=None):
+        """Le rapport. Un programme sorti en erreur sans qu'aucune étape de dlt ne le dise (échec AVANT tout pipeline.run(),
+        ou après des pipelines réussis) gagne une étape `program` en échec : l'onglet Rapport n'est jamais vide d'un
+        échec."""
+        invocations, steps = [], []
+        for run in all_runs:
+            command = "%s run %s" % (run["pipeline"], run["trace_id"])
+            whole = run["steps"].get("run")
+            if whole is None:  # extract()/normalize()/load() appelés à part : la dernière étape tient lieu de run
+                whole = list(run["steps"].values())[-1]
+            failed = any(s.get("exception") for s in run["steps"].values())
+            invocations.append({"command": command, "exit_code": 1 if failed else 0,
+                                "elapsed": whole.get("duration_seconds"), "truncated": False})
+            steps.extend(phase_steps(run, command))
+        for step in steps:
+            if "message" in step:
+                step["message"] = scrub(step["message"], secrets)
+        if exit_code != 0 and not any(s.get("outcome") == "failure" for s in steps):
+            command = program or "python"
+            if not all_runs:
+                message = error or "le programme est sorti avec le code %d avant tout pipeline.run()" % exit_code
+            else:
+                message = error or "le programme est sorti avec le code %d après ses pipeline.run()" % exit_code
+            invocations.append({"command": command, "exit_code": exit_code, "elapsed": elapsed, "truncated": False})
+            step = {"id": "program", "name": command, "kind": "program", "invocation": command, "status": "failed",
+                    "outcome": "failure", "duration_seconds": elapsed, "message": message,
+                    "depends_on": [steps[-1]["id"]] if steps else []}
+            steps.append({k: v for k, v in step.items() if v is not None})
+
+        def render():
+            return json.dumps({"producer": "dlt", "invocations": invocations, "steps": steps}, separators=(",", ":"))
+
+        text = render()
+        if len(text) > REPORT_LIMIT:
+            for s in steps:
+                s.pop("message", None)
+            text = render()
+        while len(text) > REPORT_LIMIT and steps:
+            steps = steps[: len(steps) // 2]
+            for i in invocations:
+                i["truncated"] = True
+            text = render()
+        return text
+
+
+    def main(argv):
+        exit_code = int(argv[0]) if argv else 0
+        path = os.environ.get("GRAAL_DLT_TRACES") or "/tmp/graal-dlt/graal/traces.jsonl"
+        all_runs = runs(read_traces(path, os.environ.get("GRAAL_DLT_PIPELINE_NAME") or None))
+        secrets = secret_values()
+        error = scrub(last_exception(os.environ.get("GRAAL_DLT_EXCEPTION")), secrets, MAX_ERROR) if exit_code != 0 else None
+        payload = summarize(all_runs, exit_code, secrets, error)
+        print("dlt : %d pipeline.run(), %d ligne(s) chargée(s), statut %s" % (
+            payload["runs"], payload["rows_loaded"], payload["status"]), flush=True)
+        print("GRAAL_RUN_RESULTS " + bounded_results(payload), flush=True)
+        try:
+            points = metrics(all_runs, payload)
+            if points:
+                print("GRAAL_RUN_METRICS " + bounded_metrics(points), flush=True)
+        except Exception as e:  # les mesures manquent, le rapport reste
+            print("dlt : mesures non émises (%s)" % type(e).__name__, flush=True)
+        if all_runs or exit_code != 0:
+            program = (os.environ.get("GRAAL_DLT_PROGRAM") or "").strip()[:200] or None
+            print("GRAAL_RUN_REPORT " + report(all_runs, exit_code, secrets, error, program,
+                                              elapsed_since(os.environ.get("GRAAL_DLT_STARTED"))), flush=True)
+
+
+    if __name__ == "__main__":
+        try:
+            main(sys.argv[1:])
+        except Exception as e:  # jamais un échec du run
+            print("dlt : résultats non émis (%s)" % type(e).__name__, flush=True)  # le message pourrait porter un secret
+        sys.exit(0)
+    GRAAL_DLT_RESULTS
+    cat > /tmp/graal-dlt/graal-openlineage.py <<'GRAAL_DLT_OPENLINEAGE'
+    # Lignage OpenLineage d'un run dlt (ADR 0110), lancé par dlt.run.sh.ftl APRÈS le programme du client. Même canal
+    # que dbt et le low-code (ADR 0072) : des lignes `GRAAL_OPENLINEAGE {RunEvent}` du journal, relues par
+    # RunEventWatcher à la fin du Job ; ni jeton, ni réseau, ni paquet (stdlib, `python3 -I`).
+    #
+    # Il lit les traces du sitecustomize de la plateforme ($GRAAL_DLT_TRACES) et émet, encadrés par START puis
+    # COMPLETE|FAIL du run graal (job = GRAAL_JOB, run = GRAAL_RUN), UN événement terminal par pipeline.run() :
+    #   - SORTIES : chaque table chargée (hors tables internes `_dlt_*`), nommée COMME LES SOURCES DE dbt
+    #     (openlineage-dbt 1.55) pour que dlt rejoigne dbt sur la même base : `postgres://<hôte>:<port>` et
+    #     `<base>.<dataset>.<table>` (le dataset de dlt est le schéma PostgreSQL) ; duckdb : `duckdb://<fichier>`,
+    #     `<nom du fichier>.<dataset>.<table>` ; système de fichiers : `s3://<bucket>`, `<chemin>/<dataset>/<table>`.
+    #     La destination vient de `destination_displayable_credentials` (mot de passe masqué par dlt, utilisateur
+    #     écarté par le sitecustomize) ; schéma des colonnes quand le chargement l'a fait évoluer, nombre de lignes ;
+    #   - ENTRÉES : les connexions LIÉES au job avec le rôle `source` (ADR 0109), lues dans l'environnement du
+    #     conteneur — `<P>_ROLE=source`, `<P>_TYPE`, puis `<P>_BASE_URL` (http : `https://<hôte>`, chemin), `<P>_HOST`,
+    #     `<P>_PORT`, `<P>_DATABASE`, `<P>_SCHEMA` (base : `postgres://<hôte>:<port>`, `<base>.<schéma>`), `<P>_BUCKET`,
+    #     `<P>_PATH` (s3). Jamais une valeur secrète (TOKEN, PASSWORD, URL, CREDENTIALS ne sont pas lus).
+    # Un échec ici n'imprime qu'une ligne et sort en 0 : le code du run reste celui du programme.
+    import datetime
+    import json
+    import os
+    import sys
+    import uuid
+    from urllib.parse import urlsplit
+
+    PRODUCER = "https://graal.systems/runtime/dlt"
+    RUN_EVENT = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent"
+    FACETS = "https://openlineage.io/spec/facets/"
+    SCHEMAS = {
+        "schema": "1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet",
+        "dataSource": "1-0-1/DatasourceDatasetFacet.json#/$defs/DatasourceDatasetFacet",
+        "outputStatistics": "1-0-2/OutputStatisticsOutputDatasetFacet.json#/$defs/OutputStatisticsOutputDatasetFacet",
+        "jobType": "2-0-4/JobTypeJobFacet.json#/$defs/JobTypeJobFacet",
+        "processing_engine": "1-1-1/ProcessingEngineRunFacet.json#/$defs/ProcessingEngineRunFacet",
+        "parent": "1-2-0/ParentRunFacet.json#/$defs/ParentRunFacet",
+        "errorMessage": "1-0-1/ErrorMessageRunFacet.json#/$defs/ErrorMessageRunFacet",
+    }
+    MAX_EVENTS = 400
+    MAX_EVENT_BYTES = 1_000_000
+    MAX_LINES = 20000
+    MAX_MESSAGE = 2000
+    DEFAULT_PORTS = {"postgres": 5432, "redshift": 5439, "mssql": 1433, "mysql": 3306}
+    SCHEMES = {"postgresql": "postgres", "postgres": "postgres", "redshift": "redshift", "mssql": "mssql",
+               "sqlserver": "mssql", "mysql": "mysql", "mariadb": "mysql", "oracle": "oracle"}
+    FILESYSTEMS = ("s3", "gs", "gcs", "az", "abfss", "file", "memory")
+
+
+    def facet(key, body):
+        body = dict(body)
+        body["_producer"] = PRODUCER
+        body["_schemaURL"] = FACETS + SCHEMAS[key]
+        return body
+
+
+    def now():
+        return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+    def run_uuid(value, *parts):
+        """L'identifiant du run graal s'il est un UUID ; sinon (et pour un pipeline.run()) un UUID v5 stable."""
+        if not parts:
+            try:
+                return str(uuid.UUID(value))
+            except (TypeError, ValueError):
+                pass
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, "graal:" + ":".join([value or ""] + list(parts))))
+
+
+    def internal(table):
+        return str(table).startswith("_dlt_")
+
+
+    # ── Sorties : la destination de dlt ────────────────────────────────────────────────────────────
+
+    def destination_naming(dest):
+        """(namespace, fonction table -> nom) de la destination ; None si elle n'est pas nommable."""
+        if not dest:
+            return None
+        raw = (dest.get("scheme") or "").split("+")[0].lower()
+        dataset = dest.get("dataset") or ""
+        if raw in SCHEMES and dest.get("host"):
+            kind = SCHEMES[raw]
+            port = dest.get("port") or DEFAULT_PORTS.get(kind)
+            ns = "%s://%s%s" % (kind, dest["host"], ":" + str(port) if port else "")
+            database = dest.get("database") or ""
+            return ns, lambda table: ".".join(p for p in (database, dataset, table) if p)
+        if raw in ("duckdb", "motherduck") and dest.get("path"):
+            path = dest["path"]
+            stem = os.path.splitext(os.path.basename(path))[0]
+            return "duckdb://" + path, lambda table: ".".join(p for p in (stem, dataset, table) if p)
+        if raw in FILESYSTEMS:
+            base = (dest.get("path") or "").strip("/")
+            ns = raw + "://" + (dest.get("bucket") or dest.get("host") or "") if raw != "file" else "file"
+            return ns, lambda table: "/".join(p for p in (base, dataset, table) if p)
+        if raw and dest.get("host"):
+            port = dest.get("port")
+            ns = "%s://%s%s" % (raw, dest["host"], ":" + str(port) if port else "")
+            database = dest.get("database") or ""
+            return ns, lambda table: ".".join(p for p in (database, dataset, table) if p)
+        return None
+
+
+    # ── Entrées : les connexions liées en source ───────────────────────────────────────────────────
+
+    def source_bindings(environ):
+        """Les liaisons `source` (ADR 0109) : `<P><sep>ROLE=source` et `<P><sep>TYPE` présents."""
+        found = []
+        for key in sorted(environ):
+            if not key.endswith("_ROLE") or environ[key] != "source":
+                continue
+            stem = key[: -len("ROLE")]
+            kind = environ.get(stem + "TYPE")
+            if not kind:
+                continue
+            get = lambda suffix, s=stem: environ.get(s + suffix) or ""
+            if kind == "http" and get("BASE_URL"):
+                parts = urlsplit(get("BASE_URL"))
+                if parts.scheme and parts.hostname:
+                    port = "" if parts.port is None else ":" + str(parts.port)
+                    found.append({"namespace": "%s://%s%s" % (parts.scheme, parts.hostname, port),
+                                  "name": parts.path or "/"})
+            elif kind == "s3" and get("BUCKET"):
+                found.append({"namespace": "s3://" + get("BUCKET"), "name": get("PATH").strip("/") or "/"})
+            elif kind in SCHEMES and get("HOST"):
+                scheme = SCHEMES[kind]
+                port = get("PORT") or str(DEFAULT_PORTS.get(scheme) or "")
+                ns = "%s://%s%s" % (scheme, get("HOST"), ":" + port if port else "")
+                name = ".".join(p for p in (get("DATABASE"), get("SCHEMA")) if p) or get("HOST")
+                found.append({"namespace": ns, "name": name})
+        unique = []
+        for d in found:
+            if d not in unique:
+                unique.append(d)
+        return unique
+
+
+    # ── Événements ─────────────────────────────────────────────────────────────────────────────────
+
+    def read_runs(path, pipeline_name):
+        ordered = {}
+        try:
+            with open(path, encoding="utf-8") as f:
+                for i, line in enumerate(f):
+                    if i >= MAX_LINES:
+                        break
+                    try:
+                        record = json.loads(line)
+                    except ValueError:
+                        continue
+                    if pipeline_name and record.get("pipeline") != pipeline_name:
+                        continue
+                    run = ordered.setdefault(record.get("trace_id") or "?", {"pipeline": record.get("pipeline"), "steps": {}})
+                    run["steps"][record.get("step")] = record
+        except OSError:
+            pass
+        return [dict(v, trace_id=k) for k, v in ordered.items()]
+
+
+    class Lineage:
+        def __init__(self, tenant, job, run, inputs):
+            self.tenant = tenant
+            self.job = job
+            self.run = run
+            self.inputs = inputs
+
+        def job_facets(self, job_type):
+            return {"jobType": facet("jobType", {"jobType": job_type, "integration": "DLT", "processingType": "BATCH"})}
+
+        def run_facets(self, version, error=None):
+            facets = {"parent": facet("parent", {"run": {"runId": run_uuid(self.run)},
+                                                 "job": {"namespace": self.tenant, "name": self.job}})}
+            if version:
+                facets["processing_engine"] = facet("processing_engine", {"name": "dlt", "version": version})
+            if error:
+                facets["errorMessage"] = facet("errorMessage", {"message": error[:MAX_MESSAGE], "programmingLanguage": "PYTHON"})
+            return facets
+
+        def pipeline_event(self, run):
+            steps = run["steps"]
+            load = steps.get("load") or {}
+            whole = steps.get("run") or load or next(iter(steps.values()))
+            version = next((s.get("dlt_version") for s in steps.values() if s.get("dlt_version")), None)
+            error = next((s.get("exception") for s in steps.values() if s.get("exception")), None)
+            failed_jobs = sum(int(p.get("failed_count") or 0) for p in load.get("load_packages") or [])
+            naming = destination_naming(load.get("destination") or whole.get("destination"))
+            outputs = []
+            if naming:
+                ns, name = naming
+                normalized = (steps.get("normalize") or {}).get("tables") or {}
+                schemas = load.get("schemas") or {}
+                completed = set()
+                for p in load.get("load_packages") or []:
+                    completed.update(p.get("completed_tables") or [])
+                for table in sorted(t for t in completed if not internal(t)):
+                    d = {"namespace": ns, "name": name(table),
+                         "facets": {"dataSource": facet("dataSource", {"name": ns, "uri": ns})}}
+                    fields = [{"name": c["name"], "type": c.get("type")} if c.get("type") else {"name": c["name"]}
+                              for c in schemas.get(table) or [] if c.get("name")]
+                    if fields:
+                        d["facets"]["schema"] = facet("schema", {"fields": fields})
+                    rows = normalized.get(table)
+                    if isinstance(rows, int) and rows > 0:
+                        d["outputFacets"] = {"outputStatistics": facet("outputStatistics", {"rowCount": rows})}
+                    outputs.append(d)
+            ok = not error and not failed_jobs
+            if not error and failed_jobs:
+                error = "%d tâche(s) de chargement en échec" % failed_jobs
+            return {"eventType": "COMPLETE" if ok else "FAIL", "eventTime": whole.get("finished_at") or now(),
+                    "producer": PRODUCER, "schemaURL": RUN_EVENT,
+                    "run": {"runId": run_uuid(self.run, run["pipeline"] or "", run["trace_id"]),
+                            "facets": self.run_facets(version, None if ok else error)},
+                    "job": {"namespace": self.tenant, "name": run["pipeline"] or "dlt", "facets": self.job_facets("JOB")},
+                    "inputs": [dict(i) for i in self.inputs], "outputs": outputs}
+
+
+    def bounded(event):
+        text = json.dumps(event, separators=(",", ":"))
+        if len(text) > MAX_EVENT_BYTES:
+            for d in event.get("outputs", []):
+                d.get("facets", {}).pop("schema", None)
+            text = json.dumps(event, separators=(",", ":"))
+        return text if len(text) <= MAX_EVENT_BYTES else None
+
+
+    def main(argv):
+        exit_code = argv[0] if argv else "0"
+        tenant = os.environ.get("GRAAL_TENANT") or "graal"
+        job = os.environ.get("GRAAL_JOB") or "dlt"
+        run = os.environ.get("GRAAL_RUN") or ""
+        path = os.environ.get("GRAAL_DLT_TRACES") or "/tmp/graal-dlt/graal/traces.jsonl"
+        runs = read_runs(path, os.environ.get("GRAAL_DLT_PIPELINE_NAME") or None)
+        lineage = Lineage(tenant, job, run, source_bindings(os.environ))
+        parent = {"run": {"runId": run_uuid(run)},
+                  "job": {"namespace": tenant, "name": job, "facets": lineage.job_facets("JOB")},
+                  "producer": PRODUCER, "schemaURL": RUN_EVENT, "inputs": [], "outputs": []}
+        started = dict(parent, eventType="START", eventTime=os.environ.get("GRAAL_DLT_STARTED") or now())
+        finished = dict(parent, eventType="COMPLETE" if str(exit_code) == "0" else "FAIL", eventTime=now())
+        lines, dropped = [], 0
+        for event in [started] + [lineage.pipeline_event(r) for r in runs] + [finished]:
+            text = bounded(event)
+            if text is None or (len(lines) >= MAX_EVENTS - 1 and event is not finished):
+                dropped += 1
+                continue
+            lines.append(text)
+        for text in lines:
+            print("GRAAL_OPENLINEAGE " + text, flush=True)
+        print("dlt : lignage OpenLineage, %d événement(s)%s" % (
+            len(lines), (", %d non émis (plafond)" % dropped) if dropped else ""), flush=True)
+
+
+    if __name__ == "__main__":
+        try:
+            main(sys.argv[1:])
+        except Exception as e:  # jamais un échec du run
+            print("dlt : lignage OpenLineage non émis (%s : %s)" % (type(e).__name__, str(e)[:200]), flush=True)
+        sys.exit(0)
+    GRAAL_DLT_OPENLINEAGE
+
+    WORKDIR="$REPO"/'extract'
+    if ! cd "$WORKDIR"; then
+      echo "dlt : répertoire de travail absent du dépôt : $WORKDIR (option project_dir)" >&2
+      exit 2
+    fi
+    export PYTHONPATH="/tmp/graal-dlt/graal:$REPO/"'extract/src'""
+    echo "dlt : dépôt $(cat /workspace/.graal-git-commit 2>/dev/null || echo '?'), répertoire $WORKDIR"
+    GRAAL_DLT_STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    export GRAAL_DLT_STARTED
+    export GRAAL_DLT_PROGRAM='python -m pipelines.entra'
+    python -m 'pipelines.entra' '--since' '2026-11-01' 'arg0' 'arg1' 'run-arg0'
+    EXIT_CODE=$?
+    python3 -I /tmp/graal-dlt/graal-results.py "$EXIT_CODE" || echo "dlt : résultats non émis (sans effet sur le run)"
+    python3 -I /tmp/graal-dlt/graal-openlineage.py "$EXIT_CODE" || echo "dlt : lignage OpenLineage non émis (sans effet sur le run)"
+    echo "Exit with status $EXIT_CODE"
+    exit $EXIT_CODE

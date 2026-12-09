@@ -1,0 +1,44 @@
+{
+  "inputTableColumnInfos" : [ {
+    "table" : {
+      "catalog" : "iceberg",
+      "schemaTable" : {
+        "schema" : "t_energie_demo",
+        "table" : "temperature_quotidienne"
+      }
+    },
+    "constraint" : {
+      "none" : false,
+      "columnConstraints" : [ {
+        "columnName" : "date",
+        "type" : "date",
+        "domain" : {
+          "nullsAllowed" : false,
+          "ranges" : [ {
+            "low" : {
+              "value" : "2024-01-01",
+              "bound" : "EXACTLY"
+            },
+            "high" : {
+              "bound" : "BELOW"
+            }
+          } ]
+        }
+      } ]
+    },
+    "estimate" : {
+      "outputRowCount" : 12272.0,
+      "outputSizeInBytes" : 259363.0,
+      "cpuCost" : 259363.0,
+      "maxMemory" : 0.0,
+      "networkCost" : 0.0
+    }
+  } ],
+  "estimate" : {
+    "outputRowCount" : 13.0,
+    "outputSizeInBytes" : 209.74894067796612,
+    "cpuCost" : "NaN",
+    "maxMemory" : "NaN",
+    "networkCost" : "NaN"
+  }
+}

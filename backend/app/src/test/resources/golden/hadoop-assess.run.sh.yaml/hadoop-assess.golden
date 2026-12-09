@@ -1,0 +1,19 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-run-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  run.sh: |-
+    #!/bin/bash
+    printf '%s' '{"kerberos":false,"window_days":30,"max_applications":1000,"hdfs_paths":["/data"],"sources":{"resource_manager":{"url":"http://rm.corp.example:8088"},"webhdfs":{"url":"http://nn.corp.example:9870","user":"hdfs"}}}' > /tmp/graal-hadoop-assess.json
+    python3 -m graal_hadoop_assess /tmp/graal-hadoop-assess.json
+    EXIT_CODE=$?
+    echo "Exit with status $EXIT_CODE"
+    exit $EXIT_CODE

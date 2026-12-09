@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-init-data.xml">
+
+    <!-- User -->
+    <changeSet author="Vincent DEVILLERS" id="init-data-user">
+        <validCheckSum>ANY</validCheckSum>
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.user</sqlCheck>
+        </preConditions>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/init-data-user.csv"
+                quotchar="'"
+                separator=";"
+                tableName="user">
+            <column name="tenant_id" type="STRING"/>
+            <column name="remote_user_id" type="STRING"/>
+            <column name="username" type="STRING"/>
+            <column name="password" type="STRING"/>
+            <column name="firstname" type="STRING"/>
+            <column name="lastname" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Identity -->
+    <changeSet author="Arthur T." id="init-data-identity">
+        <validCheckSum>ANY</validCheckSum>
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.identity</sqlCheck>
+        </preConditions>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/init-data-identity.csv"
+                quotchar="'"
+                separator=";"
+                tableName="identity">
+            <column name="tenant_id" type="STRING"/>
+            <column name="type" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+</databaseChangeLog>

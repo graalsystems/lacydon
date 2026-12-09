@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-billing-updates-0.4-avoirs-sepa-signature.xml">
+
+    <!-- Lot L01, vague 2 (2026-10-11, ADR 0038). ADDITIF.
+
+         1. Avoirs : une facture émise ne se supprime plus, elle s'ANNULE par un avoir numéroté dans la
+            MÊME séquence (`s_billing.identifier`, `GS<n>`) : `invoice.kind` (`invoice` | `credit_note`),
+            `credited_invoice_id` sur l'avoir, `credit_note_id` sur la facture annulée. Les lignes
+            existantes sont des factures (défaut `invoice`).
+         2. Prélèvements SEPA : la première présentation d'un mandat est `FRST`, les suivantes `RCUR`
+            (`first_collection_at`, `last_collection_at`).
+         3. La clé de signature des factures PDF (PAdES) quand l'opérateur n'en fournit pas : générée
+            une fois, clé privée SCELLÉE par le coffre (ADR 0015, contexte du locataire plateforme),
+            certificat en clair. Une seule ligne `default` ; deux répliques qui la créent en même temps :
+            `on conflict do nothing`, puis relecture. -->
+    <changeSet author="graal" id="billing-updates-0.4-invoice-kind">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="invoice" columnName="kind"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="invoice">
+            <column name="kind" type="VARCHAR(32)" defaultValue="invoice">
+                <constraints nullable="false"/>
+            </column>
+            <column name="credited_invoice_id" type="VARCHAR(255)"/>
+            <column name="credit_note_id" type="VARCHAR(255)"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="invoice" columnName="credit_note_id"/>
+            <dropColumn tableName="invoice" columnName="credited_invoice_id"/>
+            <dropColumn tableName="invoice" columnName="kind"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="billing-updates-0.4-mandate-collections">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="sepa_mandate" columnName="first_collection_at"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="sepa_mandate">
+            <column name="first_collection_at" type="TIMESTAMPTZ"/>
+            <column name="last_collection_at" type="TIMESTAMPTZ"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="sepa_mandate" columnName="last_collection_at"/>
+            <dropColumn tableName="sepa_mandate" columnName="first_collection_at"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="billing-updates-0.4-signing-key">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="signing_key"/>
+            </not>
+        </preConditions>
+        <createTable tableName="signing_key">
+            <column name="id" type="VARCHAR(64)">
+                <constraints primaryKey="true" primaryKeyName="pk_signing_key" nullable="false"/>
+            </column>
+            <!-- certificat X.509, PEM, en clair (il est publié dans chaque PDF signé) -->
+            <column name="certificate" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <!-- clé privée PKCS#8, scellée (enc:v1:…), jamais en clair -->
+            <column name="private_key" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <rollback>
+            <dropTable tableName="signing_key"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

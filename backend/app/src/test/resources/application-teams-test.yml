@@ -1,0 +1,8 @@
+canals:
+  teams:
+    webhook: https://teams-webhook.example.invalid/changeme
+
+logging:
+  level:
+    root: INFO
+    org.springframework.web.reactive.function.server.RequestPredicates: TRACE

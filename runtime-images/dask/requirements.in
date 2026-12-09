@@ -1,0 +1,26 @@
+# Entrées directes de l'image dask (§3.7 de docs/design/orchestrateur-runs.md).
+# Le verrou complet (dépendances transitives + sha256) est requirements.lock, généré par
+# la commande inscrite en tête de ce verrou ; `pip install --require-hashes` refuse
+# tout fichier dont le sha256 n'y figure pas.
+dask[array,dataframe,distributed,diagnostics]==2026.8.0
+distributed==2026.8.0
+bokeh==3.10.0
+s3fs==2026.9.0
+pyarrow==25.0.1
+pandas==3.0.6
+
+# Ajout du 2026-10-19 (lot 0 du catalogue, volet moteurs) : le catalogue Iceberg `graal` par le NOM des
+# tables — `graal.read_table_dask("t")` (module écrit dans le run par catalog.python.sh.ftl) planifie les
+# fichiers (`plan_files()`) et chaque worker les lit par le FileIO de pyiceberg, signature S3 déportée par
+# la façade de graal-api (jeton du run, aucune clé dans le pod). MÊME version que les images python et
+# spark-py, et même correctif de la signature distante (patch_pyiceberg_signer.py, prouvé au build).
+# sql-sqlite (= sqlalchemy) : le catalogue local du smoke, jamais un catalogue de production.
+pyiceberg[pyarrow,s3fs,sql-sqlite]==0.12.0
+sqlalchemy==2.1.1
+
+# Ajout du 2026-11-04 : le ML sur Dask sans PyPI dans le run (graal-run n'a pas d'accès à PyPI) — l'exemple
+# public `dask_ml_examples` (scikit-learn sous joblib/dask, XGBoost et LightGBM distribués). xgboost-cpu :
+# la roue sans CUDA ni NCCL (~10 fois plus petite) ; un run GPU passe par les images ML dédiées.
+scikit-learn==1.7.2
+xgboost-cpu==3.0.5
+lightgbm==4.6.0

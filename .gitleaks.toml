@@ -1,0 +1,64 @@
+# gitleaks — règles par défaut + règles graal.
+# Toute exception doit être justifiée ici (commentaire) ET porter sur un faux secret évident.
+title = "graal"
+
+[extend]
+useDefault = true
+
+# Mots de passe / secrets assignés en clair dans les configs YAML/properties/env
+# (les placeholders ${VAR} et les valeurs vides ne matchent pas).
+[[rules]]
+id = "graal-config-secret-assignment"
+description = "Secret en clair dans un fichier de configuration"
+regex = '''(?i)(password|passwd|secret|token|api[_-]?key|client[_-]?secret|access[_-]?key)["']?[ \t]*[:=][ \t]*["']?([^\s"'$\{][^\s"']{7,})'''
+secretGroup = 2
+path = '''(?i)\.(ya?ml|properties|env|json|toml|ini|conf|csv|sh|xml)$'''
+[rules.allowlist]
+# dev/postgres/init/*.sh : références de variables psql (`PASSWORD :'var'`), pas de valeur.
+paths = ['''(^|/)dev/postgres/init/[^/]+\.sh$''']
+regexes = [
+  '''^\$\{''',
+  # défaut bash/compose `${VAR:-valeur-locale}` : la règle capture « -valeur » ; valeurs locales de dev uniquement.
+  '''^-''',
+  # contrôle bash `${VAR:?message}` : la règle capture « ?message », aucune valeur.
+  '''^\?''',
+  '''(?i)^(changeme|placeholder|example|redacted|x{6,}|\*{6,})''',
+  # NOMS de Secrets Kubernetes du profil vanilla (deploy/*/values-vanilla.example.yaml,
+  # INSTALL.md) : la clé `existing…` porte le mot, la valeur est un nom d'objet, jamais
+  # un secret. Liste FERMÉE, ancrée des deux côtés.
+  '''^graal-(secrets|db-(graal|keycloak|mlflow-check))$''',
+]
+
+# [[allowlists]] (et non [allowlist], déprécié) : gitleaks 8.x refuse de mélanger les deux formes (backend S0).
+[[allowlists]]
+description = "Chemins sans secrets réels"
+paths = [
+  '''(^|/)pnpm-lock\.yaml$''',
+  '''(^|/)package-lock\.json$''',
+  '''(^|/)poetry\.lock$''',
+  '''(^|/)uv\.lock$''',
+  # Tests du hook block-secrets : chaînes volontairement fausses (non valides) pour vérifier le blocage.
+  # (^|/) et non ^ : avec `gitleaks dir <chemin absolu>`, les chemins rapportés sont absolus (backend S0).
+  '''(^|/)\.claude/hooks/test-block-secrets\.sh$''',
+]
+
+# --- backend/ (S0, import legacy) : faux positifs, portée minimale (une règle, un fichier) ---
+[[allowlists]]
+description = "Liste publique de domaines d'e-mails jetables (ivolo/disposable-email-domains) : des noms de domaine pris pour des clés"
+targetRules = ["generic-api-key"]
+paths = ['''(^|/)backend/app/src/main/resources/domain-blacklist\.json$''']
+
+[[allowlists]]
+description = "Constantes d'en-tête et de pied PEM (-----BEGIN/END PRIVATE KEY-----) sans aucune clé entre elles"
+targetRules = ["private-key"]
+# rename-fr-layer.sh (C5) : « (?:ancien|nouveau) ». L'ancien nom reste pour les commits d'avant le renommage, que `gitleaks git` relit avec cette configuration ; le nouveau couvre l'arbre.
+paths = ['''(^|/)backend/app/src/main/java/graal/systems/system/CryptoUtils\.java$''']
+
+[[allowlists]]
+description = "Sorties de build Maven (backend/**/target/) : copies des ressources déjà analysées à la source, jamais commitées (.gitignore). Sans cette entrée, `gitleaks dir .` passe du vert au rouge selon qu'on a compilé ou non (backend S0)."
+paths = ['''(^|/)backend/.*/target/''']
+
+[[allowlists]]
+description = "Sommes de contrôle MD5 de DATABASECHANGELOG (Liquibase 5.0.4, 2026-11-15) : des condensats de changesets dont l'id contient « secret » ou « key » (noms de tables), jamais un secret"
+targetRules = ["generic-api-key"]
+paths = ['''(^|/)backend/app/src/test/resources/liquibase/databasechangelog-checksums-liquibase-5\.0\.4\.tsv$''']

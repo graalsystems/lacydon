@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-billing-updates-0.2-prix-unique.xml">
+    <!-- Un seul prix par produit (2026-10-06, `fix/prix-doublon`, dette 60). La grille est GLOBALE et
+         `CostManager` l'indexe par (type, référence) avec `Collectors.toMap`, qui LÈVE sur un doublon :
+         deux prix pour un même produit cassaient le calcul des coûts de tous les locataires. Le code
+         refuse déjà le doublon (400 PRICE_INVALID, `PriceManager`) ; cet index le refuse aussi dans la
+         base, contre deux créations concurrentes.
+
+         ADDITIF et SÛR sur une base existante : les CSV de seed des cinq contextes n'ont aucun doublon
+         (vérifié le 2026-10-06 en rejouant `loadUpdateData`, clé `id`), et `dev/seed` ne crée un prix que
+         si son produit est absent. Mais une base a pu recevoir un doublon par `POST /prices` avant ce
+         correctif : la précondition compte les produits en double ; s'il y en a, le changeset est SAUTÉ
+         (`CONTINUE` : retenté à chaque démarrage, jamais marqué joué), le démarrage n'échoue pas, et
+         l'application refuse quand même tout nouveau doublon. Pour le poser : retirer les doublons
+         (`DELETE /prices/{id}`, refusé si le prix est en usage), puis redémarrer. Contrôle :
+         `PriceUniquenessMigrationTest`. -->
+    <changeSet author="graal" id="billing-updates-0.2-prix-unique" dbms="postgresql">
+        <preConditions onFail="CONTINUE" onFailMessage="s_billing.price porte des produits en double : index unique non posé (dette 60)">
+            <sqlCheck expectedResult="0">
+                select count(*) from (select 1 from ${database.defaultSchemaName}.price
+                                      group by upper(product_type), product_reference
+                                      having count(*) > 1) d
+            </sqlCheck>
+        </preConditions>
+        <sql splitStatements="false"><![CDATA[
+create unique index if not exists price_product_unique on ${database.defaultSchemaName}.price (upper(product_type), product_reference)
+        ]]></sql>
+        <rollback>
+            <sql>drop index if exists ${database.defaultSchemaName}.price_product_unique</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

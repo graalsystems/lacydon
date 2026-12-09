@@ -1,0 +1,18 @@
+spring:
+  r2dbc:
+    type: postgresql
+    url: r2dbc:postgresql://localhost:${host.port:5432}/master
+    username: sa
+    password: changeme
+
+  liquibase:
+    change-log: classpath:/db/changelog/db.changelog-tenant-master.xml
+    drop-first: false
+    contexts: local
+    default-schema: s_tenant
+    liquibase-schema: s_tenant
+
+logging:
+  level:
+    root: INFO
+    org.springframework.boot.autoconfigure.logging: DEBUG

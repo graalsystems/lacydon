@@ -1,0 +1,16 @@
+# Entrées directes de l'image dbt (§3.6) : dbt-core + adaptateurs trino, postgres et duckdb.
+# duckdb (2026-11-04) : un projet dbt autonome, sans entrepôt à fournir (base DuckDB dans /tmp ou
+# /workspace) — celui de graalsystems/examples (dbt_examples) ; base en lecture seule hors run.
+#
+# dbt-core 1.11 et non 1.12 : à partir de 1.12.0, dbt-core dépend de
+# dbt-core-experimental-parser, publié en sdist SEUL (4,8 Ko) dont le backend de build
+# télécharge au moment du `pip install` un binaire Rust de 174 Mo depuis une release
+# GitHub (dbt-labs/dbt, Apache-2.0 ; sha256 vérifié contre un manifeste embarqué). Ce
+# chemin est incompatible avec `--only-binary=:all:` et tire ses dépendances de build
+# (packaging) sans vérification de hash. 1.11.15 (2026-09-08) est la dernière de la
+# ligne 1.11, toujours corrigée. Passer à 1.12 = décision explicite (voir le rapport).
+# Verrou complet avec sha256 : requirements.lock (commande en tête du verrou).
+dbt-core==1.11.15
+dbt-trino==1.10.5
+dbt-postgres==1.11.0
+dbt-duckdb==1.10.1

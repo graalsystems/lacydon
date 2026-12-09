@@ -1,0 +1,21 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-run-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  run.sh: |-
+    #!/bin/bash
+    set -o errexit
+    [ -w "${HOME:-/nonexistent}" ] || export HOME=/tmp/graal-home
+    mkdir -p "$HOME" /workspace/out
+    export GRAAL_SAS_SYSPARM='arg0 arg1 run-arg0'
+    cd /workspace
+    graal-sas run '/etc/graal-sas/program.sas' --out /workspace/out --files /workspace --secrets /workspace/secrets/unseal.properties
+  program.sas: "data work.a;\n  set sashelp.class;\nrun;\n"

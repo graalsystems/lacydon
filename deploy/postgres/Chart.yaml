@@ -1,0 +1,11 @@
+apiVersion: v2
+name: graal-postgres
+description: >-
+  PostgreSQL de graal : UN cluster de l'opérateur Zalando portant les deux bases
+  de la pile — `graal` (le monolithe, un schéma par ancien service) et `keycloak`.
+  Les identifiants sont les Secrets GÉNÉRÉS par l'opérateur
+  (<user>.graal-postgres-cluster.credentials.postgresql.acid.zalan.do), consommés
+  par les charts voisins en `secretKeyRef` et recopiés nulle part.
+type: application
+version: 0.1.0
+appVersion: "17"

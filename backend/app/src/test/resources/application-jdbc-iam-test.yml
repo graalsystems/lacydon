@@ -1,0 +1,21 @@
+spring:
+  r2dbc:
+    type: postgresql
+#    type: mssql
+    url: r2dbc:postgresql://localhost:${host.port:5432}/master
+#    url: r2dbc:mssql://localhost:${host.port:1433}
+    username: sa
+    password: changeme
+#    name: master
+
+  liquibase:
+    change-log: classpath:/db/changelog/db.changelog-iam-master.xml
+    drop-first: false
+    contexts: local
+    default-schema: s_iam
+    liquibase-schema: s_iam
+
+logging:
+  level:
+    root: INFO
+    org.springframework.boot.autoconfigure.logging: DEBUG

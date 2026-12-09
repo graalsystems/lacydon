@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-init.xml">
+
+    <!--
+    table and field naming convention: singular, hungarian case (lower case separated by '_'. ex: table 'roles', column 'userid' or 'detailed_message'
+    id are generated from:
+    - Sequence: <<sequence>>-0-sequence
+    - Table: <<table>>-1-table
+    - Index: <<table>>-2-index-<<index number>>
+    - Constraint: <<table>>-3-constraint-<<constraint number>>
+    - Foreign key: <<table>>-4-fk-<<foreign key number>>
+
+    More on: http://www.sqlstyle.guide/
+     -->
+
+    <!-- Job -->
+    <changeSet author="Vincent DEVILLERS" id="init-job-1-table">
+        <createTable tableName="job">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_job_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="identity_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="timeout_seconds" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="max_retries" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="options" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="schedule" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="labels" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="parameters" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="notifications" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Run -->
+    <changeSet author="Vincent DEVILLERS" id="init-run-1-table">
+        <createTable tableName="run">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_run_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="job_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="parameters" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="init-run-4-fk-job">
+        <addForeignKeyConstraint baseColumnNames="job_id"
+                                 baseTableName="run"
+                                 constraintName="fk_run_job"
+                                 onDelete="CASCADE"
+                                 onUpdate="RESTRICT"
+                                 referencedColumnNames="id"
+                                 referencedTableName="job"/>
+    </changeSet>
+
+    <!-- Runtime -->
+    <changeSet author="Vincent DEVILLERS" id="init-runtime-1-table">
+        <createTable tableName="runtime">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_runtime_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="technical_name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="labels" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="script" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="dockerfile" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+</databaseChangeLog>
+

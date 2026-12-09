@@ -1,0 +1,196 @@
+# Surcharge LOCALE (k3d) de deploy/graal — rien de tout ceci ne va dans deploy/.
+#
+# Ce fichier ne contient plus QUE de vraies différences d'environnement : images
+# locales chargées par `k3d image import` (pas de Harbor), pas de TLS d'autorité
+# publique, un relais SMTP de test, un stockage objet local.
+#
+# Le bloc `api.config` qui vivait ici était un CONTOURNEMENT : les noms des
+# variables ne coïncidaient pas entre le chart et l'application, et il les
+# réécrivait à la main pour que la plateforme monte. Le défaut est corrigé à la
+# source — le chart s'aligne sur l'application — et `deploy/check-env-contract.py`
+# empêche la dérive de revenir. Le garder ici poserait les mêmes clés DEUX FOIS
+# dans le ConfigMap, ce que kubeconform refuse (`key already set in map`).
+domain: "graal.localhost"
+hostPrefix: ""
+
+# Le site public n'est pas monté sur k3d (image non importée, jamais dans la release locale) :
+# `values-dev.yaml` l'active, et avec `hostPrefix: ""` son hôte deviendrait l'apex `graal.localhost`
+# — que le garde-fou de virtualserver-site.yaml refuse hors prod (41624fb2). Mesuré le 2026-09-28 :
+# `UPGRADE FAILED … l'APEX NU "graal.localhost"`. Le site a son propre contrôle (build Astro).
+site:
+  enabled: false
+
+# Pas de Harbor sur k3d : les images sont chargées par `k3d image import` et
+# tirées en IfNotPresent.
+imagePullSecrets: []
+
+api:
+  image:
+    repository: graal-api
+    tag: bringup
+    pullPolicy: IfNotPresent
+    # digest VIDE : values-dev.yaml épingle le digest HARBOR de l'image ; empilé tel quel, il rendait
+    # `<image>:bringup@sha256:<digest Harbor>` — une image que containerd n'a pas (mesuré le 2026-10-03).
+    # Une image locale se rend en `repo:tag` (`_helpers.tpl`, image locale = sans `/`).
+    digest: ""
+  # Mailpit de dev/compose.yaml, vu depuis un pod k3d.
+  #
+  # ⚠️ `up.sh` empile CE fichier SUR `values-dev.yaml` — il ne le remplace pas. Les
+  # trois drapeaux TLS/auth que values-dev pose pour SendGrid arrivaient donc ici
+  # aussi, pointés sur Mailpit. Mesuré le 2026-09-26 sur le rendu k3d :
+  #   GRAAL_SMTP_AUTH="true" GRAAL_SMTP_STARTTLS="true" GRAAL_SMTP_STARTTLS_REQUIRED="true"
+  # contre un Mailpit qui n'annonce NI STARTTLS (vérifié à l'EHLO) ni vraie
+  # authentification : tout envoi de courrier depuis cette plateforme aurait échoué
+  # sur `STARTTLS is required but host does not support STARTTLS`. Invisible
+  # aujourd'hui parce que `healthEnabled` est vide et qu'aucun contrôle n'envoie de
+  # courrier — donc exactement le genre de défaut qui se découvre le jour où l'on
+  # en a besoin. On les remet à vide : Mailpit est en clair, sans compte.
+  smtp:
+    host: "host.k3d.internal"
+    port: "1025"
+    auth: ""
+    starttls: ""
+    starttlsRequired: ""
+  s3:
+    # SeaweedFS local ; dev et prod visent le S3 de l'exploitant (posé
+    # dans values-dev.yaml), injoignable depuis ce cluster
+    # jetable — la surcharge ci-dessous n'est donc PAS décorative.
+    adminType: "minio"
+    # Vu depuis un pod k3d. Sans lui, `POST /tenants` rend 400 TENANT_CONFIGURATION_ERROR.
+    endpointInternal: "http://host.k3d.internal:8333"
+  keycloak:
+    # Boucle locale : le seed et le smoke ont besoin d'un jeton d'utilisateur.
+    uiDirectAccessGrants: "true"
+  # Pas d'opérateur VictoriaMetrics sur k3d : pas de VMPodScrape (ADR 0053).
+  metrics:
+    podScrape:
+      enabled: false
+  # Émetteur des factures et créancier SEPA de DÉMONSTRATION (L01, ADR 0036 à 0038) : sans eux, la facture
+  # dit « à demander à l'émetteur » et le fichier pain.008 est refusé (SEPA_CREDITOR_NOT_CONFIGURED). IBAN et
+  # ICS d'exemple publics (contrôles mod 97 valides), jamais un vrai compte ; aucune clé Stripe (fournisseur
+  # manuel). Preuve : dev/smoke/facturation-k3d.sh.
+  billing:
+    issuer:
+      name: "graal démo (k3d)"
+      address: "1 rue de l'Exemple"
+      postalCode: "75001"
+      city: "Paris"
+      country: "FR"
+      vatId: "FR32123456789"
+    bank:
+      name: "Banque d'exemple"
+      iban: "FR7630006000011234567890189"
+      bic: "AGRIFRPP"
+    sepaCreditorIdentifier: "FR12ZZZ123456"
+    issuerSiren: "123456789"
+    issuerEmail: "facturation@graal.localhost"
+  config:
+    # Journal de démarrage lisible : c'est ce chantier qui lit les traces.
+    LOGGING_LEVEL_GRAAL_SYSTEMS: "INFO"
+    # Sur un cluster jetable, /actuator/health doit DIRE ce qui est DOWN.
+    MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "always"
+
+lowcode:
+  # Pas d'opérateur VictoriaMetrics sur k3d : pas de VMPodScrape (ADR 0053).
+  metrics:
+    podScrape:
+      enabled: false
+  image:
+    repository: graal-lowcode
+    tag: bringup
+    pullPolicy: IfNotPresent
+    # digest VIDE : values-dev.yaml épingle le digest HARBOR de l'image ; empilé tel quel, il rendait
+    # `<image>:bringup@sha256:<digest Harbor>` — une image que containerd n'a pas (mesuré le 2026-10-03).
+    # Une image locale se rend en `repo:tag` (`_helpers.tpl`, image locale = sans `/`).
+    digest: ""
+
+# Trino de la plateforme (ADR 0020 §3) : ARMÉ sur k3d, pour que le chart soit éprouvé pour de vrai.
+# Nom d'image du proxy Harbor (public) : `up.sh` étiquette `trinodb/trino:483` sous ce nom et
+# l'importe dans containerd. En cluster, le chart tire la COPIE `graal/trino` (projet privé) ; k3d n'a pas de secret de pull (`imagePullSecrets: []`) et garde
+# donc l'index amont, même contenu (le manifeste amd64 de cet index EST la copie, octet pour octet).
+trino:
+  enabled: true
+  image:
+    repository: registry.example.com/dockerhub-proxy/trinodb/trino
+    digest: "sha256:db58cc93e593a2706553745f276bb119c9810e69918be56ecde088ba7ccb0534"
+  catalog:
+    # SeaweedFS de dev/compose.yaml, vu depuis un pod k3d (même nom que `api.s3.endpointInternal`).
+    s3Endpoint: "http://host.k3d.internal:8333"
+    # Ni catalogue d'ombre ni mode rest sur la pile A (Polaris y est désarmé, voir `polaris` plus bas) : le catalogue
+    # JDBC, quel que soit l'état de la bascule dans values-dev.yaml.
+    type: jdbc
+    restShadow: false
+  tls:
+    # La pile A (graal-api HORS cluster, dev/api-image.sh) joint Trino par le NodePort du nœud
+    # (manifests/20-trino-nodeport.yaml) : ce nom doit figurer au certificat, que graal-api vérifie.
+    extraDnsNames:
+      - k3d-graal-server-0
+
+console:
+  image:
+    repository: graal-console
+    tag: bringup
+    pullPolicy: IfNotPresent
+    # digest VIDE : values-dev.yaml épingle le digest HARBOR de l'image ; empilé tel quel, il rendait
+    # `<image>:bringup@sha256:<digest Harbor>` — une image que containerd n'a pas (mesuré le 2026-10-03).
+    # Une image locale se rend en `repo:tag` (`_helpers.tpl`, image locale = sans `/`).
+    digest: ""
+  env:
+    oidcBaseUrl: "https://identity.graal.localhost"
+    mcpUrl: "https://mcp.graal.localhost"
+    hostingLabel: "poste local (k3d)"
+    hostingCountry: "FR"
+
+# Le serveur MCP, construit sur le poste (`build-images.sh mcp`) : sans ceci il tirait
+# `registry.example.com/graal/graal-mcp` (projet PRIVÉ) sans secret de pull — ImagePullBackOff
+# sur k3d, mesuré le 2026-10-03 (pod `graal-mcp-876466596-c2555`, 2 jours).
+mcp:
+  # Pas d'opérateur VictoriaMetrics sur k3d : pas de VMPodScrape.
+  metrics:
+    podScrape:
+      enabled: false
+  image:
+    repository: graal-mcp
+    tag: bringup
+    pullPolicy: IfNotPresent
+    # digest VIDE : values-dev.yaml épingle le digest HARBOR de l'image ; empilé tel quel, il rendait
+    # `<image>:bringup@sha256:<digest Harbor>` — une image que containerd n'a pas (mesuré le 2026-10-03).
+    # Une image locale se rend en `repo:tag` (`_helpers.tpl`, image locale = sans `/`).
+    digest: ""
+
+# MLflow (ADR 0042 §3) : armé sur k3d — values-dev.yaml le coupe en attendant le bucket du RGW. Image
+# construite sur le poste (runtime-images/mlflow, `graal-mlflow:bringup`, build-images.sh mlflow) et
+# importée par up.sh ; artefacts dans SeaweedFS (bucket `graal-mlflow`, créé par up.sh), compte S3
+# local de dev/.env (clés MLFLOW_S3_* du Secret généré par up.sh).
+mlflow:
+  enabled: true
+  image:
+    repository: graal-mlflow
+    tag: bringup
+    pullPolicy: IfNotPresent
+    digest: ""
+  artifacts:
+    bucket: "graal-mlflow"
+    endpoint: "http://host.k3d.internal:8333"
+
+# Polaris (ADR 0087) : armé dans values-dev.yaml (étape 1 de la bascule), PAS sur la pile A — le Secret
+# généré par up.sh n'a pas les clés POLARIS_S3_* et le POC Polaris a sa propre pile (dev/k3d/polaris/).
+polaris:
+  enabled: false
+
+# Le serveur de modèles de la passerelle LLM (ADR 0080), construit sur le poste
+# (`build-images.sh llm` : runtime-images/llm-cpu, vecteurs seulement, ADR 0115). Désarmé dans values-dev.yaml
+# (pas encore d'image Harbor) : armé ici, l'umbrella k3d sert la passerelle comme une installation
+# par défaut.
+llm:
+  enabled: true
+  image:
+    repository: graal-llm-cpu
+    tag: bringup
+    pullPolicy: IfNotPresent
+    digest: ""
+
+# Broker edge (ADR 0085) : coupé sur la pile A — up.sh ne fournit pas EDGE_BROKER_PASSWORD ;
+# le banc dev/devices/edge-bench/ le monte à part.
+edge:
+  enabled: false

@@ -1,0 +1,5172 @@
+openapi: 3.0.0
+info:
+  title: AI API
+  description: Sovereign LLM gateway, RAG, assistants and agent governance (ADR 0080)
+  contact:
+    email: abc@layer.fr
+  license:
+    name: Proprietary
+  version: 0.0.1
+tags:
+- name: llm
+- name: rag
+- name: assistant
+- name: agent
+- name: drift
+paths:
+  /llm/v1/chat/completions:
+    post:
+      tags:
+      - llm
+      summary: Chat completion (OpenAI-compatible)
+      description: 'OpenAI-compatible chat completion through the sovereign LLM gateway. Authenticated by a project key (Authorization: Bearer gk1.…) or a graal token with /llm/use on the project named by X-Graal-Project. Personal data are masked before the model sees them (X-Graal-Pii-Masked tells how many). With stream: true, the answer is a text/event-stream of chunks ending with [DONE]. Errors use the OpenAI format.'
+      operationId: createChatCompletion
+      parameters:
+      - in: header
+        name: X-Tenant
+        required: false
+        schema:
+          type: string
+        description: The tenant. Omitted with a project key (gk1.<tenant>.…), which carries it
+      - in: header
+        name: X-Graal-Project
+        required: false
+        schema:
+          type: string
+        description: The project charged for the call, with a graal token (a project key carries its own project)
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiError'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmChatCompletion'
+          headers:
+            X-Graal-Pii-Masked:
+              description: Number of personal data items masked in the prompt
+              schema:
+                type: integer
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiError'
+        '404':
+          description: Not Found (named code)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiError'
+        '429':
+          description: 'Too Many Requests: the token budget of the project is exhausted (code llm_quota_exceeded), with Retry-After'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiError'
+        '502':
+          description: 'Bad Gateway: the model server is unreachable or failed (codes upstream_unavailable, upstream_error)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiError'
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LlmChatCompletionRequest'
+  /llm/v1/embeddings:
+    post:
+      tags:
+      - llm
+      summary: Embeddings (OpenAI-compatible)
+      description: OpenAI-compatible embeddings through the gateway, under the same authentication, masking and budget as chat.
+      operationId: createEmbedding
+      parameters:
+      - in: header
+        name: X-Tenant
+        required: false
+        schema:
+          type: string
+        description: The tenant. Omitted with a project key (gk1.<tenant>.…), which carries it
+      - in: header
+        name: X-Graal-Project
+        required: false
+        schema:
+          type: string
+        description: The project charged for the call, with a graal token (a project key carries its own project)
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiError'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmEmbeddingList'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiError'
+        '404':
+          description: Not Found (named code)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiError'
+        '429':
+          description: 'Too Many Requests: the token budget of the project is exhausted (code llm_quota_exceeded), with Retry-After'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiError'
+        '502':
+          description: 'Bad Gateway: the model server is unreachable or failed (codes upstream_unavailable, upstream_error)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiError'
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LlmEmbeddingRequest'
+  /llm/v1/models:
+    get:
+      tags:
+      - llm
+      summary: Models callable through the gateway (OpenAI-compatible)
+      description: The models of the tenant and of the platform, by the name to put in `model`.
+      operationId: listLlmModels
+      parameters:
+      - in: header
+        name: X-Tenant
+        required: false
+        schema:
+          type: string
+        description: The tenant. Omitted with a project key (gk1.<tenant>.…), which carries it
+      - in: header
+        name: X-Graal-Project
+        required: false
+        schema:
+          type: string
+        description: The project charged for the call, with a graal token (a project key carries its own project)
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiError'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmModelList'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiError'
+        '404':
+          description: Not Found (named code)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenAiError'
+        '500':
+          description: Internal Server Error
+  /llm/providers:
+    get:
+      tags:
+      - llm
+      summary: List model servers
+      description: The platform model server and those of the tenant. Requires /llm/admin on the tenant.
+      operationId: findLlmProviders
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LlmProvider'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+    post:
+      tags:
+      - llm
+      summary: Declare a model server
+      description: An OpenAI-compatible server (vLLM, Ollama, llama.cpp, TGI…) of the tenant. Its API key is sealed and never returned. Requires /llm/admin on the tenant.
+      operationId: createLlmProvider
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmProvider'
+          headers:
+            Location:
+              description: URI of the created resource
+              schema:
+                type: string
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '409':
+          description: 'Conflict: a provider already has this name'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LlmProviderInput'
+  /llm/providers/{providerId}:
+    get:
+      tags:
+      - llm
+      summary: Find a model server
+      description: Requires /llm/admin on the tenant.
+      operationId: findLlmProviderById
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: providerId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the model server (`platform` for the platform one)
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmProvider'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+    put:
+      tags:
+      - llm
+      summary: Update a model server
+      description: Fields present are replaced; api_key null removes the key. The platform one is read-only. Requires /llm/admin on the tenant.
+      operationId: updateLlmProvider
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: providerId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the model server (`platform` for the platform one)
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmProvider'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '409':
+          description: 'Conflict: a provider already has this name'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LlmProviderInput'
+    delete:
+      tags:
+      - llm
+      summary: Delete a model server
+      description: Its models are deleted with it. Requires /llm/admin on the tenant.
+      operationId: deleteLlmProvider
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: providerId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the model server (`platform` for the platform one)
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '204':
+          description: Deleted
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /llm/providers/{providerId}/check:
+    post:
+      tags:
+      - llm
+      summary: Check a model server
+      description: Calls GET /models on the server and tells whether it answers. Requires /llm/admin on the tenant.
+      operationId: checkLlmProvider
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: providerId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the model server (`platform` for the platform one)
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmProviderCheck'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /llm/models:
+    get:
+      tags:
+      - llm
+      summary: List exposed models
+      description: Aliases of the tenant and platform models. Requires /llm/admin on the tenant.
+      operationId: findLlmModels
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LlmModel'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+    post:
+      tags:
+      - llm
+      summary: Expose a model under an alias
+      description: Requires /llm/admin on the tenant.
+      operationId: createLlmModel
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmModel'
+          headers:
+            Location:
+              description: URI of the created resource
+              schema:
+                type: string
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '409':
+          description: 'Conflict: a model already has this name'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LlmModelInput'
+  /llm/models/{modelId}:
+    get:
+      tags:
+      - llm
+      summary: Find a model
+      description: Requires /llm/admin on the tenant.
+      operationId: findLlmModelById
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: modelId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the model
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmModel'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+    put:
+      tags:
+      - llm
+      summary: Update a model
+      description: Requires /llm/admin on the tenant.
+      operationId: updateLlmModel
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: modelId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the model
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmModel'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '409':
+          description: 'Conflict: a model already has this name'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LlmModelInput'
+    delete:
+      tags:
+      - llm
+      summary: Delete a model
+      description: Requires /llm/admin on the tenant.
+      operationId: deleteLlmModel
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: modelId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the model
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '204':
+          description: Deleted
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /llm/keys:
+    get:
+      tags:
+      - llm
+      summary: List project keys
+      description: Without project_id, all keys of the tenant (/llm/admin on the tenant); with it, /llm/admin on the project. The secret is never returned.
+      operationId: findLlmKeys
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: project_id
+        in: query
+        required: false
+        description: Only the keys of this project
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LlmKey'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+    post:
+      tags:
+      - llm
+      summary: Create a project key
+      description: The key (gk1.<tenant>.<id>.<secret>) is returned ONCE, in `key`. Requires /llm/admin on the project.
+      operationId: createLlmKey
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmKeyCreated'
+          headers:
+            Location:
+              description: URI of the created resource
+              schema:
+                type: string
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LlmKeyInput'
+  /llm/keys/{keyId}:
+    delete:
+      tags:
+      - llm
+      summary: Revoke a project key
+      description: Refused at the next request. Requires /llm/admin on its project (404 otherwise).
+      operationId: revokeLlmKey
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: keyId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the key
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '204':
+          description: Revoked
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /llm/budgets:
+    get:
+      tags:
+      - llm
+      summary: List token budgets
+      description: The budgets written for projects. Requires /llm/admin on the tenant.
+      operationId: findLlmBudgets
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LlmBudget'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /llm/budgets/{projectId}:
+    get:
+      tags:
+      - llm
+      summary: Budget and consumption of a project
+      description: The budget of the project (the platform default when none is written) and its current window. Requires /llm/read or /llm/admin on the project.
+      operationId: findLlmBudget
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: projectId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the project
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmBudgetView'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+    put:
+      tags:
+      - llm
+      summary: Set the token budget of a project
+      description: Requires /llm/admin on the tenant.
+      operationId: saveLlmBudget
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: projectId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the project
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmBudgetView'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LlmBudgetInput'
+    delete:
+      tags:
+      - llm
+      summary: Back to the platform default budget
+      description: Requires /llm/admin on the tenant.
+      operationId: deleteLlmBudget
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: projectId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the project
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '204':
+          description: Deleted
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /llm/usages:
+    get:
+      tags:
+      - llm
+      summary: Gateway usage log
+      description: 'Metadata of each call (model, tokens, latency, status, masked items, caller), never the content. With project_id: /llm/read on the project; without: /llm/admin on the tenant.'
+      operationId: findLlmUsages
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: project_id
+        in: query
+        required: false
+        description: Only this project
+        schema:
+          type: string
+      - name: since
+        in: query
+        required: false
+        description: 'Only the calls at or after this instant (default: 30 days)'
+        schema:
+          type: string
+          format: date-time
+      - name: limit
+        in: query
+        required: false
+        description: At most this many lines (1-1000, default 200)
+        schema:
+          type: integer
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LlmUsage'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /rag/indexes:
+    get:
+      tags:
+      - rag
+      summary: List RAG indexes
+      description: 'With project_id: /rag/read on the project; without: /rag/admin on the tenant.'
+      operationId: findRagIndexes
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: project_id
+        in: query
+        required: false
+        description: Only the indexes of this project
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RagIndex'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+    post:
+      tags:
+      - rag
+      summary: Create a RAG index
+      description: Requires /rag/admin on the project. The dimension is fixed by the first document.
+      operationId: createRagIndex
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagIndex'
+          headers:
+            Location:
+              description: URI of the created resource
+              schema:
+                type: string
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '409':
+          description: 'Conflict: an index already has this name in the project'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RagIndexInput'
+  /rag/indexes/{indexId}:
+    get:
+      tags:
+      - rag
+      summary: Find a RAG index
+      description: Requires /rag/read on its project (404 otherwise).
+      operationId: findRagIndexById
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: indexId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the RAG index
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagIndex'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+    delete:
+      tags:
+      - rag
+      summary: Delete a RAG index
+      description: Its documents and chunks are deleted with it. Requires /rag/admin on its project.
+      operationId: deleteRagIndex
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: indexId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the RAG index
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '204':
+          description: Deleted
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /rag/indexes/{indexId}/documents:
+    get:
+      tags:
+      - rag
+      summary: List the documents of an index
+      description: Requires /rag/read on its project.
+      operationId: findRagDocuments
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: indexId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the RAG index
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RagDocument'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+    post:
+      tags:
+      - rag
+      summary: Index a text document
+      description: The text is split into chunks, embedded through the LLM gateway (budget and masking of the project) and stored. Requires /rag/write.
+      operationId: createRagDocument
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: indexId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the RAG index
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagDocument'
+          headers:
+            Location:
+              description: URI of the created resource
+              schema:
+                type: string
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '429':
+          description: 'Too Many Requests: token budget exhausted'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '502':
+          description: 'Bad Gateway: model server failure'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RagTextInput'
+  /rag/indexes/{indexId}/files:
+    post:
+      tags:
+      - rag
+      summary: Index a file
+      description: PDF (text only), text, Markdown, CSV, JSON or HTML, at most 20 MiB. Requires /rag/write.
+      operationId: uploadRagFile
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: indexId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the RAG index
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagDocument'
+          headers:
+            Location:
+              description: URI of the created resource
+              schema:
+                type: string
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '429':
+          description: 'Too Many Requests: token budget exhausted'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '502':
+          description: 'Bad Gateway: model server failure'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+  /rag/indexes/{indexId}/tables:
+    post:
+      tags:
+      - rag
+      summary: Index the result of a read-only query
+      description: Runs a read-only query on a data warehouse UNDER THE CALLER's rights (as POST /datawarehouses/{id}/queries), one row per paragraph. Requires /rag/write.
+      operationId: indexRagTable
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: indexId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the RAG index
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagDocument'
+          headers:
+            Location:
+              description: URI of the created resource
+              schema:
+                type: string
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '429':
+          description: 'Too Many Requests: token budget exhausted'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RagTableInput'
+  /rag/indexes/{indexId}/documents/{documentId}:
+    delete:
+      tags:
+      - rag
+      summary: Remove a document from an index
+      description: Requires /rag/write.
+      operationId: deleteRagDocument
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: indexId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the RAG index
+        schema:
+          type: string
+      - name: documentId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the document
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '204':
+          description: Deleted
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /rag/indexes/{indexId}/query:
+    post:
+      tags:
+      - rag
+      summary: Semantic search in an index
+      description: The chunks closest to the query (cosine similarity; pgvector HNSW when available). Requires /rag/read.
+      operationId: queryRagIndex
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: indexId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the RAG index
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RagHit'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RagQueryInput'
+  /rag/indexes/{indexId}/chat:
+    post:
+      tags:
+      - rag
+      summary: Sourced answer from an index
+      description: Retrieves the closest chunks, gives them numbered to the model through the gateway, and returns the answer with its sources and the numbers it cites. Requires /rag/read; the tokens are charged to the project of the index.
+      operationId: askRagIndex
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: indexId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the RAG index
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagAnswer'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '429':
+          description: 'Too Many Requests: token budget exhausted'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '502':
+          description: 'Bad Gateway: model server failure'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RagAskInput'
+  /assist/code:
+    post:
+      tags:
+      - assistant
+      summary: Code assistant (complete, explain, generate)
+      description: 'Through the LLM gateway, charged to the project: complete at the cursor, explain, or generate code. Requires /llm/use on the project.'
+      operationId: assistCode
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CodeAssistResult'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '429':
+          description: 'Too Many Requests: token budget exhausted (Retry-After)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '502':
+          description: 'Bad Gateway: model server failure'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CodeAssistInput'
+  /graphs/generate:
+    post:
+      tags:
+      - assistant
+      summary: Pipeline described in natural language
+      description: The model proposes a low-code DAG constrained by the DAG schema guide; credentials are replaced by references, the structure is checked, then the low-code engine verifies it (one repair round). Requires /llm/use on the project and /lowcode/execute on the tenant for the verification.
+      operationId: generateGraph
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeneratedGraph'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '429':
+          description: 'Too Many Requests: token budget exhausted (Retry-After)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '502':
+          description: 'Bad Gateway: model server failure'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateGraphInput'
+  /assist/tables/describe:
+    post:
+      tags:
+      - assistant
+      summary: AI documentation of a dataset
+      description: 'Catalog schema + a sample read under the caller''s rights + a profile → a proposed description, marked generated. With apply: true it is written to the catalog (graal.ai.description = generated in the table metadata) for a human to validate. Requires /llm/use on the project, /catalog/read (and /catalog/edit to apply).'
+      operationId: describeTable
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TableDescriptionResult'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '429':
+          description: 'Too Many Requests: token budget exhausted (Retry-After)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '502':
+          description: 'Bad Gateway: model server failure'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DescribeTableInput'
+  /agent-policies:
+    get:
+      tags:
+      - agent
+      summary: List agent policies
+      description: Requires /agent/read or /agent/admin on the tenant.
+      operationId: findAgentPolicies
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgentPolicy'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+    post:
+      tags:
+      - agent
+      summary: Govern an agent
+      description: 'A policy for a machine token of the tenant (identity or application, by its client id): allowed operations (operationId patterns), projects, hourly cap, active hours, operations that wait for a human approval, and compute guardrails (compute_limits: instance and job types, run duration, concurrent runs, estimated cost). Enforced by graal-api on every request of that token and at every run launch. Requires /agent/admin on the tenant.'
+      operationId: createAgentPolicy
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPolicy'
+          headers:
+            Location:
+              description: URI of the created resource
+              schema:
+                type: string
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '409':
+          description: 'Conflict: this agent already has a policy'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPolicyInput'
+  /agent-policies/{policyId}:
+    get:
+      tags:
+      - agent
+      summary: Find an agent policy
+      description: Requires /agent/read on the tenant.
+      operationId: findAgentPolicyById
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: policyId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the agent policy
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPolicy'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+    put:
+      tags:
+      - agent
+      summary: Update an agent policy
+      description: Fields present are replaced. Takes effect at the next request of the agent. Requires /agent/admin.
+      operationId: updateAgentPolicy
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: policyId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the agent policy
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPolicy'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentPolicyInput'
+    delete:
+      tags:
+      - agent
+      summary: Stop governing an agent
+      description: Requires /agent/admin.
+      operationId: deleteAgentPolicy
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: policyId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the agent policy
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '204':
+          description: Deleted
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /agent-policies/{policyId}/revocation:
+    post:
+      tags:
+      - agent
+      summary: Revoke an agent
+      description: Every request of the agent is refused (403 AGENT_REVOKED) from the next one, whatever its token. Requires /agent/admin.
+      operationId: revokeAgent
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: policyId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the agent policy
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPolicy'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+    delete:
+      tags:
+      - agent
+      summary: Lift the revocation of an agent
+      description: Requires /agent/admin.
+      operationId: restoreAgent
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: policyId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the agent policy
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentPolicy'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /agents:
+    get:
+      tags:
+      - agent
+      summary: Agents of the tenant
+      description: 'Governed agents and machine tokens seen in the last 24 hours: policy, last call, calls and refusals in the last hour, pending approvals. Requires /agent/read.'
+      operationId: findAgents
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgentSummary'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /approvals:
+    get:
+      tags:
+      - agent
+      summary: Approvals
+      description: Actions of agents waiting for (or decided by) a human. Requires /approval/read on the tenant, or on the project named by project_id.
+      operationId: findAgentApprovals
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: status
+        in: query
+        required: false
+        description: pending, approved, rejected, consumed
+        schema:
+          type: string
+      - name: project_id
+        in: query
+        required: false
+        description: Only this project
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgentApproval'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /approvals/{approvalId}:
+    get:
+      tags:
+      - agent
+      summary: Find an approval
+      description: With the frozen body of the request. Readable by the agent that asked it, and by /approval/read.
+      operationId: findAgentApprovalById
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: approvalId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the approval
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentApproval'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /approvals/{approvalId}/approve:
+    post:
+      tags:
+      - agent
+      summary: Approve an agent action
+      description: A person (never a machine token), re-authenticated less than 5 minutes ago, with /approval/decide on the project or the tenant, who is neither the author of the agent's policy nor an owner of its identity. The agent then replays its request once with X-Graal-Approval.
+      operationId: approveAgentAction
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: approvalId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the approval
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentApproval'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '401':
+          description: 'Unauthorized: sign in again (code REAUTHENTICATION_REQUIRED, auth_time older than 5 minutes)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '409':
+          description: 'Conflict: no longer pending (code APPROVAL_NOT_PENDING)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                comment:
+                  type: string
+  /approvals/{approvalId}/reject:
+    post:
+      tags:
+      - agent
+      summary: Reject an agent action
+      description: Same conditions as approve.
+      operationId: rejectAgentAction
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: approvalId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the approval
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentApproval'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '401':
+          description: 'Unauthorized: sign in again (code REAUTHENTICATION_REQUIRED, auth_time older than 5 minutes)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '409':
+          description: 'Conflict: no longer pending (code APPROVAL_NOT_PENDING)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                comment:
+                  type: string
+  /agent-activity:
+    get:
+      tags:
+      - agent
+      summary: Calls of agents
+      description: Every call of a machine token and what the governance did with it. Requires /agent/read or /audit/read on the tenant, or /agent/read on the project named by project_id.
+      operationId: findAgentActivity
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: principal_id
+        in: query
+        required: false
+        description: Only this agent
+        schema:
+          type: string
+      - name: project_id
+        in: query
+        required: false
+        description: Only this project
+        schema:
+          type: string
+      - name: since
+        in: query
+        required: false
+        description: 'At or after this instant (default: 7 days)'
+        schema:
+          type: string
+          format: date-time
+      - name: limit
+        in: query
+        required: false
+        description: At most this many (1-1000, default 200)
+        schema:
+          type: integer
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AgentEvent'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /agent-activity/stream:
+    get:
+      tags:
+      - agent
+      summary: Live feed of agent calls (SSE)
+      description: Server-sent events `agent-call`, one per call, as they happen. Same rights as GET /agent-activity.
+      operationId: streamAgentActivity
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: project_id
+        in: query
+        required: false
+        description: Only this project
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/AgentEvent'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /endpoints/{endpointId}/samples:
+    post:
+      tags:
+      - drift
+      summary: Log inputs of a served model
+      description: At most 1000 samples per call, each {features, prediction?, timestamp?}. Called by the serving (or the model's code) under /endpoint/edit on the endpoint or its project.
+      operationId: addEndpointSamples
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: endpointId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the served model (endpoint)
+        schema:
+          type: string
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '202':
+          description: Accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accepted:
+                    type: integer
+                    format: int64
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InferenceSamplesInput'
+    get:
+      tags:
+      - drift
+      summary: Recent logged inputs
+      description: Requires /endpoint/read on the endpoint or its project.
+      operationId: findEndpointSamples
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: endpointId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the served model (endpoint)
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        description: At most this many (1-1000, default 100)
+        schema:
+          type: integer
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InferenceSample'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+  /endpoints/{endpointId}/drift:
+    get:
+      tags:
+      - drift
+      summary: Drift of a served model
+      description: 'Per input (and the prediction): PSI over reference quantile bins (or categories) and two-sample Kolmogorov-Smirnov with its asymptotic p-value, between a reference window (default: the 7 days before the current one) and the current window (default: the last 24 hours). PSI < 0.1 stable, < 0.25 warning, else drift. Requires /endpoint/read.'
+      operationId: getEndpointDrift
+      parameters:
+      - in: header
+        name: X-Tenant
+        schema:
+          type: string
+        required: true
+      - name: endpointId
+        in: path
+        required: true
+        style: simple
+        explode: false
+        description: Id of the served model (endpoint)
+        schema:
+          type: string
+      - name: reference_from
+        in: query
+        required: false
+        description: Start of the reference window
+        schema:
+          type: string
+          format: date-time
+      - name: reference_to
+        in: query
+        required: false
+        description: End of the reference window
+        schema:
+          type: string
+          format: date-time
+      - name: current_from
+        in: query
+        required: false
+        description: Start of the current window
+        schema:
+          type: string
+          format: date-time
+      - name: current_to
+        in: query
+        required: false
+        description: End of the current window
+        schema:
+          type: string
+          format: date-time
+      - name: bins
+        in: query
+        required: false
+        description: Number of PSI bins for a numeric input (2-50, default 10)
+        schema:
+          type: integer
+      responses:
+        '503':
+          description: 'Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: 'Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After.'
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: 'Forbidden: authenticated, without the permission (code UNAUTHORIZED)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DriftReport'
+        '400':
+          description: 'Bad Request: invalid input (named code)'
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Not Found (named code)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '500':
+          description: Internal Server Error
+components:
+  schemas:
+    LlmChatMessage:
+      type: object
+      required:
+      - role
+      properties:
+        role:
+          type: string
+        content:
+          description: A string, or an array of {type, text} parts
+      additionalProperties: true
+    LlmChatCompletionRequest:
+      type: object
+      required:
+      - messages
+      additionalProperties: true
+      properties:
+        model:
+          type: string
+          description: Alias of the model (GET /llm/v1/models); the platform default when omitted
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/LlmChatMessage'
+        max_tokens:
+          type: integer
+        temperature:
+          type: number
+        top_p:
+          type: number
+        stream:
+          type: boolean
+        stop: {}
+        tools:
+          type: array
+          items:
+            type: object
+        response_format:
+          type: object
+    LlmChatCompletion:
+      type: object
+      additionalProperties: true
+      properties:
+        id:
+          type: string
+        object:
+          type: string
+        created:
+          type: integer
+        model:
+          type: string
+        choices:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+            properties:
+              index:
+                type: integer
+              message:
+                $ref: '#/components/schemas/LlmChatMessage'
+              finish_reason:
+                type: string
+        usage:
+          $ref: '#/components/schemas/LlmTokenUsage'
+    LlmTokenUsage:
+      type: object
+      properties:
+        prompt_tokens:
+          type: integer
+        completion_tokens:
+          type: integer
+        total_tokens:
+          type: integer
+    LlmEmbeddingRequest:
+      type: object
+      required:
+      - input
+      additionalProperties: true
+      properties:
+        model:
+          type: string
+        input:
+          description: A string or an array of strings
+    LlmEmbeddingList:
+      type: object
+      properties:
+        object:
+          type: string
+        model:
+          type: string
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              object:
+                type: string
+              index:
+                type: integer
+              embedding:
+                type: array
+                items:
+                  type: number
+        usage:
+          $ref: '#/components/schemas/LlmTokenUsage'
+    LlmModelList:
+      type: object
+      properties:
+        object:
+          type: string
+        data:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              object:
+                type: string
+              created:
+                type: integer
+              owned_by:
+                type: string
+              capability:
+                type: string
+                enum:
+                - chat
+                - embedding
+    OpenAiError:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            message:
+              type: string
+            type:
+              type: string
+            param:
+              type: string
+              nullable: true
+            code:
+              type: string
+    LlmProvider:
+      type: object
+      required:
+      - id
+      - name
+      - kind
+      - base_url
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+          - openai
+          - ollama
+          - vllm
+          - llamacpp
+          - tgi
+        base_url:
+          type: string
+          description: Base URL of the OpenAI-compatible API, with /v1
+        has_api_key:
+          type: boolean
+        enabled:
+          type: boolean
+        description:
+          type: string
+        platform:
+          type: boolean
+        created:
+          type: string
+          format: date-time
+        updated:
+          type: string
+          format: date-time
+    LlmProviderInput:
+      type: object
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+          - openai
+          - ollama
+          - vllm
+          - llamacpp
+          - tgi
+        base_url:
+          type: string
+        api_key:
+          type: string
+          nullable: true
+          writeOnly: true
+        enabled:
+          type: boolean
+        description:
+          type: string
+    LlmProviderCheck:
+      type: object
+      properties:
+        reachable:
+          type: boolean
+        models:
+          type: array
+          items:
+            type: string
+        error:
+          type: string
+    LlmModel:
+      type: object
+      required:
+      - id
+      - name
+      - provider_id
+      - upstream_model
+      - capability
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        provider_id:
+          type: string
+        upstream_model:
+          type: string
+        capability:
+          type: string
+          enum:
+          - chat
+          - embedding
+        context_window:
+          type: integer
+          nullable: true
+        enabled:
+          type: boolean
+        platform:
+          type: boolean
+        created:
+          type: string
+          format: date-time
+        updated:
+          type: string
+          format: date-time
+    LlmModelInput:
+      type: object
+      properties:
+        name:
+          type: string
+        provider_id:
+          type: string
+        upstream_model:
+          type: string
+        capability:
+          type: string
+          enum:
+          - chat
+          - embedding
+        context_window:
+          type: integer
+        enabled:
+          type: boolean
+    LlmKey:
+      type: object
+      required:
+      - id
+      - project_id
+      properties:
+        id:
+          type: string
+        project_id:
+          type: string
+        name:
+          type: string
+        prefix:
+          type: string
+        last_four:
+          type: string
+        created_by:
+          type: string
+        created:
+          type: string
+          format: date-time
+        expires:
+          type: string
+          format: date-time
+          nullable: true
+        revoked:
+          type: string
+          format: date-time
+          nullable: true
+        last_used:
+          type: string
+          format: date-time
+          nullable: true
+    LlmKeyCreated:
+      allOf:
+      - $ref: '#/components/schemas/LlmKey'
+      - type: object
+        properties:
+          key:
+            type: string
+            description: The key, returned once
+    LlmKeyInput:
+      type: object
+      required:
+      - project_id
+      properties:
+        project_id:
+          type: string
+        name:
+          type: string
+        expires_in_days:
+          type: integer
+          minimum: 1
+          maximum: 3650
+    LlmBudget:
+      type: object
+      required:
+      - project_id
+      - period
+      - token_limit
+      properties:
+        project_id:
+          type: string
+        period:
+          type: string
+          enum:
+          - day
+          - month
+        token_limit:
+          type: integer
+          format: int64
+        pii_masking:
+          type: boolean
+        updated:
+          type: string
+          format: date-time
+          nullable: true
+    LlmBudgetInput:
+      type: object
+      required:
+      - token_limit
+      properties:
+        period:
+          type: string
+          enum:
+          - day
+          - month
+        token_limit:
+          type: integer
+          format: int64
+          minimum: 0
+        pii_masking:
+          type: boolean
+    LlmBudgetView:
+      allOf:
+      - $ref: '#/components/schemas/LlmBudget'
+      - type: object
+        properties:
+          platform_default:
+            type: boolean
+          consumption:
+            type: object
+            properties:
+              window_start:
+                type: string
+                format: date-time
+              window_end:
+                type: string
+                format: date-time
+              used:
+                type: integer
+                format: int64
+              reserved:
+                type: integer
+                format: int64
+              remaining:
+                type: integer
+                format: int64
+    LlmUsage:
+      type: object
+      required:
+      - id
+      - project_id
+      - model
+      - operation
+      - status
+      properties:
+        id:
+          type: string
+        project_id:
+          type: string
+        key_id:
+          type: string
+          nullable: true
+        principal_type:
+          type: string
+        principal_id:
+          type: string
+        model:
+          type: string
+        operation:
+          type: string
+        prompt_tokens:
+          type: integer
+        completion_tokens:
+          type: integer
+        total_tokens:
+          type: integer
+        latency_ms:
+          type: integer
+          format: int64
+        status:
+          type: integer
+        error_code:
+          type: string
+          nullable: true
+        pii_masked:
+          type: integer
+        created:
+          type: string
+          format: date-time
+    RagIndex:
+      type: object
+      required:
+      - id
+      - project_id
+      - name
+      properties:
+        id:
+          type: string
+        project_id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        embedding_model:
+          type: string
+        dimension:
+          type: integer
+          nullable: true
+        chunk_size:
+          type: integer
+        chunk_overlap:
+          type: integer
+        backend:
+          type: string
+          nullable: true
+          description: pgvector or portable
+        document_count:
+          type: integer
+          format: int64
+        chunk_count:
+          type: integer
+          format: int64
+        created:
+          type: string
+          format: date-time
+        updated:
+          type: string
+          format: date-time
+    RagIndexInput:
+      type: object
+      required:
+      - project_id
+      - name
+      properties:
+        project_id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        embedding_model:
+          type: string
+          description: Alias of an embedding model; the platform default when omitted
+        chunk_size:
+          type: integer
+          minimum: 200
+          maximum: 8000
+        chunk_overlap:
+          type: integer
+          minimum: 0
+          maximum: 2000
+    RagDocument:
+      type: object
+      required:
+      - id
+      - index_id
+      - title
+      properties:
+        id:
+          type: string
+        index_id:
+          type: string
+        title:
+          type: string
+        source:
+          type: string
+        mime_type:
+          type: string
+        size_bytes:
+          type: integer
+          format: int64
+        chunk_count:
+          type: integer
+        metadata:
+          type: object
+          additionalProperties: true
+        created:
+          type: string
+          format: date-time
+    RagTextInput:
+      type: object
+      required:
+      - title
+      - content
+      properties:
+        title:
+          type: string
+        content:
+          type: string
+        source:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+    RagTableInput:
+      type: object
+      required:
+      - query
+      properties:
+        query:
+          type: string
+          description: A read-only statement
+        datawarehouse_id:
+          type: string
+          description: The trino data warehouse of the tenant when omitted
+        title:
+          type: string
+        max_rows:
+          type: integer
+          minimum: 1
+          maximum: 5000
+    RagQueryInput:
+      type: object
+      required:
+      - query
+      properties:
+        query:
+          type: string
+        top_k:
+          type: integer
+          minimum: 1
+          maximum: 20
+    RagAskInput:
+      type: object
+      required:
+      - question
+      properties:
+        question:
+          type: string
+        model:
+          type: string
+        top_k:
+          type: integer
+          minimum: 1
+          maximum: 20
+    RagHit:
+      type: object
+      properties:
+        n:
+          type: integer
+        chunk_id:
+          type: string
+        document_id:
+          type: string
+        title:
+          type: string
+        source:
+          type: string
+        ordinal:
+          type: integer
+        content:
+          type: string
+        score:
+          type: number
+    RagAnswer:
+      type: object
+      properties:
+        answer:
+          type: string
+        model:
+          type: string
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/RagHit'
+        cited:
+          type: array
+          items:
+            type: integer
+        usage:
+          $ref: '#/components/schemas/LlmTokenUsage'
+    CodeAssistInput:
+      type: object
+      required:
+      - project_id
+      properties:
+        project_id:
+          type: string
+        mode:
+          type: string
+          enum:
+          - complete
+          - explain
+          - generate
+        language:
+          type: string
+        code:
+          type: string
+        cursor:
+          type: integer
+        instruction:
+          type: string
+        model:
+          type: string
+    CodeAssistResult:
+      type: object
+      properties:
+        mode:
+          type: string
+        language:
+          type: string
+        text:
+          type: string
+        model:
+          type: string
+        usage:
+          $ref: '#/components/schemas/LlmTokenUsage'
+    GenerateGraphInput:
+      type: object
+      required:
+      - project_id
+      - description
+      properties:
+        project_id:
+          type: string
+        description:
+          type: string
+        language:
+          type: string
+          description: pandas (default), pyspark, dask…
+        model:
+          type: string
+    GeneratedGraph:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - valid
+          - invalid
+          - unverified
+        dag:
+          type: object
+          additionalProperties: true
+        report:
+          type: object
+          additionalProperties: true
+          nullable: true
+        error:
+          type: string
+          nullable: true
+        model:
+          type: string
+        attempts:
+          type: integer
+        history:
+          type: array
+          items:
+            type: string
+    DescribeTableInput:
+      type: object
+      required:
+      - project_id
+      - layer_id
+      - database_id
+      - table
+      properties:
+        project_id:
+          type: string
+        layer_id:
+          type: string
+        database_id:
+          type: string
+        table:
+          type: string
+          description: Id or name of the table
+        datawarehouse_id:
+          type: string
+        sample_query:
+          type: string
+        sample_rows:
+          type: integer
+          minimum: 1
+          maximum: 200
+        apply:
+          type: boolean
+        model:
+          type: string
+    TableDescriptionResult:
+      type: object
+      properties:
+        table_id:
+          type: string
+        table:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum:
+          - generated
+          - applied
+        profile:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        sample_rows:
+          type: integer
+        sample_error:
+          type: string
+          nullable: true
+        model:
+          type: string
+    AgentPolicy:
+      type: object
+      required:
+      - id
+      - principal_id
+      - name
+      properties:
+        id:
+          type: string
+        principal_id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        allowed_operations:
+          type: array
+          items:
+            type: string
+          nullable: true
+        allowed_projects:
+          type: array
+          items:
+            type: string
+          nullable: true
+        max_requests_per_hour:
+          type: integer
+          nullable: true
+        active_hours:
+          type: object
+          nullable: true
+          properties:
+            from:
+              type: integer
+            to:
+              type: integer
+            days:
+              type: array
+              items:
+                type: integer
+        approval_operations:
+          type: array
+          items:
+            type: string
+          nullable: true
+        compute_limits:
+          allOf:
+          - $ref: '#/components/schemas/AgentComputeLimits'
+          nullable: true
+        revoked:
+          type: string
+          format: date-time
+          nullable: true
+        revoked_by:
+          type: string
+          nullable: true
+        revoked_reason:
+          type: string
+          nullable: true
+        created_by:
+          type: string
+        created:
+          type: string
+          format: date-time
+        updated:
+          type: string
+          format: date-time
+    AgentPolicyInput:
+      type: object
+      properties:
+        principal_id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        allowed_operations:
+          type: array
+          items:
+            type: string
+          nullable: true
+        allowed_projects:
+          type: array
+          items:
+            type: string
+          nullable: true
+        max_requests_per_hour:
+          type: integer
+          nullable: true
+        active_hours:
+          type: object
+          nullable: true
+          properties:
+            from:
+              type: integer
+            to:
+              type: integer
+            days:
+              type: array
+              items:
+                type: integer
+        approval_operations:
+          type: array
+          items:
+            type: string
+          nullable: true
+        compute_limits:
+          allOf:
+          - $ref: '#/components/schemas/AgentComputeLimits'
+          nullable: true
+    AgentComputeLimits:
+      type: object
+      description: >-
+        Compute guardrails of an agent policy, applied by graal-api when the agent launches a run (createRunForJob), whatever
+        the client. Every field is optional and an absent field bounds nothing. A refusal is a named 4xx (403
+        AGENT_JOB_TYPE_NOT_ALLOWED, AGENT_INSTANCE_TYPE_NOT_ALLOWED, AGENT_RUN_DURATION_UNENFORCEABLE, AGENT_RUN_COST_EXCEEDED,
+        AGENT_RUN_COST_UNBOUNDED, AGENT_RUN_COST_UNKNOWN; 429 with Retry-After AGENT_CONCURRENT_RUNS_EXCEEDED,
+        AGENT_DAILY_COST_EXCEEDED) whose message names the bound, recorded in the audit log and in the agent call feed.
+        Costs are ESTIMATES from the price grid (instance prices are monthly, billed per minute), never measurements.
+      properties:
+        allowed_instance_types:
+          type: array
+          items:
+            type: string
+          nullable: true
+          description: Instance type patterns (with *) every pod of the run must match; null = any. An empty list allows none.
+        allowed_job_types:
+          type: array
+          items:
+            type: string
+          nullable: true
+          description: Job type patterns (with *), as in the options type of a job (bash, spark, ray...); null = any.
+        max_run_duration_seconds:
+          type: integer
+          format: int64
+          minimum: 60
+          maximum: 604800
+          nullable: true
+          description: >-
+            Maximum duration of a run. The run deadline is lowered to this bound and the scheduler cuts the run at the
+            deadline (activeDeadlineSeconds). A continuous job has no deadline and is refused while this is set.
+        max_concurrent_runs:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          nullable: true
+          description: Runs of this principal in progress at the same time, the new one included.
+        max_run_cost:
+          type: number
+          minimum: 0
+          nullable: true
+          description: >-
+            Ceiling of the WORST-CASE estimated cost of one run: instance prices of the grid x the run deadline. Needs a
+            deadline and a price for every instance type, else the launch is refused.
+        max_daily_cost:
+          type: number
+          minimum: 0
+          nullable: true
+          description: >-
+            Ceiling of the estimated spend of this principal over a sliding 24 hours: finished runs at their billed duration,
+            runs in progress at their deadline, plus the new run at its deadline.
+    AgentSummary:
+      type: object
+      properties:
+        principal_id:
+          type: string
+        name:
+          type: string
+        governed:
+          type: boolean
+        revoked:
+          type: boolean
+        policy:
+          allOf:
+          - $ref: '#/components/schemas/AgentPolicy'
+          nullable: true
+        last_seen:
+          type: string
+          format: date-time
+          nullable: true
+        calls_last_hour:
+          type: integer
+          format: int64
+        denied_last_hour:
+          type: integer
+          format: int64
+        pending_approvals:
+          type: integer
+          format: int64
+    AgentApproval:
+      type: object
+      required:
+      - id
+      - status
+      properties:
+        id:
+          type: string
+        principal_id:
+          type: string
+        policy_id:
+          type: string
+          nullable: true
+        operation_id:
+          type: string
+          nullable: true
+        method:
+          type: string
+        path:
+          type: string
+        query:
+          type: string
+          nullable: true
+        project_id:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+          - pending
+          - approved
+          - rejected
+          - consumed
+          - expired
+        summary:
+          type: string
+        requested:
+          type: string
+          format: date-time
+        expires:
+          type: string
+          format: date-time
+        decided_by:
+          type: string
+          nullable: true
+        decided_at:
+          type: string
+          format: date-time
+          nullable: true
+        comment:
+          type: string
+          nullable: true
+        consumed_at:
+          type: string
+          format: date-time
+          nullable: true
+        outcome_status:
+          type: integer
+          nullable: true
+        content_type:
+          type: string
+          nullable: true
+        body:
+          type: string
+          nullable: true
+    AgentEvent:
+      type: object
+      properties:
+        id:
+          type: string
+        principal_id:
+          type: string
+        policy_id:
+          type: string
+          nullable: true
+        operation_id:
+          type: string
+          nullable: true
+        method:
+          type: string
+        path:
+          type: string
+        project_id:
+          type: string
+          nullable: true
+        outcome:
+          type: string
+          enum:
+          - allowed
+          - denied
+          - approval_required
+          - approved_replay
+        status:
+          type: integer
+        reason:
+          type: string
+          nullable: true
+        approval_id:
+          type: string
+          nullable: true
+        created:
+          type: string
+          format: date-time
+    InferenceSamplesInput:
+      type: object
+      required:
+      - samples
+      properties:
+        samples:
+          type: array
+          items:
+            type: object
+            required:
+            - features
+            properties:
+              features:
+                type: object
+                additionalProperties: true
+              prediction: {}
+              timestamp:
+                type: string
+                format: date-time
+    InferenceSample:
+      type: object
+      properties:
+        id:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        features:
+          type: object
+          additionalProperties: true
+        prediction: {}
+    DriftReport:
+      type: object
+      properties:
+        endpoint_id:
+          type: string
+        status:
+          type: string
+          enum:
+          - stable
+          - warning
+          - drift
+          - insufficient_data
+        min_samples:
+          type: integer
+        reference:
+          type: object
+          properties:
+            from:
+              type: string
+              format: date-time
+            to:
+              type: string
+              format: date-time
+            count:
+              type: integer
+        current:
+          type: object
+          properties:
+            from:
+              type: string
+              format: date-time
+            to:
+              type: string
+              format: date-time
+            count:
+              type: integer
+        features:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              kind:
+                type: string
+                enum:
+                - numeric
+                - categorical
+              psi:
+                type: number
+              ks:
+                type: number
+                nullable: true
+              p_value:
+                type: number
+                nullable: true
+              status:
+                type: string
+                enum:
+                - stable
+                - warning
+                - drift
+              reference_count:
+                type: integer
+              current_count:
+                type: integer

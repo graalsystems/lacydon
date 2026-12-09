@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.2-devices.xml">
+
+    <!--
+    ADR 0027, revue sécurité du 2026-10-01 (point 3) : un device est un cluster que contrôle un membre
+    du locataire. Il ne reçoit le Secret d'un run (identité du job, ADR 0025) que s'il est marqué
+    `trusted` - drapeau posé par l'administrateur de la PLATEFORME seulement. Faux par défaut, y
+    compris pour les devices déjà enrôlés.
+    -->
+    <changeSet author="graal" id="updates-1.2-device-trusted">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="device" columnName="trusted"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="device">
+            <column name="trusted" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

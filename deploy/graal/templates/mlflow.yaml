@@ -1,0 +1,196 @@
+{{- if .Values.mlflow.enabled }}
+{{- $name := printf "%s-mlflow" (include "graal.fullname" .) }}
+{{- $svc := printf "%s-mlflow-svc" (include "graal.fullname" .) }}
+{{- $pgSecret := include "graal.dbSecretName" (dict "ctx" . "user" .Values.mlflow.database.user "secret" .Values.mlflow.database.existingSecret "what" "mlflow.database.existingSecret") }}
+{{- $bucket := required "graal: mlflow.artifacts.bucket est requis quand mlflow.enabled — le bucket S3 (RGW) DÉDIÉ aux artefacts MLflow, créé hors git (geste de plateforme)." .Values.mlflow.artifacts.bucket }}
+{{- $endpoint := .Values.mlflow.artifacts.endpoint | default .Values.api.s3.endpointInternal }}
+---
+# ┌─ MLFLOW OSS — INTERNE, JAMAIS EXPOSÉ ──────────────────────────────────────┐
+# │ Décision D3 (revue du 2026-09-28, R2.7). Le serveur de suivi n'a AUCUNE    │
+# │ authentification propre : tout porteur d'une connexion à ce Service lit et │
+# │ écrit toutes les expériences de tous les locataires. Il n'a donc ni        │
+# │ VirtualServer, ni route, ni DNS : son SEUL client est graal-api, dont le   │
+# │ proxy `/mlflow/<locataire>/<projet>/**` authentifie le jeton graal,        │
+# │ vérifie le droit sur le projet et impose l'appartenance (tags             │
+# │ graal.tenant / graal.project). Le client `mlflow` des utilisateurs vise    │
+# │ graal-api (`MLFLOW_TRACKING_URI=https://app.<domaine>/mlflow/<t>/<p>`).    │
+# │                                                                             │
+# │ Le cloisonnement réseau (seul graal-api joint ce pod) relève des policies  │
+# │ de la plateforme hôte : ce chart ne pose AUCUNE NetworkPolicy.             │
+# │ `graal-run` n'a pas de route vers ce namespace hors de l'API (ADR 0019).   │
+# └─────────────────────────────────────────────────────────────────────────────┘
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "mlflow") | nindent 4 }}
+  annotations:
+    {{- include "graal.secretAutoReload" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.mlflow.replicaCount }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  # `Recreate` : au démarrage, le conteneur joue `mlflow db upgrade` sur une base
+  # existante. Deux versions du serveur côte à côte pendant un RollingUpdate,
+  # c'est l'ancienne qui écrit dans un schéma que la nouvelle vient de migrer.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "graal.selectorLabels" (dict "ctx" . "component" "mlflow") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "graal.labels" (dict "ctx" . "component" "mlflow") | nindent 8 }}
+    spec:
+      # Jeton NON monté : MLflow n'a rien à demander à l'API Kubernetes.
+      serviceAccountName: {{ .Values.wiring.workloadServiceAccount }}
+      terminationGracePeriodSeconds: 30
+      enableServiceLinks: false
+      securityContext:
+        {{- include "graal.podSecurityContext" (dict "ctx" . "uid" 10001) | nindent 8 }}
+      initContainers:
+        # Garde « <no value> » (ADR 0005) sur les DEUX seules clés du coffre que ce
+        # pod consomme. L'opérateur Infisical matérialise la chaîne littérale pour
+        # une clé absente : MLflow démarrerait, répondrait /health 200, et chaque
+        # `log_artifact` échouerait en 403 S3. Le garde de graal-api ne les couvre
+        # pas (il ne tourne pas dans ce pod) : `deploy/check-vault-keys.py` les
+        # déclare conditionnelles, gardées ICI.
+        - name: preflight-secrets
+          image: {{ include "graal.image" (dict "ctx" . "img" .Values.mlflow.image "name" "mlflow") }}
+          imagePullPolicy: {{ .Values.mlflow.image.pullPolicy }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" . | nindent 12 }}
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -u
+              # Sentinelle construite à l'exécution (voir `graal.secretPreflight`) :
+              # écrite en clair, Helm la remplacerait par la chaîne vide.
+              sentinel="$(printf '<no%svalue>' ' ')"
+              missing=""
+              for k in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+                v=$(printenv "$k" || true)
+                if [ -z "$v" ] || [ "$v" = "$sentinel" ]; then missing="$missing $k"; fi
+              done
+              if [ -n "$missing" ]; then
+                echo "preflight: identifiants S3 de MLflow absents ou égaux à la sentinelle Infisical :$missing" >&2
+                echo "preflight: poser {{ .Values.mlflow.artifacts.accessKeyKey }} et {{ .Values.mlflow.artifacts.secretKeyKey }} dans Infisical, projet graal, env {{ .Values.environment }}, dossier /app (backend/ENV.md)." >&2
+                exit 1
+              fi
+              echo "preflight: identifiants S3 de MLflow présents."
+          env:
+            {{- include "graal.mlflowS3Env" . | nindent 12 }}
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 64Mi }
+      containers:
+        - name: mlflow
+          image: {{ include "graal.image" (dict "ctx" . "img" .Values.mlflow.image "name" "mlflow") }}
+          imagePullPolicy: {{ .Values.mlflow.image.pullPolicy }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.mlflow.port }}
+              protocol: TCP
+          env:
+            # Magasin : la base DÉDIÉE `mlflow` du cluster Zalando (deploy/postgres).
+            # L'URI ne porte NI utilisateur NI mot de passe : libpq lit PGUSER et
+            # PGPASSWORD, posés depuis le Secret de l'opérateur (ADR 0003). Rien de
+            # sensible dans la ligne de commande du processus, ni dans ce manifeste.
+            # `sslmode=require` : Spilo écrit `hostnossl all all all reject`.
+            - name: MLFLOW_BACKEND_STORE_URI
+              value: {{ printf "postgresql://%s:%v/%s?sslmode=%s" (include "graal.dbHost" .) (include "graal.dbPort" .) .Values.mlflow.database.name (include "graal.dbSslMode" .) | quote }}
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef: { name: {{ $pgSecret }}, key: {{ include "graal.dbUsernameKey" . }} }
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ $pgSecret }}, key: {{ include "graal.dbPasswordKey" . }} }
+            # Artefacts SERVIS par le serveur (`--serve-artifacts`) : le client ne
+            # voit que `mlflow-artifacts:/<expérience>/…`, jamais une clé S3.
+            - name: MLFLOW_ARTIFACTS_DESTINATION
+              value: {{ printf "s3://%s/%s" $bucket (.Values.mlflow.artifacts.prefix | trimAll "/") | trimSuffix "/" | quote }}
+            {{- if $endpoint }}
+            - name: MLFLOW_S3_ENDPOINT_URL
+              value: {{ $endpoint | quote }}
+            {{- end }}
+            {{- with .Values.mlflow.artifacts.region }}
+            - name: AWS_DEFAULT_REGION
+              value: {{ . | quote }}
+            {{- end }}
+            {{- include "graal.mlflowS3Env" . | nindent 12 }}
+            - name: MLFLOW_PORT
+              value: {{ .Values.mlflow.port | quote }}
+            # Concurrence bornée sur la LIMITE du conteneur, pas sur les cœurs du nœud.
+            - name: MLFLOW_WORKERS
+              value: {{ .Values.mlflow.workers | quote }}
+            # En-tête Host admis : le Service interne, sous ses trois formes. C'est
+            # ce que graal-api envoie (`GRAAL_MLFLOW_URL`). /health est exempté par
+            # MLflow, ce qui laisse passer les sondes du kubelet.
+            - name: MLFLOW_SERVER_ALLOWED_HOSTS
+              value: {{ printf "%s,%s:80,%s.%s.svc,%s.%s.svc:80" $svc $svc $svc .Values.namespace $svc .Values.namespace | quote }}
+            # MLflow 3.x lance par défaut un exécuteur de tâches (huey : ~8 processus de ~230 Mio) pour
+            # ses fonctions GenAI ; graal n'en a pas l'usage (les runs sont ceux de graal-api) et il fait
+            # dépasser la limite mémoire : mesuré le 2026-10-11, 1,9 Gio avec, 0,54 Gio sans
+            # (CrashLoopBackOff par OOM sur k3d).
+            - name: MLFLOW_SERVER_ENABLE_JOB_EXECUTION
+              value: "false"
+            - name: MLFLOW_DB_UPGRADE
+              value: {{ .Values.mlflow.dbUpgrade | quote }}
+          {{- if .Values.probes.enabled }}
+          # Démarrage : migrations de schéma + chargement de MLflow (~20 s mesurées
+          # en local) : 30 × 5 s de marge.
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          {{- end }}
+          volumeMounts:
+            # Rootfs figé : MLflow n'écrit que sous /tmp (cache matplotlib, fichiers
+            # temporaires d'un téléversement d'artefact avant l'envoi à S3).
+            - name: tmp
+              mountPath: /tmp
+            - name: home
+              mountPath: /home/graal
+          resources:
+            {{- toYaml .Values.mlflow.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ .Values.mlflow.tmpSizeLimit }}
+        - name: home
+          emptyDir:
+            sizeLimit: 64Mi
+---
+# INTERNE : ClusterIP, aucune route publique (voir l'encadré ci-dessus).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $svc }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "mlflow") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "graal.selectorLabels" (dict "ctx" . "component" "mlflow") | nindent 4 }}
+{{- end }}

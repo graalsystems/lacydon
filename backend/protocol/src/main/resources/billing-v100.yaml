@@ -1,0 +1,2813 @@
+openapi: 3.0.0
+info:
+  title: Billing API
+  description: Invoice API
+  contact:
+    email: abc@layer.fr
+  license:
+    name: Proprietary
+  version: 0.0.1
+
+tags:
+  - name: invoice
+
+paths:
+
+  /estimations:
+    post:
+      tags:
+        - estimation
+      summary: Create an estimation
+      operationId: createEstimation
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      requestBody:
+        description: The estimation to be calculated
+        required: true
+        content:
+          application/vnd.graal.systems.v1.estimation+json:
+            schema:
+              $ref: "#/components/schemas/Estimation"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.estimation+json:
+              schema:
+                $ref: "#/components/schemas/Estimation"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /transactions:
+    get:
+      tags:
+        - transaction
+      summary: Retrieve all transactions
+      operationId: findTransactions
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - in: query
+          name: page
+          required: false
+          schema:
+            type: integer
+            default: 0
+        - in: query
+          name: size
+          required: false
+          schema:
+            type: integer
+            default: 20
+        - name: status
+          in: query
+          required: false
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.transaction+json:
+              schema:
+                $ref: "#/components/schemas/TransactionPage"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    post:
+      tags:
+        - transaction
+      summary: Create a transaction
+      operationId: createTransaction
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - in: query
+          name: invoiceId
+          schema:
+            type: string
+          required: true
+        - in: query
+          name: paymentMethodId
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.transaction+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Transaction"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /transactions/{transactionId}:
+    get:
+      tags:
+        - transaction
+      summary: Find transaction by Id
+      operationId: findTransactionById
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: transactionId
+          in: path
+          description: Id of the transaction
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.transaction+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Transaction"
+        400:
+          description: Bad Request
+        404:
+          description: PaymentMethod not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    patch:
+      tags:
+        - transaction
+      summary: Settle a transaction by hand (platform administrator)
+      description: >-
+        Records the outcome of a payment collected outside graal-api: a bank transfer received, or a
+        SEPA direct debit presented by the operator under the mandate declared with the manual payment
+        provider. Only `replace` on `/status` is accepted, with `succeeded` or `failed`. A transaction
+        already settled, or one handled by Stripe (its webhook settles it), is refused with 400.
+        `succeeded` marks the invoice PAID and sends the invoice mail with its PDF.
+      operationId: updateTransaction
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: transactionId
+          in: path
+          description: Id of the transaction
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      requestBody:
+        description: The patch
+        required: true
+        content:
+          application/json-patch+json;charset=UTF-8:
+            schema:
+              type: array
+              items:
+                $ref: "common-v100.yaml#/components/schemas/Patch"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.transaction+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Transaction"
+        400:
+          description: "Bad Request: not a settlement patch, or the transaction is already settled or handled by Stripe"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        404:
+          description: "Transaction not found"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+
+  /paymentmethods?favorite|random:
+    get:
+      tags:
+        - paymentmethod
+      summary: Retrieve the favorite payment method and a random valid
+      operationId: findFavoriteOrRandomValidPaymentMethod
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.paymentmethod+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/PaymentMethod"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /paymentmethods:
+    get:
+      tags:
+        - paymentmethod
+      summary: Retrieve all payment methods
+      operationId: findPaymentMethods
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.paymentmethod+json:
+              schema:
+                type: array
+                items:
+                  $ref: "common-v100.yaml#/components/schemas/PaymentMethod"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    post:
+      tags:
+        - paymentmethod
+      summary: Create an payment method
+      operationId: createPaymentMethod
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      requestBody:
+        description: The paymentmethod to be created
+        required: true
+        content:
+          application/vnd.graal.systems.v1.paymentmethod+json:
+            schema:
+              $ref: "common-v100.yaml#/components/schemas/PaymentMethod"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.paymentmethod+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/PaymentMethod"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /paymentmethods/{paymentMethodId}:
+    get:
+      tags:
+        - paymentmethod
+      summary: Find paymentmethod by Id
+      operationId: findPaymentMethodById
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: paymentMethodId
+          in: path
+          description: Id of the payment method
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.paymentmethod+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/PaymentMethod"
+        400:
+          description: Bad Request
+        404:
+          description: PaymentMethod not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    delete:
+      tags:
+        - paymentmethod
+      operationId: deletePaymentMethodById
+      summary: Delete a payment method by its id
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: paymentMethodId
+          in: path
+          description: Id of the PaymentMethod
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        400:
+          description: Bad Request
+        404:
+          description: PaymentMethod not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    patch:
+      tags:
+        - paymentmethod
+      summary: Update a payment method
+      operationId: updatePaymentMethod
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: paymentMethodId
+          in: path
+          description: Id of the PaymentMethod
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      requestBody:
+        description: The patch
+        required: true
+        content:
+          application/json-patch+json;charset=UTF-8:
+            schema:
+              type: array
+              items:
+                $ref: "common-v100.yaml#/components/schemas/Patch"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.paymentmethod+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/PaymentMethod"
+        400:
+          description: Bad Request
+        404:
+          description: Usage not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /subscriptions:
+    get:
+      tags:
+        - subscription
+      summary: Retrieve all subscription
+      operationId: findSubscription
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.subscription+json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Subscription"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    post:
+      tags:
+        - subscription
+      summary: Create an subscription
+      operationId: createSubscription
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      requestBody:
+        description: The subscription to be created
+        required: true
+        content:
+          application/vnd.graal.systems.v1.subscription+json:
+            schema:
+              $ref: "#/components/schemas/Subscription"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.subscription+json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /subscriptions/{subscriptionId}:
+    get:
+      tags:
+        - subscription
+      summary: Find subscription by Id
+      operationId: findSubscriptionById
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: subscriptionId
+          in: path
+          description: Id of the subscription
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.subscription+json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        400:
+          description: Bad Request
+        404:
+          description: Subscription not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    delete:
+      tags:
+        - subscription
+      operationId: deleteSubscriptionById
+      summary: Delete a subscription by its id
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: subscriptionId
+          in: path
+          description: Id of the Subscription
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        400:
+          description: Bad Request
+        404:
+          description: Subscription not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    patch:
+      tags:
+        - subscription
+      summary: Update a subscription
+      operationId: updateSubscription
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: subscriptionId
+          in: path
+          description: Id of the Subscription
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      requestBody:
+        description: The patch
+        required: true
+        content:
+          application/json-patch+json;charset=UTF-8:
+            schema:
+              type: array
+              items:
+                $ref: "common-v100.yaml#/components/schemas/Patch"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.subscription+json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        400:
+          description: Bad Request
+        404:
+          description: Usage not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /usages:
+    get:
+      tags:
+        - usage
+      summary: Retrieve all usages
+      operationId: findUsages
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: from
+          in: query
+          required: false
+          explode: false
+          schema:
+            type: string
+            format: "date-time"
+        - name: to
+          in: query
+          required: false
+          explode: false
+          schema:
+            type: string
+            format: "date-time"
+        - name: for
+          in: query
+          required: false
+          explode: false
+          schema:
+            type: string
+        - in: query
+          name: params
+          schema:
+            type: object
+            additionalProperties:
+              type: string
+          style: form
+          explode: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.usage+json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Usage"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    post:
+      tags:
+        - usage
+      summary: Create an usage
+      operationId: createUsage
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      requestBody:
+        description: The usage to be created
+        required: true
+        content:
+          application/vnd.graal.systems.v1.usage+json:
+            schema:
+              $ref: "#/components/schemas/Usage"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.usage+json:
+              schema:
+                $ref: "#/components/schemas/Usage"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /invoices:
+    get:
+      tags:
+        - invoice
+      summary: Retrieve all invoices
+      operationId: findInvoices
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - in: query
+          name: page
+          required: false
+          schema:
+            type: integer
+            default: 0
+        - in: query
+          name: size
+          required: false
+          schema:
+            type: integer
+            default: 20
+        - name: status
+          in: query
+          required: false
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.invoice+json:
+              schema:
+                $ref: "#/components/schemas/InvoicePage"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    post:
+      tags:
+        - invoice
+      summary: Create an invoice
+      operationId: createInvoice
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - in: query
+          name: month
+          description: Billed month, YYYY-MM (default the current month, UTC)
+          required: false
+          schema:
+            type: string
+            pattern: '^[0-9]{4}-[0-9]{2}$'
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.invoice+json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /invoices/{invoiceId}:
+    get:
+      tags:
+        - invoice
+      summary: Find invoice by Id
+      operationId: findInvoiceById
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: invoiceId
+          in: path
+          description: Id of the invoice
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.invoice+json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        400:
+          description: Bad Request
+        404:
+          description: Invoice not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    delete:
+      tags:
+        - invoice
+      operationId: deleteInvoiceById
+      summary: Delete a invoice by its id
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: invoiceId
+          in: path
+          description: Id of the Invoice
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        400:
+          description: Bad Request
+        404:
+          description: Invoice not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    patch:
+      tags:
+        - invoice
+      summary: Update a invoice
+      operationId: updateInvoice
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: invoiceId
+          in: path
+          description: Id of the Invoice
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      requestBody:
+        description: The patch
+        required: true
+        content:
+          application/json-patch+json;charset=UTF-8:
+            schema:
+              type: array
+              items:
+                $ref: "common-v100.yaml#/components/schemas/Patch"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.invoice+json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        400:
+          description: Bad Request
+        404:
+          description: Invoice not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /invoices/{invoiceId}?download:
+    get:
+      tags:
+        - invoice
+      summary: Download invoice by Id
+      operationId: downloadInvoiceById
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: invoiceId
+          in: path
+          description: Id of the invoice
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        400:
+          description: Bad Request
+        404:
+          description: Invoice not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /catalog:
+    post:
+      tags:
+        - catalog
+      summary: Update catalog
+      operationId: updateCatalog
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /prices:
+    get:
+      tags:
+        - price
+      summary: Retrieve all prices
+      operationId: findPrices
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.price+json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Price"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    post:
+      tags:
+        - price
+      summary: Create an price
+      operationId: createPrice
+      requestBody:
+        description: The price to be created
+        required: true
+        content:
+          application/vnd.graal.systems.v1.price+json:
+            schema:
+              $ref: "#/components/schemas/Price"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.price+json:
+              schema:
+                $ref: "#/components/schemas/Price"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /prices/{priceId}:
+    get:
+      tags:
+        - price
+      summary: Find price by Id
+      operationId: findPriceById
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: priceId
+          in: path
+          description: Id of the price
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.price+json:
+              schema:
+                $ref: "#/components/schemas/Price"
+        400:
+          description: Bad Request
+        404:
+          description: Price not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    delete:
+      tags:
+        - price
+      operationId: deletePriceById
+      summary: Delete a price by its id
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: priceId
+          in: path
+          description: Id of the Price
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        400:
+          description: Bad Request
+        404:
+          description: Price not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    patch:
+      tags:
+        - price
+      summary: Update a price
+      operationId: updatePrice
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: priceId
+          in: path
+          description: Id of the Price
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      requestBody:
+        description: The patch
+        required: true
+        content:
+          application/json-patch+json;charset=UTF-8:
+            schema:
+              type: array
+              items:
+                $ref: "common-v100.yaml#/components/schemas/Patch"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.price+json:
+              schema:
+                $ref: "#/components/schemas/Price"
+        400:
+          description: Bad Request
+        404:
+          description: Price not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /stripe/create-setup-intent:
+    post:
+      tags:
+        - stripe
+      summary: create setup intent on Stripe
+      operationId: stripeCreateSetupIntent
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: provider
+          in: query
+          required: false
+          description: >-
+            Absent: the active payment provider (Stripe when configured, else manual). `manual` (2026-11-06): the
+            unique mandate reference (RUM) of a DECLARED SEPA direct debit mandate, drawn by the manual provider even
+            when Stripe is active; the payment method created with it (`remote_payment_method_id` = the RUM) stays
+            with the manual provider. Any other value: 400 PAYMENT_PROVIDER_UNSUPPORTED.
+          schema:
+            type: string
+            enum:
+              - manual
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        400:
+          description: "Bad Request: unknown provider (code PAYMENT_PROVIDER_UNSUPPORTED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentSetup"
+
+  /invoices/{invoiceId}/credit-notes:
+    post:
+      tags:
+        - invoice
+      summary: Cancel an issued invoice by a credit note (platform administrator)
+      description: >-
+        An issued invoice is never deleted: it is cancelled by a credit note numbered in the SAME
+        sequence (no gap). The credit note carries the lines with negative amounts, a signed PDF/A-3
+        Factur-X (type 381); the invoice becomes CANCELLED and its open transactions are cancelled. A paid
+        invoice can be cancelled too: the credit note is then REFUND_DUE.
+      operationId: cancelInvoice
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: invoiceId
+          in: path
+          description: Id of the invoice to cancel
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        201:
+          description: The credit note
+          headers:
+            Location:
+              description: The credit note
+              schema:
+                type: string
+          content:
+            application/vnd.graal.systems.v1.invoice+json:
+              schema:
+                $ref: "#/components/schemas/Invoice"
+        400:
+          description: "Bad Request: already cancelled, or a credit note"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        404:
+          description: "Invoice not found"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+  /sepa/direct-debits:
+    post:
+      tags:
+        - invoice
+      summary: SEPA direct debit file (pain.008.001.08) of the due invoices (platform administrator)
+      description: >-
+        Every unpaid invoice whose payment waits for a SEPA direct debit under a mandate declared with the
+        manual payment provider, all tenants, in one ISO 20022 pain.008.001.08 file the operator hands to
+        its bank. Each transaction is marked presented (commited) first: two files never carry the same
+        invoice. 204 when nothing is due; 400 SEPA_CREDITOR_NOT_CONFIGURED without the operator's name,
+        IBAN and creditor identifier.
+      operationId: createSepaDirectDebits
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - in: query
+          name: collection_date
+          description: Requested collection date, YYYY-MM-DD (default in two days)
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: The pain.008.001.08 file
+          headers:
+            X-Sepa-Transactions:
+              description: Number of direct debits in the file
+              schema:
+                type: integer
+            X-Sepa-Control-Sum:
+              description: Total amount of the file
+              schema:
+                type: string
+          content:
+            application/xml:
+              schema:
+                type: string
+                format: binary
+        204:
+          description: Nothing to collect
+        400:
+          description: "Bad Request: creditor not configured, or invalid collection date"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+  /stripe/webhook:
+    post:
+      tags:
+        - stripe
+      summary: Stripe webhook (payment intents, setup intents, mandates)
+      description: >-
+        Called by Stripe, not by a user: no bearer token, the `Stripe-Signature` header is verified
+        against the webhook signing secret (GRAAL_STRIPE_WEBHOOK_SECRET). Answers 501
+        feature_disabled `billing.stripe` when Stripe is not configured (manual payment provider).
+      operationId: stripeWebhook
+      security: []
+      parameters:
+        - in: header
+          name: Stripe-Signature
+          schema:
+            type: string
+          required: true
+      requestBody:
+        description: The Stripe event
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Event processed (or ignored when it is not one graal-api handles)
+        400:
+          description: "Bad Request: missing or invalid Stripe signature"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        501:
+          description: "Stripe is not configured (code feature_disabled)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+  /stripe/public-key:
+    get:
+      tags:
+        - stripe
+      summary: get Stripe public key
+      operationId: stripePublicKey
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentProviderConfiguration"
+
+  /costs:
+    get:
+      tags:
+        - cost
+      summary: Find the costs
+      operationId: getCosts
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: from
+          in: query
+          required: false
+          explode: false
+          schema:
+            type: string
+            format: "date-time"
+        - name: to
+          in: query
+          required: false
+          explode: false
+          schema:
+            type: string
+            format: "date-time"
+        - name: for
+          in: query
+          required: false
+          explode: false
+          schema:
+            type: string
+        - in: query
+          name: params
+          schema:
+            type: object
+            additionalProperties:
+              type: string
+          style: form
+          explode: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.costs+json:
+              schema:
+                $ref: "#/components/schemas/CostStats"
+        400:
+          description: Bad Request
+        404:
+          description: Job not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /subscription-usage:
+    get:
+      tags:
+        - cost
+      summary: Find the vCPU subscription usage of a self-hosted installation
+      description: >-
+        ADR 0089 (decision 4, work item 5): a self-hosted installation pays the publisher an annual
+        subscription per vCPU of the execution quota. This operation puts side by side the vCPUs
+        subscribed (graal.billing.subscription.vcpu, null when not set), the CPU quota of the run
+        namespace (its ResourceQuota, read-only — null with vcpu_quota_status when graal-api may not
+        read it, when there is none or no Kubernetes infrastructure targets it) and the peak of vCPUs
+        actually ALLOCATED over the window (the INSTANCE usage of every tenant turned into intervals of
+        reserved vCPUs; when the window contains now, at least what the quota counts as used now).
+        Platform administrator only (403 otherwise). In the saas billing mode, 501 feature_disabled
+        (reason billing.vcpu-subscription): the vCPU subscription only concerns the installation at the
+        customer's.
+      operationId: getSubscriptionUsage
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: from
+          in: query
+          description: Start of the window (365 days ago by default)
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: End of the window (now by default)
+          required: false
+          schema:
+            type: string
+            format: date-time
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        '403':
+          description: "Forbidden: authenticated, not the platform administrator (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        '200':
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.subscription-usage+json:
+              schema:
+                $ref: '#/components/schemas/SubscriptionUsage'
+        '400':
+          description: Bad Request (unreadable from or to)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        '405':
+          description: Method Not Allowed
+        '500':
+          description: Internal Server Error
+        '501':
+          description: Feature disabled (saas billing mode, reason billing.vcpu-subscription)
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+
+security:
+  - internal:
+      - openid
+      - profile
+
+components:
+  securitySchemes:
+    internal:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: http://localhost
+          scopes:
+            openid: openid
+            profile: profile
+
+  schemas:
+    PaymentProviderConfiguration:
+      type: object
+      description: >-
+        The payment provider graal-api uses. `manual` (default, no external service): SEPA direct
+        debit under a mandate declared in the console, or bank transfer to the coordinates below,
+        with the invoice number as transfer reference. `stripe`: when GRAAL_STRIPE_SECRET_KEY is set.
+      properties:
+        public_key:
+          type: string
+          description: Stripe publishable key (stripe provider only)
+        provider:
+          type: string
+          enum:
+            - manual
+            - stripe
+        bank_transfer:
+          $ref: "#/components/schemas/BankTransferCoordinates"
+        sepa_creditor_identifier:
+          type: string
+          description: SEPA creditor identifier (ICS) of the operator, printed on mandates
+        sepa_creditor_name:
+          type: string
+    BankTransferCoordinates:
+      type: object
+      properties:
+        beneficiary:
+          type: string
+        iban:
+          type: string
+        bic:
+          type: string
+    PaymentSetup:
+      type: object
+      description: >-
+        What the console needs to register a payment method. Stripe: `client_secret` of a SetupIntent,
+        confirmed by Stripe.js. Manual: `mandate_reference`, the unique mandate reference (RUM) to
+        sign; send it back as `remote_payment_method_id` of a `sepa` payment method.
+      properties:
+        provider:
+          type: string
+          enum:
+            - manual
+            - stripe
+        client_secret:
+          type: string
+        mandate_reference:
+          type: string
+        sepa_creditor_identifier:
+          type: string
+        sepa_creditor_name:
+          type: string
+
+    Usage:
+      type: object
+      properties:
+        product_type:
+          type: string
+          enum:
+            - INSTANCE
+            - EGRESS
+            - LOGS
+            - SUPPORT
+        quantity:
+          type: number
+        product_reference:
+          type: string
+        created:
+          type: string
+          format: "date-time"
+        dimensions:
+          type: string
+          additionalProperties:
+            type: string
+
+    Price:
+      type: object
+      properties:
+        id:
+          type: string
+        amount:
+          $ref: "common-v100.yaml#/components/schemas/Amount"
+        product_type:
+          type: string
+        product_reference:
+          type: string
+        created:
+          type: string
+          format: "date-time"
+        metadata:
+          type: object
+          additionalProperties:
+            type: object
+
+    Invoice:
+      type: object
+      properties:
+        id:
+          type: string
+        tenant_id:
+          type: string
+        status:
+          type: string
+        created:
+          type: string
+          format: "date-time"
+        start_period:
+          type: string
+          format: "date-time"
+        end_period:
+          type: string
+          format: "date-time"
+        total:
+          $ref: "common-v100.yaml#/components/schemas/Amount"
+        sub_total:
+          $ref: "common-v100.yaml#/components/schemas/Amount"
+        taxes_total:
+          $ref: "common-v100.yaml#/components/schemas/Amount"
+        kind:
+          type: string
+          description: invoice, or credit_note (an invoice is cancelled by a credit note, never deleted)
+          enum:
+            - invoice
+            - credit_note
+        credited_invoice_id:
+          type: string
+          description: On a credit note, the invoice it cancels
+        credit_note_id:
+          type: string
+          description: On a cancelled invoice, its credit note
+        metadata:
+          type: object
+          additionalProperties:
+            type: object
+
+    SubscriptionUsage:
+      type: object
+      description: >-
+        The vCPU subscription of a self-hosted installation (ADR 0089, work item 5): subscribed vCPUs,
+        the CPU quota of the run namespace and the peak of allocated vCPUs over the window. An unknown
+        value is null, never 0.
+      required:
+        - mode
+        - period
+      properties:
+        mode:
+          type: string
+          description: The billing mode of the installation (self-hosted; saas answers 501)
+          enum:
+            - saas
+            - self-hosted
+        period:
+          type: object
+          description: The window of the peak
+          properties:
+            from:
+              type: string
+              format: date-time
+            to:
+              type: string
+              format: date-time
+        vcpu_subscribed:
+          type: number
+          format: double
+          nullable: true
+          description: The vCPUs subscribed with the publisher (graal.billing.subscription.vcpu); null when not set
+        vcpu_quota:
+          type: number
+          format: double
+          nullable: true
+          description: >-
+            The CPU ceiling of the ResourceQuota of the run namespace (the strictest of limits.cpu,
+            requests.cpu and cpu, the smallest of the quotas); null when unknown, see vcpu_quota_status
+        vcpu_quota_status:
+          type: string
+          description: >-
+            ok; forbidden (graal-api may not get/list resourcequotas in the run namespace — an
+            infrastructure change, graal adds no Role); absent (no CPU ResourceQuota);
+            no_infrastructure (no Kubernetes infrastructure of the platform targets the run namespace);
+            error; unavailable (the reader is switched off)
+          enum:
+            - ok
+            - forbidden
+            - absent
+            - no_infrastructure
+            - error
+            - unavailable
+        vcpu_quota_key:
+          type: string
+          nullable: true
+          description: The quota key that bounds (limits.cpu, requests.cpu or cpu)
+        run_namespace:
+          type: string
+          nullable: true
+          description: The run namespace read (graal.run.namespace)
+        vcpu_in_use:
+          type: number
+          format: double
+          nullable: true
+          description: What the quota counts as allocated now (status.used of the bounding key); null when unknown
+        vcpu_peak_allocated:
+          type: number
+          format: double
+          nullable: true
+          description: >-
+            The peak of vCPUs allocated over the window, all tenants: INSTANCE usage lines turned into
+            intervals [end − duration, end] of vCPUs × instances, summed; when the window contains now,
+            at least vcpu_in_use (workloads still running have no usage line yet). 0 when nothing was
+            allocated; null when the only usage has instance types missing from the catalogue.
+        vcpu_peak_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the peak was reached
+        unsized_instance_types:
+          type: array
+          description: Instance types of usage in the window that are not in the catalogue (not counted, never estimated)
+          items:
+            type: string
+    CostStats:
+      type: object
+      properties:
+        total:
+          type: number
+          format: double
+        cumulative:
+          type: array
+          items:
+            type: number
+            format: double
+        budget:
+          type: array
+          items:
+            type: number
+            format: double
+        budget_lower_projection:
+          type: array
+          items:
+            type: number
+            format: double
+        budget_upper_projection:
+          type: array
+          items:
+            type: number
+            format: double
+        period:
+          type: array
+          items:
+            type: string
+            format: "date-time"
+        projection_period:
+          type: array
+          items:
+            type: string
+            format: "date-time"
+        type:
+          type: string
+        by_type:
+          type: object
+          additionalProperties:
+            type: number
+            format: double
+
+    Subscription:
+      type: object
+      properties:
+        id:
+          type: string
+        created:
+          type: string
+          format: "date-time"
+        status:
+          type: string
+        company:
+          $ref: 'common-v100.yaml#/components/schemas/Company'
+        contact:
+          $ref: 'common-v100.yaml#/components/schemas/Contact'
+
+    Estimation:
+      type: object
+      properties:
+        currency:
+          type: string
+        amount:
+          type: string
+        requests:
+          type: array
+          items:
+            $ref: '#/components/schemas/Request'
+
+    Request:
+      type: object
+      properties:
+        name:
+          type: string
+        currency:
+          type: string
+        amount:
+          type: string
+        product_type:
+          type: string
+          enum:
+            - INSTANCE
+            - BANDWIDTH
+            - SUPPORT
+        product_reference:
+          type: string
+        quantity:
+          type: number
+
+    InvoicePage:
+      description: typed Page
+      type: object
+      allOf:
+        - $ref: 'common-v100.yaml#/components/schemas/Page'
+        - type: object
+          properties:
+            content:
+              type: array
+              items:
+                $ref: "#/components/schemas/Invoice"
+
+    TransactionPage:
+      description: typed Page
+      type: object
+      allOf:
+        - $ref: 'common-v100.yaml#/components/schemas/Page'
+        - type: object
+          properties:
+            content:
+              type: array
+              items:
+                $ref: "common-v100.yaml#/components/schemas/Transaction"

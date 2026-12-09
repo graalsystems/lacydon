@@ -1,0 +1,74 @@
+{{- if .Values.console.enabled }}
+---
+# Configuration d'EXÉCUTION de la console, injectée dans `/env.js` au démarrage
+# par l'envsubst de nginx-unprivileged (filtre `GRAAL_`). Une seule image pour
+# tous les environnements : l'URL de l'API et celle de Keycloak ne sont pas des
+# variables de BUILD.
+#
+# Aucun secret ici, et il ne peut pas y en avoir : le contenu de `/env.js` est
+# servi tel quel à tout navigateur.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "graal.fullname" . }}-console-config
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "console") | nindent 4 }}
+data:
+  # Requis par l'entrypoint de l'image (docker/Dockerfile) : le rootfs est en
+  # lecture seule, envsubst écrit donc dans le tmpfs.
+  NGINX_ENVSUBST_OUTPUT_DIR: /tmp/nginx
+  NGINX_ENVSUBST_FILTER: "GRAAL_"
+  # Borne le nombre de workers nginx sur la LIMITE CPU du conteneur et non sur
+  # les cœurs du nœud (sans cela nginx ouvre un worker par cœur des gros nœuds et se fait OOMKiller).
+  NGINX_ENTRYPOINT_WORKER_PROCESSES_AUTOTUNE: "1"
+
+  # Même origine que la console : l'API est routée sur `/api` du MÊME hôte par
+  # le VirtualServer. C'est ce qui rend la CSP `connect-src 'self'` suffisante et
+  # évite d'ouvrir CORS côté API.
+  GRAAL_API_URL: {{ .Values.console.env.apiUrl | quote }}
+  GRAAL_OIDC_BASE_URL: {{ .Values.console.env.oidcBaseUrl | default (printf "%s://%s" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "identity" "override" ""))) | quote }}
+  # Client public du realm. Doit correspondre au clientId du realm importé par
+  # deploy/keycloak (contrat : dev/keycloak/README.md §3).
+  GRAAL_OIDC_CLIENT_ID: {{ .Values.console.env.oidcClientId | quote }}
+  # Interrupteurs d'EXÉCUTION, séparés à dessein : `mocks` branche MSW sur
+  # l'API, `auth` choisit le fournisseur d'identité. Vides = API réelle et
+  # OIDC réel. Ne JAMAIS les armer ailleurs qu'en développement : `auth: mock`
+  # ouvre la console sans authentification.
+  GRAAL_MOCKS: {{ .Values.console.env.mocks | quote }}
+  GRAAL_AUTH: {{ .Values.console.env.auth | quote }}
+  # Recopiée telle quelle dans l'extrait `claude mcp add` : c'est le POINT D'ENTRÉE, chemin `/mcp`
+  # compris — l'ancien défaut `https://mcp.<domaine>` (sans chemin) donnait un 404 à tout agent,
+  # et pointait vers un hôte qu'aucun chart ne servait. Dérivée du MÊME hôte que le VirtualServer
+  # du MCP, et vide tant que le MCP n'est pas servi.
+  {{- $mcpUrl := "" }}
+  {{- if .Values.mcp.enabled }}
+  {{-   $mcpUrl = printf "%s://%s/mcp" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "mcp" "override" .Values.mcp.ingress.host)) }}
+  {{- end }}
+  GRAAL_MCP_URL: {{ .Values.console.env.mcpUrl | default $mcpUrl | quote }}
+  # Badge de souveraineté : où tourne RÉELLEMENT cette instance. Jamais une
+  # valeur flatteuse par défaut — c'est un claim affiché à l'utilisateur.
+  GRAAL_HOSTING_LABEL: {{ .Values.console.env.hostingLabel | quote }}
+  GRAAL_HOSTING_COUNTRY: {{ .Values.console.env.hostingCountry | quote }}
+  GRAAL_DEFAULT_TENANT: {{ .Values.console.env.defaultTenant | quote }}
+  # Le modèle de facturation (ADR 0089), la MÊME valeur que GRAAL_BILLING_MODE de graal-api : la console n'affiche la
+  # page « Abonnement » qu'en `self-hosted` (en `saas`, l'opération répond 501). Un masque, pas un droit.
+  GRAAL_BILLING_MODE: {{ (.Values.billing).mode | default "self-hosted" | quote }}
+  # Élargissement de `connect-src`. Keycloak est sur un AUTRE hôte
+  # (identity.<domaine>). Le « sauf si un jour » du commentaire précédent est
+  # ARRIVÉ : oidc-client-ts est configuré en `automaticSilentRenew`, et il
+  # échange le code puis rafraîchit les jetons par `fetch` sur l'endpoint
+  # token. Avec `connect-src 'self'` seul, la connexion échoue en
+  # environnement déployé — pas en local, où le serveur de dev n'applique pas
+  # la même CSP. L'origine de Keycloak est donc dans le défaut, dérivée du
+  # même hôte que GRAAL_OIDC_BASE_URL pour qu'elles ne divergent jamais.
+  {{- $connect := .Values.console.env.cspConnectSrc | default (.Values.console.env.oidcBaseUrl | default (printf "%s://%s" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "identity" "override" "")))) }}
+  {{- /* Stripe (ADR 0038) : la CSP ne s'ouvre à Stripe que si une clé publiable est configurée. */}}
+  {{- if .Values.api.billing.stripePublicKey }}
+  GRAAL_CSP_CONNECT_SRC: {{ printf "%s https://api.stripe.com" $connect | quote }}
+  GRAAL_CSP_SCRIPT_SRC: "https://js.stripe.com"
+  GRAAL_CSP_FRAME_SRC: "https://js.stripe.com https://hooks.stripe.com"
+  {{- else }}
+  GRAAL_CSP_CONNECT_SRC: {{ $connect | quote }}
+  {{- end }}
+{{- end }}

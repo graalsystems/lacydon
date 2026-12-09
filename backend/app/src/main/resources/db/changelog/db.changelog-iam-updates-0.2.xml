@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-0.1.xml">
+
+    <!--
+    table and field naming convention: singular, hungarian case (lower case separated by '_'. ex: table 'roles', column 'userid' or 'detailed_message'
+    id are generated from:
+    - Sequence: <<sequence>>-0-sequence
+    - Table: <<table>>-1-table
+    - Index: <<table>>-2-index-<<index number>>
+    - Constraint: <<table>>-3-constraint-<<constraint number>>
+    - Foreign key: <<table>>-4-fk-<<foreign key number>>
+
+    More on: http://www.sqlstyle.guide/
+     -->
+
+    <!-- Add origin for user -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-user-2-table-origin">
+        <addColumn tableName="user">
+            <column name="origin" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="user">
+            <column name="origin" value="internal"/>
+        </update>
+    </changeSet>
+
+    <!-- Add origin for identity -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-identity-2-table-origin">
+        <addColumn tableName="identity">
+            <column name="origin" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="identity">
+            <column name="origin" value="internal"/>
+        </update>
+    </changeSet>
+
+    <!-- Role -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-role-1-table">
+        <createTable tableName="role">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_role_id"/>
+            </column>
+            <!--            <column name="tenant_id" type="VARCHAR(255)">-->
+            <!--                <constraints nullable="false"/>-->
+            <!--            </column>-->
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Assignment -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-role_assignment-1-table">
+        <createTable tableName="role_assignment">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_role_assignment_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="role_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="principal_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="principal_type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resource_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="resource_type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-role_assignment-3-uc-1">
+        <addUniqueConstraint columnNames="tenant_id,role_id,principal_id,principal_type,resource_id,resource_type"
+                             tableName="role_assignment"
+                             constraintName="role_assignment_3_constraint_1"/>
+    </changeSet>
+
+    <!-- Permission -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-permission-1-table">
+        <createTable tableName="permission">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_permission_id"/>
+            </column>
+            <column name="role_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="permission" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-permission-3-uc-1">
+        <addUniqueConstraint columnNames="role_id,permission"
+                             tableName="permission"
+                             constraintName="permission_3_constraint_1"/>
+    </changeSet>
+
+    <!-- Group -->
+    <changeSet author="Vincent DEVILLERS" id="init-group-1-table">
+        <createTable tableName="group">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_group_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="labels" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Add locked for user -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-user-2-table-locked">
+        <addColumn tableName="user">
+            <column name="locked" type="BOOLEAN">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="user">
+            <column name="locked" value="true"/>
+        </update>
+        <addNotNullConstraint tableName="user" columnName="locked" columnDataType="BOOLEAN"/>
+    </changeSet>
+
+    <!-- Add locked for identity -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-identity-2-table-locked">
+        <addColumn tableName="identity">
+            <column name="locked" type="BOOLEAN">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="identity">
+            <column name="locked" value="false"/>
+        </update>
+        <addNotNullConstraint tableName="identity" columnName="locked" columnDataType="BOOLEAN"/>
+    </changeSet>
+
+    <!-- Add locked for group -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-group-2-table-locked">
+        <addColumn tableName="group">
+            <column name="locked" type="BOOLEAN">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="group">
+            <column name="locked" value="false"/>
+        </update>
+        <addNotNullConstraint tableName="group" columnName="locked" columnDataType="BOOLEAN"/>
+    </changeSet>
+
+    <!-- IdentityProvider -->
+    <changeSet author="Arthur T." id="updates-0.2-identity_provider-1-table">
+        <createTable tableName="identity_provider">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_identity_provider_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="client_id" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="client_secret" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="labels" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+</databaseChangeLog>

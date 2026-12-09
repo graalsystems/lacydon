@@ -1,0 +1,77 @@
+id;tenant_id;identity_id;scope;project_id;name;description;max_retries;notifications;options;parameters;schedule;timeout_seconds;created;updated;labels;metadata
+job-bka-1;platform-bka-internal;0000-0000-0000-0003;user;project-bka;Test bash;Simple commands;1;;'{
+			"type": "bash",
+			"instance_type": "Standard_General_G0_v1",
+			"docker_image": "docker.io/library/ubuntu:latest",
+			"lines": ["echo Hello; sleep 250"]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{
+  "project": "project 1",
+  "env": "production"
+}';'{
+  "key": "value"
+}'
+job-arthur-1;platform-arthur-internal;0000-0000-0000-0006;user;project-arthur;Test bash;Simple commands;1;;'{
+			"type": "bash",
+			"instance_type": "Standard_General_G0_v1",
+			"docker_image": "docker.io/library/ubuntu:latest",
+			"lines": ["echo Hello; sleep 250"]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{
+  "project": "project 1",
+  "env": "production"
+}';'{
+  "key": "value"
+}'
+examples-bash-1;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;0000-0000-0000-0004;user;project-vincent;Hello world;Run a simple Hello World;1;;'{
+            "type": "bash",
+			"instance_type": "Standard_General_G0_v1",
+            "docker_image": "docker.io/library/ubuntu:latest",
+            "lines": ["echo Hello","sleep 10","echo World"]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{}';'{
+  "key": "value"
+}'
+examples-bash-2;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;0000-0000-0000-0004;user;project-vincent;Long running in bash;A relative long processing in Bash;1;;'{
+            "type": "bash",
+			"instance_type": "Standard_General_G0_v1",
+            "docker_image": "docker.io/library/ubuntu:latest",
+            "lines": [
+                "for (( i = 1 ; i <= 50 ; i++ ));",
+                "    do",
+                "    sleep 2",
+                "    echo Hop $i",
+                "done"
+            ]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{}';'{
+  "key": "value"
+}'
+examples-sas-1;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;0000-0000-0000-0004;user;project-vincent;A SAS program;Just a simple SAS program running;1;;'{
+            "type": "sas",
+			"instance_type": "Standard_General_G0_v1",
+            "docker_image": "docker.io/graalsystems/sas:2.44.0-release-7",
+            "lines": [
+                "data one;",
+                "input num1 num2 char1 $ num3;",
+                "datalines;",
+                "1 2 A 3",
+                "4 5 AA 6",
+                ";",
+                "run;",
+                "proc print data = one;",
+                "     title 'A useful title' ;",
+                "run;"
+            ]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{}';'{
+  "key": "value"
+}'
+
+job-issam-1;platform-issam-internal;0000-0000-0000-0005;user;project-issam;Test bash;Simple commands;1;;'{
+			"type": "bash",
+			"instance_type": "Standard_General_G0_v1",
+			"docker_image": "docker.io/library/ubuntu:latest",
+			"lines": ["echo Hello; sleep 250"]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{
+  "project": "project 1",
+  "env": "production"
+}';'{
+  "key": "value"
+}'
+job-bka-21;platform-bka-internal;0000-0000-0000-0003;user;project-bka;Test bash;Simple commands;1;;'{ "type": "bash", "docker_image": "docker.io/library/ubuntu:latest", "lines": ["echo Hello"]}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{ "project": "project 1", "env": "production"}';'{  "key": "value"}'

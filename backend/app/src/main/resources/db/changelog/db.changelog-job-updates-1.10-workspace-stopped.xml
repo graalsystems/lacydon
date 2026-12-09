@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.10-workspace-stopped.xml">
+
+    <!-- 2026-10-06, SEC-12 (suite) : les espaces de travail en marche comptent dans la somme des
+         ressources d'un locataire (runs.cpu.max, runs.memory.max). Leur état n'était lu qu'au cluster
+         (findStatus) ; cette colonne garde l'état VOULU, posé par POST /workspaces/{id}/stop et /start.
+         Hors contrat et jamais écrite par un PATCH (un espace ne sort pas des quotas en se déclarant
+         arrêté). Les espaces existants sont « en marche » (false), même ceux arrêtés avant ce changement :
+         les arrêter de nouveau les sort du compte. Additive. -->
+    <changeSet author="graal" id="updates-1.10-workspace-stopped-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="workspace" columnName="stopped"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="workspace">
+            <column name="stopped" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

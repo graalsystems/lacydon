@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.6-audit-acteur.xml">
+    <!-- F8.10 (2026-10-10, complet/plateforme-securite) : le journal d'audit distingue l'ACTEUR
+         (HUMAN = jeton d'utilisateur, AGENT = jeton de client — agent MCP, Application, identite de
+         job —, DEVICE = appareil signe) et la NATURE de la requete (READ = GET/HEAD, WRITE = le
+         reste) : les lectures autorisees sont desormais journalisees. Colonnes NULL-ables : les
+         lignes d'avant ne sont pas reecrites (la table est en ajout seul, son declencheur refuse
+         UPDATE) ; l'API deduit leur acteur du type de principal et leur nature de la methode.
+         ADDITIF, rollback vide comme le reste du journal. -->
+    <changeSet author="graal" id="updates-1.6-audit_action-actor-kind">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="audit_action" columnName="actor"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="audit_action">
+            <column name="actor" type="VARCHAR(16)"/>
+            <column name="kind" type="VARCHAR(8)"/>
+        </addColumn>
+        <createIndex tableName="audit_action" indexName="idx_audit_action_tenant_actor_created">
+            <column name="tenant_id"/>
+            <column name="actor"/>
+            <column name="created" descending="true"/>
+        </createIndex>
+        <rollback>
+            <!-- Volontairement vide : un journal d'audit ne perd pas de colonne par un rollback. -->
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

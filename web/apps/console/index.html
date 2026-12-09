@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- Ni thème ni mode ici : src/main.tsx les pose avant le premier rendu, depuis DEFAULT_THEME
+     (packages/tokens/src/themes.ts) ou le choix mémorisé. Une seule source. -->
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Favicon posé à l'exécution selon le thème (src/theme/ThemeProvider.tsx) ; data: évite une requête /favicon.ico. -->
+    <link rel="icon" href="data:," />
+    <title>graal</title>
+    <!-- Configuration d'exécution : public/env.js en dev, template envsubst nginx en image (docker/templates). -->
+    <script src="/env.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

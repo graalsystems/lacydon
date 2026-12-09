@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-ai-updates-0.4-agent-compute-limits.xml">
+
+    <!-- 2026-12-05 (calcul délégué par un agent externe) : les garde-fous de CALCUL d'une politique d'agent — types
+         d'instance et de job permis, durée maximale d'un run, runs simultanés, plafonds de dépense estimée — en UNE
+         colonne JSON (même forme que active_hours). Colonne ADDITIVE, nulle pour toute politique existante : nulle =
+         aucun garde-fou, le comportement d'avant. Rollback : retirer la colonne. -->
+    <changeSet author="graal" id="ai-agents-compute-limits-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="agent_policy" columnName="compute_limits"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="agent_policy">
+            <column name="compute_limits" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="agent_policy" columnName="compute_limits"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

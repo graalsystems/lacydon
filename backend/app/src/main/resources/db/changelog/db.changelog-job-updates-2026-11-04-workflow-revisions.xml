@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-04-workflow-revisions.xml">
+
+    <!-- 2026-11-04 (ADR 0102 §6): the definition of a workflow at each save that changed it. Additive. -->
+    <changeSet author="graal" id="updates-2026-11-04-workflow-revision-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="workflow_revision"/>
+            </not>
+        </preConditions>
+        <createTable tableName="workflow_revision">
+            <column name="workflow_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="revision" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="author" type="VARCHAR(255)"/>
+            <column name="name" type="VARCHAR(255)"/>
+            <column name="tasks_count" type="INT"/>
+            <column name="definition" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="workflow_revision" columnNames="workflow_id, revision" constraintName="pk_workflow_revision"/>
+        <addForeignKeyConstraint baseTableName="workflow_revision" baseColumnNames="workflow_id"
+                                 constraintName="fk_workflow_revision_workflow" onDelete="CASCADE" onUpdate="RESTRICT"
+                                 referencedTableName="workflow" referencedColumnNames="id"/>
+    </changeSet>
+
+</databaseChangeLog>

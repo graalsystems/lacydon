@@ -1,0 +1,107 @@
+{{- if and .Values.edge.enabled .Values.edge.registry.enabled }}
+{{- /*
+  Relais d'images des sites edge (ADR 0099). Quand le registre de la plateforme (`edge.registry.upstream`)
+  n'a pas d'adresse sur Internet, un site hors du réseau de l'exploitant ne tire ni l'agent ni les runtimes
+  de ses runs. Ce nginx relaie, sous `/v2/` de l'hôte de l'API, le projet PUBLIC `graal-runtime` de ce
+  registre (Harbor), et rien d'autre :
+
+    /v2/            le « ping » du protocole : 401 et le défi de Harbor, realm RÉÉCRIT vers /v2/_token ;
+    /v2/_token      le jeton ANONYME de Harbor, pour `repository:graal-runtime/<dépôt>:pull` seulement
+                    (tout en-tête Authorization du client est retiré : aucun identifiant ne passe) ;
+    /v2/graal-runtime/<dépôt>/(manifests|blobs)/sha256:<64 hex>
+                    GET et HEAD, PAR DIGEST seulement : ni étiquette, ni catalogue, ni écriture.
+
+  Tout le reste : 404. Aucun Secret (le projet est public), aucun état, aucun tampon disque.
+  install.sh détecte le relais (401 + realm de la même origine) et l'écrit en miroir dans
+  /etc/rancher/k3s/registries.yaml : les références d'images et leurs digests ne changent pas.
+*/ -}}
+{{- $fullname := include "graal.fullname" . }}
+{{- $r := .Values.edge.registry }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-edge-registry-svc
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "edge-registry") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: {{ $r.port }}
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "graal.selectorLabels" (dict "ctx" . "component" "edge-registry") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}-edge-registry
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "edge-registry") | nindent 4 }}
+spec:
+  # Sans état : une réplique suffit, un site rejoue un tirage interrompu.
+  replicas: 1
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  selector:
+    matchLabels:
+      {{- include "graal.selectorLabels" (dict "ctx" . "component" "edge-registry") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "graal.labels" (dict "ctx" . "component" "edge-registry") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/edge-registry-configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ .Values.wiring.workloadServiceAccount }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- include "graal.podSecurityContext" (dict "ctx" . "uid" (int $r.runAsUser)) | nindent 8 }}
+      containers:
+        - name: nginx
+          image: {{ include "graal.image" (dict "ctx" . "img" $r.image "name" "edge.registry") }}
+          imagePullPolicy: {{ $r.image.pullPolicy }}
+          # Pas l'entrypoint de l'image : ses scripts réécrivent /etc/nginx (rootfs figé ici).
+          command: ["nginx", "-c", "/etc/graal-registry/nginx.conf", "-g", "daemon off;"]
+          securityContext:
+            {{- include "graal.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - { name: http, containerPort: {{ $r.port }}, protocol: TCP }
+          {{- if .Values.probes.enabled }}
+          # nginx écoute en moins d'une seconde ; l'upstream est résolu au chargement de la configuration.
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            failureThreshold: 15
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 4
+          {{- end }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/graal-registry, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+          resources:
+            {{- toYaml $r.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $fullname }}-edge-registry-config
+            defaultMode: 0444
+        - name: tmp
+          emptyDir:
+            sizeLimit: 16Mi
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

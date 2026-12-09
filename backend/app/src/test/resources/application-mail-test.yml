@@ -1,0 +1,19 @@
+spring:
+  mail:
+    host: localhost
+    port: 587
+    username: changeme-test-smtp-user
+    password: changeme-test-smtp-password
+    properties:
+      mail:
+        smtp:
+          auth: true
+          socketFactory:
+            fallback: false
+          starttls:
+            enable: true
+
+logging:
+  level:
+    root: INFO
+    org.springframework.web.reactive.function.server.RequestPredicates: TRACE

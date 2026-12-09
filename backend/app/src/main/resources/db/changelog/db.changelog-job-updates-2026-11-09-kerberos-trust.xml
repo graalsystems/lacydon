@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-09-kerberos-trust.xml">
+
+    <!-- 2026-11-09, lot KG3 (ADR 0114) : les confiances inter-realms d'un KDC géré (l'Active Directory du client vers le
+         realm géré). AUCUN mot de passe ici : il est DÉRIVÉ de la clé racine du KDC (KdcKeys.trustPassword) et rendu une
+         fois. Une confiance supprimée est RETIRÉE (`retired`), jamais effacée : le kvno d'un partenaire ne repart jamais
+         en arrière (une confiance recréée a un autre mot de passe). Une seule confiance ACTIVE par (KDC, partenaire) :
+         index unique partiel. Supprimée avec son KDC (clé étrangère en cascade). Table ADDITIVE, timestamptz (ADR 0031).
+         Rollback : supprimer la table. -->
+    <changeSet author="graal" id="updates-2026-11-09-kerberos-trust">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="kerberos_trust"/>
+            </not>
+        </preConditions>
+        <createTable tableName="kerberos_trust">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_kerberos_trust" nullable="false"/>
+            </column>
+            <column name="kdc_id" type="VARCHAR(255)">
+                <constraints nullable="false" foreignKeyName="fk_kerberos_trust_kdc" references="kerberos_kdc(id)" deleteCascade="true"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="partner_realm" type="VARCHAR(63)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="direction" type="VARCHAR(8)" defaultValue="in">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kvno" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="previous_kvno" type="INT"/>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="retired" type="TIMESTAMPTZ"/>
+        </createTable>
+        <createIndex tableName="kerberos_trust" indexName="ix_kerberos_trust_tenant">
+            <column name="tenant_id"/>
+        </createIndex>
+        <sql>create unique index uq_kerberos_trust_active on s_system.kerberos_trust (kdc_id, partner_realm) where retired is null</sql>
+        <rollback>
+            <dropTable tableName="kerberos_trust"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

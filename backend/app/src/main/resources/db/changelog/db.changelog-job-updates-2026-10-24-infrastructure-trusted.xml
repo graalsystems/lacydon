@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-24-infrastructure-trusted.xml">
+
+    <!-- 2026-10-24 (revue sécurité de l'infrastructure par kubeconfig, ADR 0025) : une infrastructure dont la
+         cible (kubeconfig, namespace, contexte, mode) a été écrite par un NON-administrateur de la plateforme
+         vise un cluster contrôlé par le locataire : `trusted = false`, et aucun secret de la plateforme ni du
+         locataire n'y part. Les lignes existantes ont toutes été écrites sous l'ancienne règle (kubeconfig
+         réservé à la plateforme) : `true` par défaut. Colonne ADDITIVE, jamais lue d'un corps de requête ;
+         rollback : la supprimer. -->
+    <changeSet author="graal" id="2026-10-24-infrastructure-trusted-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="infrastructure" columnName="trusted"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="infrastructure">
+            <column name="trusted" type="BOOLEAN" defaultValueBoolean="true">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="infrastructure" columnName="trusted"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

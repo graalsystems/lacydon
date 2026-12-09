@@ -1,0 +1,107 @@
+# envoy.example.yaml — configuration de référence du sidecar `guard` (image
+# unit-guard, orchestrateur-runs.md §4.1). graal-api la rend dans la ConfigMap de
+# l'unité, montée en /etc/envoy/envoy.yaml ; runtime-images/unit-guard/smoke.sh
+# démarre Envoy sur CE fichier (jetons remplacés) : le gabarit est donc testé.
+#
+# Jetons à remplacer (aucun n'est un secret) :
+#   __AUDIENCE__         audience attendue, `unit:<id>`
+#   __APP_PORT__         port de l'application, qui n'écoute que sur 127.0.0.1
+#   __IDENTITY_HEADER__  en-tête d'identité lu par l'application (§4.2), en minuscules
+#   __JWKS_HOST__        hôte de graal-api (graal-api.graal.svc.cluster.local)
+#   __JWKS_PORT__        port de graal-api (8080)
+#
+# Ce que fait la chaîne de filtres, dans l'ordre :
+#   1. header_mutation retire l'en-tête d'identité envoyé par le client (seconde
+#      barrière : jwt_authn 1.39 retire déjà les en-têtes de claim_to_headers reçus
+#      du client, constaté le 2026-09-28 en rejouant le smoke sans ce filtre ; celle-ci
+#      ne dépend pas de ce comportement interne) ;
+#   2. jwt_authn exige un JWT dans X-Graal-Assertion (et nulle part ailleurs : ni
+#      Authorization, ni paramètre d'URL), vérifie signature (JWKS), iss, aud et exp
+#      (exp obligatoire), retire X-Graal-Assertion (forward: false) et recrée
+#      l'en-tête d'identité depuis `sub` ; sinon 401 (403 si seule l'audience diffère) ;
+#   3. router relaie vers 127.0.0.1:__APP_PORT__ (WebSocket compris, sans délai
+#      global de requête : noyaux Jupyter, terminaux).
+# Pas d'interface d'administration Envoy : aucun port autre que 8443.
+static_resources:
+  listeners:
+  - name: guard
+    address:
+      socket_address: { address: 0.0.0.0, port_value: 8443 }
+    filter_chains:
+    - filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: guard
+          codec_type: AUTO
+          upgrade_configs:
+          - upgrade_type: websocket
+          route_config:
+            name: app
+            virtual_hosts:
+            - name: app
+              domains: ["*"]
+              routes:
+              - match: { prefix: "/" }
+                route:
+                  cluster: app
+                  timeout: 0s
+          http_filters:
+          - name: envoy.filters.http.header_mutation
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation
+              mutations:
+                request_mutations:
+                - remove: "__IDENTITY_HEADER__"
+          - name: envoy.filters.http.jwt_authn
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.JwtAuthentication
+              providers:
+                graal_apps_gateway:
+                  issuer: graal-apps-gateway
+                  audiences: ["__AUDIENCE__"]
+                  require_expiration: true
+                  clock_skew_seconds: 10
+                  from_headers:
+                  - name: x-graal-assertion
+                  forward: false
+                  claim_to_headers:
+                  - header_name: "__IDENTITY_HEADER__"
+                    claim_name: sub
+                  remote_jwks:
+                    http_uri:
+                      uri: "http://__JWKS_HOST__:__JWKS_PORT__/.well-known/graal-gateway-jwks.json"
+                      cluster: graal_api_jwks
+                      timeout: 5s
+                    cache_duration: 300s
+                    async_fetch:
+                      failed_refetch_duration: 5s
+                    retry_policy:
+                      num_retries: 3
+              rules:
+              - match: { prefix: "/" }
+                requires: { provider_name: graal_apps_gateway }
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+  - name: app
+    type: STATIC
+    connect_timeout: 5s
+    load_assignment:
+      cluster_name: app
+      endpoints:
+      - lb_endpoints:
+        - endpoint:
+            address:
+              socket_address: { address: 127.0.0.1, port_value: __APP_PORT__ }
+  - name: graal_api_jwks
+    type: STRICT_DNS
+    connect_timeout: 5s
+    load_assignment:
+      cluster_name: graal_api_jwks
+      endpoints:
+      - lb_endpoints:
+        - endpoint:
+            address:
+              socket_address: { address: "__JWKS_HOST__", port_value: __JWKS_PORT__ }

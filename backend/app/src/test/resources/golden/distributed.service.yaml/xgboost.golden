@@ -1,0 +1,23 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: r-runkey
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+    graal.systems/run-id: run-id
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    graal.systems/run-id: run-id
+    pod_type: main
+  ports:
+    - name: rendezvous
+      port: 9091
+      targetPort: 9091
+      protocol: TCP

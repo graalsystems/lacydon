@@ -1,0 +1,4 @@
+# Client REST généré par orval depuis packages/api/contract/ — jamais commité,
+# régénéré avec `pnpm -C web/packages/api generate` (voir docs/design/spikes.md).
+packages/api/src/generated/
+packages/api/src/generated-zod/

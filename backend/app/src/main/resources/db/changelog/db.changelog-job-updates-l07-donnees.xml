@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-l07-donnees.xml">
+
+    <!-- 2026-10-10, lot L07 « connecteurs, données, catalogue et lignage ». Additif, timestamptz
+         d'emblée (ADR 0031). Nommé par son lot et non par un numéro : huit lots écrivent des
+         changelogs le même jour. -->
+
+    <!-- Connexions de données d'un projet (F1.x, F1.8). Aucune valeur sensible : la colonne secret_id renvoie à un secret de
+         la plateforme, lié au projet et à la destination. -->
+    <changeSet author="graal" id="updates-l07-1-data-connection">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="data_connection"/>
+            </not>
+        </preConditions>
+        <createTable tableName="data_connection">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_data_connection" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT"/>
+            <column name="type" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="host" type="VARCHAR(255)"/>
+            <column name="port" type="INTEGER"/>
+            <column name="database_name" type="VARCHAR(255)"/>
+            <column name="schema_name" type="VARCHAR(255)"/>
+            <column name="username" type="VARCHAR(255)"/>
+            <column name="secret_id" type="VARCHAR(255)"/>
+            <column name="bucket_id" type="VARCHAR(255)"/>
+            <column name="base_url" type="VARCHAR(512)"/>
+            <column name="path" type="VARCHAR(1024)"/>
+            <column name="host_key" type="VARCHAR(128)"/>
+            <column name="ssl_mode" type="VARCHAR(16)"/>
+            <column name="auth_type" type="VARCHAR(16)"/>
+            <column name="auth_header" type="VARCHAR(64)"/>
+            <column name="rpc_port" type="INTEGER"/>
+            <column name="owner" type="VARCHAR(255)"/>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="data_connection" indexName="ix_data_connection_project">
+            <column name="tenant_id"/>
+            <column name="project_id"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- Lignage OpenLineage (F5.5) : les événements bruts émis par les runs (relus dans le journal du
+         pod à la fin du run), puis la projection interrogeable — jeux, arêtes run → jeu, et lignage
+         colonne par colonne. -->
+    <changeSet author="graal" id="updates-l07-2-lineage">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="lineage_event"/>
+            </not>
+        </preConditions>
+        <createTable tableName="lineage_event">
+            <column name="id" type="VARCHAR(64)">
+                <constraints primaryKey="true" primaryKeyName="pk_lineage_event" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)"/>
+            <column name="job_id" type="VARCHAR(255)"/>
+            <column name="run_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="event_type" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="event_time" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="producer" type="VARCHAR(255)"/>
+            <column name="payload" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="lineage_event" indexName="ix_lineage_event_run">
+            <column name="tenant_id"/>
+            <column name="run_id"/>
+        </createIndex>
+
+        <createTable tableName="lineage_dataset">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="namespace" type="VARCHAR(512)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(1024)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="fields" type="TEXT"/>
+            <column name="last_run_id" type="VARCHAR(255)"/>
+            <column name="last_job_id" type="VARCHAR(255)"/>
+            <column name="last_project_id" type="VARCHAR(255)"/>
+            <column name="quality_status" type="VARCHAR(16)"/>
+            <column name="last_seen" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="lineage_dataset" columnNames="tenant_id, namespace, name" constraintName="pk_lineage_dataset"/>
+
+        <createTable tableName="lineage_edge">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="run_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="job_id" type="VARCHAR(255)"/>
+            <column name="project_id" type="VARCHAR(255)"/>
+            <column name="job_name" type="VARCHAR(512)"/>
+            <column name="direction" type="VARCHAR(8)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="namespace" type="VARCHAR(512)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(1024)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="event_time" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="lineage_edge" indexName="ix_lineage_edge_dataset">
+            <column name="tenant_id"/>
+            <column name="namespace"/>
+            <column name="name"/>
+        </createIndex>
+        <createIndex tableName="lineage_edge" indexName="ix_lineage_edge_run">
+            <column name="tenant_id"/>
+            <column name="run_id"/>
+        </createIndex>
+
+        <createTable tableName="lineage_column">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="run_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="out_namespace" type="VARCHAR(512)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="out_name" type="VARCHAR(1024)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="out_field" type="VARCHAR(512)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="in_namespace" type="VARCHAR(512)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="in_name" type="VARCHAR(1024)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="in_field" type="VARCHAR(512)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="transformation" type="VARCHAR(64)"/>
+        </createTable>
+        <createIndex tableName="lineage_column" indexName="ix_lineage_column_out">
+            <column name="tenant_id"/>
+            <column name="out_namespace"/>
+            <column name="out_name"/>
+        </createIndex>
+        <createIndex tableName="lineage_column" indexName="ix_lineage_column_in">
+            <column name="tenant_id"/>
+            <column name="in_namespace"/>
+            <column name="in_name"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- Contrôles qualité (F2.5) : le rapport d'un run, tel que le run l'a imprimé. -->
+    <changeSet author="graal" id="updates-l07-3-run-quality">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="run_quality"/>
+            </not>
+        </preConditions>
+        <createTable tableName="run_quality">
+            <column name="run_id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_run_quality" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)"/>
+            <column name="job_id" type="VARCHAR(255)"/>
+            <column name="status" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="report" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Aperçu par étape (F2.4) : un run éphémère sur échantillon, son résultat. -->
+    <changeSet author="graal" id="updates-l07-4-lowcode-preview">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="lowcode_preview"/>
+            </not>
+        </preConditions>
+        <createTable tableName="lowcode_preview">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_lowcode_preview" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="job_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="run_id" type="VARCHAR(255)"/>
+            <column name="task_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="result" type="TEXT"/>
+            <column name="error" type="TEXT"/>
+            <column name="owner" type="VARCHAR(255)"/>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="lowcode_preview" indexName="ix_lowcode_preview_run">
+            <column name="tenant_id"/>
+            <column name="run_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

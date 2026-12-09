@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.7-workspace-project.xml">
+
+    <!-- 2026-10-06, dette 41 : un espace de travail peut être rattaché à un projet. Colonne
+         facultative : les espaces existants restent sans projet (droit par espace seulement, comme
+         avant). Additive. -->
+    <changeSet author="graal" id="updates-1.7-workspace-project-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="workspace" columnName="project_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="workspace">
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

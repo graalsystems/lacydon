@@ -1,0 +1,3 @@
+# Écritures qui répondent 2xx sans que la base le montre (WritesAreRealTest, dette 29, 2026-10-03).
+# méthode chemin<TAB>variante (locataire | sans-locataire)<TAB>observation<TAB>pourquoi
+# Cette liste NE PEUT QUE BAISSER : une ligne qui ne se constate plus fait échouer le test (la retirer).

@@ -1,0 +1,403 @@
+openapi: 3.0.0
+info:
+  title: Invoice API
+  description: Invoice API
+  contact:
+    email: abc@layer.fr
+  license:
+    name: Proprietary
+  version: 0.0.1
+
+tags:
+  - name: message
+
+paths:
+
+  /messages:
+    post:
+      tags:
+        - message
+      summary: Send an message
+      operationId: sendMessage
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      requestBody:
+        description: The message to be created
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                message:
+                  type: string
+                  format: binary
+                attachment:
+                  type: string
+                  format: binary
+#      requestBody:
+#        description: The message to be created
+#        content:
+#          multipart/form-data:
+#            schema:
+#              type: object
+#              properties:
+#                message:
+#                  $ref: "#/components/schemas/Message"
+#                attachment:
+#                  type: string
+#                  format: binary
+#            encoding:
+#              message:
+#                contentType: application/vnd.graal.systems.v1.message+json
+#              attachment:
+#                contentType: application/octet-stream
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        201:
+          description: Successful operation
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /notifications:
+    post:
+      tags:
+        - notification
+      summary: Send an notification
+      operationId: sendNotification
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      requestBody:
+        description: The notification to be created
+        required: true
+        content:
+          application/vnd.graal.systems.v1.notification+json:
+            schema:
+              $ref: "#/components/schemas/Notification"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        201:
+          description: Successful operation
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    get:
+      tags:
+        - notification
+      summary: Find notifications
+      operationId: findNotifications
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.notification+json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Notification"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /verifications:
+    get:
+      tags:
+        - verification
+      summary: Find a verification by code
+      operationId: findVerificationByCode
+      parameters:
+        - in: query
+          name: type
+          schema:
+            type: string
+          required: true
+        - in: query
+          name: value
+          schema:
+            type: string
+          required: true
+        - in: query
+          name: code
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        200:
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - NOT_FOUND
+                      - SUCCESS
+                      - WRONG
+                      - EXPIRED
+                      - UPPER_LIMIT
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    post:
+      tags:
+        - verification
+      summary: Create a verification
+      operationId: createVerification
+      parameters:
+        - in: query
+          name: type
+          schema:
+            type: string
+          required: true
+        - in: query
+          name: value
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        201:
+          description: Successful operation
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+security:
+  - internal:
+      - openid
+      - profile
+
+components:
+  securitySchemes:
+    internal:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: http://localhost
+          scopes:
+            openid: openid
+            profile: profile
+
+  schemas:
+
+    Message:
+      type: object
+      properties:
+        to:
+          type: string
+        from:
+          type: string
+        subject:
+          type: string
+        body:
+          type: string
+        importance:
+          type: string
+        vars:
+          type: object
+          additionalProperties:
+            type: object
+
+    Notification:
+      type: object
+      properties:
+        icon:
+          type: string
+        to:
+          type: string
+        subject:
+          type: string
+        body:
+          type: string
+        # S3 — arbitrage 4. Etait declare `type: string` TOUT EN portant `additionalProperties` :
+        # incoherent, et c'est le `type` que les generateurs suivent. Le handler lie pourtant ce
+        # champ a un `Map<String, Object>` (graal.systems.notification.Notification#vars), comme
+        # `Message.vars` juste au-dessus. C'est le contrat qui etait faux.
+        vars:
+          type: object
+          additionalProperties:
+            type: object
+
+
+
+#  /notifications:
+#    get:
+#      tags:
+#        - notification
+#      summary: Retrieve all notifications
+#      operationId: findNotifications
+#      parameters:
+#        - in: header
+#          name: X-Tenant
+#          schema:
+#            type: string
+#          required: true
+#      responses:
+#        200:
+#          description: Successful operation
+#          content:
+#            application/vnd.graal.systems.v1.notification+json:
+#              schema:
+#                type: array
+#                items:
+#                  $ref: "#/components/schemas/Notification"
+#        400:
+#          description: Bad Request
+#        405:
+#          description: Method Not Allowed
+#        500:
+#          description: Internal Server Error
+#    post:
+#      tags:
+#        - notification
+#      summary: Create a notification
+#      operationId: createNotification
+#      requestBody:
+#        description: The notification to be created
+#        required: true
+#        content:
+#          application/vnd.graal.systems.v1.notification+json:
+#            schema:
+#              $ref: "#/components/schemas/Notification"
+#      responses:
+#        200:
+#          description: Successful operation
+#          content:
+#            application/vnd.graal.systems.v1.notification+json:
+#              schema:
+#                $ref: "#/components/schemas/Notification"
+#        400:
+#          description: Bad Request
+#        405:
+#          description: Method Not Allowed
+#        500:
+#          description: Internal Server Error
+#
+#    Notification:
+#      type: object
+#      properties:
+#        id:
+#          type: string
+#        title:
+#          type: string
+#        description:
+#          type: string
+#        infos:
+#          type: string
+#        severity:
+#          type: string
+#          enum:
+#            - info
+#            - alert
+#        tags:
+#          type: array
+#          items:
+#            type: string

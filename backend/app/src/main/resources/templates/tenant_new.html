@@ -1,0 +1,36 @@
+{
+    "@type": "MessageCard",
+    "@context": "http://schema.org/extensions",
+    "themeColor": "0076D7",
+    "summary": "${firstname?json_string} ${lastname?json_string} requested a new tenant",
+    "sections": [{
+        "activityTitle": "${firstname?json_string} ${lastname?json_string} requested a new tenant",
+        "activitySubtitle": "Review this tenant creation request",
+        "activityImage": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAMAAAANIilAAAABEVBMVEUAAAD////MzMzV1dXExMTS0tLGxsbJycnMzMzKysrMzMzQ0NDJycnLy8vMzMzNzc3JycnLy8vNzc3Ozs7KysrLy8vMzMzKysrLy8vNzc3Ly8vNzc3Ly8vLy8vLy8vLy8vMzMzNzc3Nzc3Ly8vMzMzNzc3Nzc3Ly8vLy8vMzMzMzMzNzc3Ly8vMzMzMzMzMzMzNzc3Ly8vMzMzMzMzMzMzMzMzNzc3Ly8vMzMzMzMzNzc3Ly8vMzMzMzMzMzMzMzMzNzc3Ly8vMzMzNzc3Ly8vMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMxeWXYDAAAAWnRSTlMAAQoMDRESExQYGRshIiMkJic4OTo7PD9AQkRNTk9TVFVWV15fYGFiZ2hpa2xtbm9wcXJ3eHl6gIiXmJmam6+wsbKzxcbHyODh4uPk5ebp6u3u7/D29/j7/P7venEiAAAAAWJLR0QB/wIt3gAAAeVJREFUSMfNl9lSwkAQRSMgi8giIAIiqOyLoIZFTRSCiIAKQkCx//9DLCDFknTITPLCfUv1nFSW23d6GGb/5AxniixbzISdlODJXUuElUTh1ktKmvIdUOgtZyJALbUhoBpWzVrseRdU9ZXYidpbsFOCTZ097YOGegE19mICmvq5xNn0DAg0S2Ns9BeINIsj7zsFQk39ctb6DsTq22VwCygkbLPXQKWtT275oIP7m06t4WvGHCfilcpGH+G9MD5mGBdOD9Y9lsdv/zSv8Xgtt4I7+IL6vFbHa+1VbgA9/OeR4HsdMJQ1DLITbizZg7EeeCRlLOiBwbGAw/rgswWcUvjqYanIvBqRLhReW6bhjdJXmOReK2LGflSLOG57XRWDOTX4GYPlj+3CWTf62PIPJvLsUsF5NShd8PgHM/SrDJlEnz2/jTTGi5GWLEmw10gY6Imh19X/z+ELuB0BmF1H7wCPXpfSV8roZar47UWeVwl9dsO35r6B7Ya5ooNj2z0j0LBNWcMdUmzuPfnmzgSIx4qJz8BAE8OiIkU2SqXwoImSDHFxtYjz97TYrk99+LRp/LGmVffI/JnQGrjNFbxLYMCaSY4JuTbSv1kT6THDU26ONrbiRslNecI5CiULLFtIhhx7eG77B/SJ+mDB5GxNAAAAAElFTkSuQmCC",
+        "facts": [{
+            "name": "Company",
+            "value": "${company?json_string}"
+        }, {
+            "name": "Contact",
+            "value": "${firstname?json_string} ${lastname?json_string}"
+        }, {
+            "name": "Email",
+            "value": "${email?json_string}"
+        }, {
+            "name": "Phone",
+            "value": "${phone?json_string}"
+        }, {
+            "name": "Payment method",
+            "value": "${payment_method?json_string}"
+        }],
+        "markdown": true
+    }],
+    "potentialAction": [{
+        "@type": "OpenUri",
+        "name": "View the ticket",
+        "targets": [{
+            "os": "default",
+            "uri": "${admin_url?json_string}/tenants/graal-admin/tickets/${ticket_id?json_string}"
+        }]
+    }]
+}

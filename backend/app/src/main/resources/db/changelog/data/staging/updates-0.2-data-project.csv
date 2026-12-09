@@ -1,0 +1,14 @@
+id;tenant_id;name;scope;description;created;updated;banner;labels;metadata
+ba8981e4-426f-43c6-be96-16cfedad8b76-system;ba8981e4-426f-43c6-be96-16cfedad8b76;Internal project;Internal project;system;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{}';'{}'
+20d3840b-4224-44fb-b303-1cee4e0a2efa;ba8981e4-426f-43c6-be96-16cfedad8b76;'Data Integration & co';user;Data integration with various jobs;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+}';'{
+  "key": "value"
+}'
+examples;ba8981e4-426f-43c6-be96-16cfedad8b76;'Examples & Tutos';user;Some examples with Flink and Spark;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+}';'{
+  "key": "value"
+}'
+others;ba8981e4-426f-43c6-be96-16cfedad8b76;Others;user;Default project;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+}';'{
+  "key": "value"
+}'

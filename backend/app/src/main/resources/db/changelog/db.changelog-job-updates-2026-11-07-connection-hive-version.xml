@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-07-connection-hive-version.xml">
+
+    <!-- 2026-11-07 : la version MAJEURE d'un métastore Hive (`1` à `4`), déclarée sur la connexion `hive-metastore`.
+         `4` : les runs Spark chargent le client Hive 3.1.3 isolé (le métastore 4.x ne sert plus `get_table`). Nulle pour
+         toutes les connexions existantes (client intégré de Spark, comportement inchangé). Colonne ADDITIVE ; rollback :
+         la supprimer. -->
+    <changeSet author="graal" id="2026-11-07-connection-hive-version-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="data_connection" columnName="hive_version"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="data_connection">
+            <column name="hive_version" type="VARCHAR(8)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="data_connection" columnName="hive_version"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

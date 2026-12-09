@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-0.3.xml">
+
+    <!--
+    table and field naming convention: singular, hungarian case (lower case separated by '_'. ex: table 'roles', column 'userid' or 'detailed_message'
+    id are generated from:
+    - Sequence: <<sequence>>-0-sequence
+    - Table: <<table>>-1-table
+    - Index: <<table>>-2-index-<<index number>>
+    - Constraint: <<table>>-3-constraint-<<constraint number>>
+    - Foreign key: <<table>>-4-fk-<<foreign key number>>
+
+    More on: http://www.sqlstyle.guide/
+     -->
+
+    <!-- Add locked for project -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-project-2-table-locked">
+        <addColumn tableName="project">
+            <column name="locked" type="BOOLEAN">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="project">
+            <column name="locked" value="false"/>
+        </update>
+        <addNotNullConstraint tableName="project" columnName="locked" columnDataType="BOOLEAN"/>
+    </changeSet>
+
+    <!-- Add locked for infrastructure -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-infrastructure-2-table-locked">
+        <addColumn tableName="infrastructure">
+            <column name="locked" type="BOOLEAN">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="infrastructure">
+            <column name="locked" value="false"/>
+        </update>
+        <addNotNullConstraint tableName="infrastructure" columnName="locked" columnDataType="BOOLEAN"/>
+    </changeSet>
+
+    <!-- Add locked for bridge -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-bridge-2-table-locked">
+        <addColumn tableName="bridge">
+            <column name="locked" type="BOOLEAN">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="bridge">
+            <column name="locked" value="false"/>
+        </update>
+        <addNotNullConstraint tableName="bridge" columnName="locked" columnDataType="BOOLEAN"/>
+    </changeSet>
+
+</databaseChangeLog>

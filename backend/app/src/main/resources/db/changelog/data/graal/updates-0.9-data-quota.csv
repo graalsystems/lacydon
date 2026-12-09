@@ -1,0 +1,2 @@
+id;tenant_id;key;level;scope;name;description;sku;limit
+107;;experimentruns.max;tenant;default;Max experiment runs;Max experiment runs in a single tenant;;10000

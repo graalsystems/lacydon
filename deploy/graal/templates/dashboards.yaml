@@ -1,0 +1,30 @@
+{{- if .Values.dashboards.enabled }}
+{{- /*
+Un ConfigMap par tableau de bord (deploy/graal/dashboards/*.json), pour le sidecar de Grafana.
+Les fichiers sont lus par `.Files.Get` (jamais interprétés par Helm) : le JSON est celui que
+monte aussi le profil local `observability` (dev/compose.yaml).
+*/}}
+{{- $files := .Files.Glob "dashboards/*.json" }}
+{{- if not $files }}
+{{-   fail "graal: dashboards.enabled, mais aucun deploy/graal/dashboards/*.json dans le chart." }}
+{{- end }}
+{{- range $path, $_ := $files }}
+{{- $name := base $path | trimSuffix ".json" }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "graal.fullname" $ }}-dashboard-{{ $name }}
+  namespace: {{ $.Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" $ "component" "observability") | nindent 4 }}
+    {{ $.Values.dashboards.label }}: {{ $.Values.dashboards.labelValue | quote }}
+  {{- if and $.Values.dashboards.folderAnnotation $.Values.dashboards.folder }}
+  annotations:
+    {{ $.Values.dashboards.folderAnnotation }}: {{ $.Values.dashboards.folder | quote }}
+  {{- end }}
+data:
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | nindent 4 }}
+{{- end }}
+{{- end }}

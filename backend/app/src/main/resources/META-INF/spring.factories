@@ -1,0 +1,5 @@
+# F9.8 (ADR 0053) : l'export OTLP des traces n'est armé que si un collecteur est configuré.
+# GRAAL_LOG_FORMAT / GRAAL_LOG_LEVEL : format (plain, ecs, logstash, gelf) et niveau racine des journaux.
+org.springframework.boot.EnvironmentPostProcessor=\
+graal.systems.app.telemetry.TelemetryEnvironmentPostProcessor,\
+graal.systems.app.telemetry.LoggingEnvironmentPostProcessor

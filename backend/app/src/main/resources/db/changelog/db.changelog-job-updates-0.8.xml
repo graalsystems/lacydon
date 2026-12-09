@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-0.8.xml">
+
+    <!--
+    table and field naming convention: singular, hungarian case (lower case separated by '_'. ex: table 'roles', column 'userid' or 'detailed_message'
+    id are generated from:
+    - Sequence: <<sequence>>-0-sequence
+    - Table: <<table>>-1-table
+    - Index: <<table>>-2-index-<<index number>>
+    - Constraint: <<table>>-3-constraint-<<constraint number>>
+    - Foreign key: <<table>>-4-fk-<<foreign key number>>
+
+    More on: http://www.sqlstyle.guide/
+     -->
+
+    <!-- Experiment -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.8-experiment-1-table">
+        <createTable tableName="experiment">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_experiment_id"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_experiment_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="labels" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Experiment Run-->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.8-experiment-run-1-table">
+        <createTable tableName="experiment_run">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_experiment_run_id"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_experiment_run_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="experiment_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="artifact_uri" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="start" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="update" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="end_run" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="labels" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Add scope for job -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.8-experiment-run-1-table-end-run">
+        <dropNotNullConstraint tableName="experiment_run" columnName="end_run" columnDataType="${timestamp.type}"/>
+    </changeSet>
+
+    <!-- Experiment Run Metrics-->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.8-experiment-run-metric-1-table">
+        <createTable tableName="metric">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_experiment_run_metric_id"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_experiment_run_metric_id"/>
+            </column>
+            <column name="experiment_id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_experiment_run_metric_id"/>
+            </column>
+            <column name="run_id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_experiment_run_metric_id"/>
+            </column>
+            <column name="key" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="value" type="DECIMAL">
+                <constraints nullable="false"/>
+            </column>
+            <column name="step" type="int">
+                <constraints nullable="false"/>
+            </column>
+            <column name="timestamp" type="bigint">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-0.8-experiment-run-metric-unique">
+        <addUniqueConstraint columnNames="tenant_id,project_id,experiment_id,run_id,key,step"
+                             tableName="metric"
+                             constraintName="unique_run_metric"/>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="updates-0.9-quota-5-increase-endpoints">
+        <update tableName="quota">
+            <column name="limit" value="100"/>
+            <where>key='endpoints.max'</where>
+        </update>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-0.9-quota-5-increase-dwh">
+        <update tableName="quota">
+            <column name="limit" value="10"/>
+            <where>key='datawarehouses.max'</where>
+        </update>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="updates-0.9-drop-primary-key-metric">
+        <dropPrimaryKey tableName="metric" constraintName="pk_experiment_run_metric_id" />
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="updates-0.9-add-primary-key-metric">
+        <addPrimaryKey tableName="metric" columnNames="run_id,key,step" />
+    </changeSet>
+
+    <!-- Add column properties for device -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.9-device-properties">
+        <addColumn tableName="device">
+            <column name="properties" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- Change column properties for device -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.9-device-change-properties-text">
+        <modifyDataType columnName="properties"
+                        newDataType="TEXT"
+                        tableName="device"/>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.2-identity-use.xml">
+
+    <!-- Revue de sécurité du 2026-10-02 (fix/secrets-identite) : `identity_id` d'un job était libre.
+         Avec /job/edit, on y posait l'identité d'une AUTRE application du locataire, et les clés S3
+         (puis les secrets) que CETTE identité peut lire partaient dans le pod. Désormais, poser une
+         identité sur un job exige `/identity/use` sur elle (JobManager#checkIdentityUse). Ce rôle,
+         affecté sur UNE identité, ne porte que ce droit : l'utiliser, ni la lire en entier ni la
+         modifier. Tenant Administrator (/*) et Tenant Privileged (/identity/*) l'ont déjà.
+         Contexte graal, comme Audit Reader (iam-updates-0.8-data), additif. -->
+    <changeSet author="graal" id="update-1.2-data-role" context="graal">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/update-1.2-data-role.csv"
+                quotchar="'"
+                separator=";"
+                tableName="role">
+            <column name="tenant_id" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="type" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <changeSet author="graal" id="update-1.2-data-permission" context="graal">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/update-1.2-data-permission.csv"
+                quotchar="'"
+                separator=";"
+                tableName="permission">
+            <column name="role_id" type="STRING"/>
+            <column name="permission" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+</databaseChangeLog>

@@ -1,0 +1,80 @@
+<mjml>
+   <mj-head>
+     <mj-font name="Space Grotesk"
+       href="https://fonts.googleapis.com/css?family=Space+Grotesk:wght@300,400,500,600,700" />
+     <mj-font name="Inconsolata"
+       href="https://fonts.googleapis.com/css?family=Inconsolata:wght@300,400,500,600,700" />
+   </mj-head>
+  <mj-body background-color="#ccd3e0" font-size="13px">
+    <mj-section background-color="#fff" padding-bottom="12px" padding-top="120px">
+      <mj-column width="100%">
+        <mj-text align="center" color="#000" font-size="13px" font-family="Space Grotesk" padding-left="25px" padding-right="25px" padding-bottom="28px" padding-top="28px"><span style="font-size:28px; font-weight:bold">Greetings ${contact.first_name}!</span>
+          <br />
+          <br />
+          <br />
+          <span style="font-size:15px">This e-mail confirms that your latest billing statement, for the account ${tenant_id}, is available on the GraalSystems console. Your account will be charged the following:</span>
+        </mj-text>
+          <mj-text align="center" font-size="10px" font-family="Space Grotesk" padding-left="25px" padding-right="25px" padding-top="18px" padding-bottom="10px">
+          <span font-family="Inconsolata" style="font-size:18px; font-weight:bold; font-family:'Inconsolata'">${invoice.total.amount} ${invoice.total.currency}</span>
+        </mj-text>
+        <mj-text align="center" color="#000" font-size="13px" font-family="Space Grotesk" padding-left="25px" padding-right="25px" padding-bottom="28px" padding-top="28px">
+          <span style="font-size:15px">
+
+           <#if paymentmethod?? && paymentmethod.details??>
+                <#if paymentmethod.details.type=="credit_card" || paymentmethod.details.type=="paypal" || paymentmethod.details.type=="sepa">
+                The
+                <#switch paymentmethod.details.type>
+                  <#case "credit_card">
+                     credit card ending in ${paymentmethod.details.number}
+                     <#break>
+                  <#case "paypal">
+                     Paypal account
+                     <#break>
+                  <#case "sepa">
+                     SEPA account ending in ${paymentmethod.details.iban}
+                </#switch>
+                is currently your default payment method for your charges. We will automatically charge the total amount due shown above to your default payment method unless your bank requires additional verification from you.
+                </#if>
+                <#if paymentmethod.details.type=="in_person">
+
+                </#if>
+                <#if paymentmethod.details.type=="trial">
+
+                </#if>
+            </#if>
+            </span>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+        <mj-section background-color="#568feb" padding-bottom="1px">
+      <mj-column width="100%">
+        <mj-text align="center" color="#FFF" font-size="10px" font-family="Space Grotesk" padding-left="25px" padding-right="25px" padding-top="28px" padding-bottom="28px"><span style="font-size:15px;">Please visit the console to review the invoice status and complete any required payments to avoid service disruptions:</span>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#356cc7" padding-bottom="5px" padding-top="0">
+      <mj-column width="100%">
+        <mj-button font-family="Space Grotesk" background-color="#356cc7" color="white" border="1px solid #fff" border-radius="5px" font-size="19px" font-family="Space Grotesk" padding-top="38px" padding-bottom="30px" href="${console_url}">
+          Go to the console
+        </mj-button>
+      </mj-column>
+    </mj-section>
+        <mj-section background-color="#000" padding-bottom="15px">
+      <mj-column>
+        <mj-text align="left" color="#FFF" font-size="15px" font-family="Space Grotesk, sans-serif" padding-left="25px" padding-right="25px" padding-bottom="0px"><strong>About</strong></mj-text>
+        <mj-text align="left" color="#FFF" font-size="13px" font-family="Space Grotesk" padding-left="25px" padding-right="25px" padding-bottom="20px" padding-top="10px">Graal Systems is a french software company founded by experts from the world of data in order to solve problems of data processing.</mj-text>
+      </mj-column>
+      <mj-column>
+        <mj-text align="left" color="#FFF" font-size="15px" font-family="Space Grotesk, sans-serif" padding-left="25px" padding-right="25px" padding-bottom="0px"><strong>By phone</strong></mj-text>
+        <mj-text align="left" color="#FFF" font-size="13px" font-family="Space Grotesk" padding-left="25px" padding-right="25px" padding-bottom="20px" padding-top="10px">7 Rue de Chartres, 92200 Neuilly-sur-Seine, France</mj-text>
+      </mj-column>
+      <mj-column>
+        <mj-text align="left" color="#FFF" font-size="15px" font-family="Space Grotesk, sans-serif" padding-left="25px" padding-right="25px" padding-bottom="0px"><strong>Useful Links</strong></mj-text>
+        <mj-text align="left" color="#FFF" font-size="13px" font-family="Space Grotesk" padding-left="25px" padding-right="25px" padding-top="10px"><a style="color:#ffffff" href="https://graal.systems">Home</a></mj-text>
+        <mj-text align="left" color="#FFF" font-size="13px" font-family="Space Grotesk" padding-left="25px" padding-right="25px" padding-top="10px"><a style="color:#ffffff" href="https://graal.systems/blog">Blog</a></mj-text>
+        <mj-text align="left" color="#FFF" font-size="13px" font-family="Space Grotesk" padding-left="25px" padding-right="25px" padding-top="10px"><a style="color:#ffffff" href="https://graal.systems/products">Products</a></mj-text>
+        <mj-text align="left" color="#FFF" font-size="13px" font-family="Space Grotesk" padding-left="25px" padding-right="25px" padding-top="10px"><a style="color:#ffffff" href="https://graal.systems/careers">Work</a></mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>

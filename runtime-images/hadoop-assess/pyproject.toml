@@ -1,0 +1,9 @@
+[project]
+name = "graal-hadoop-assess"
+version = "0.1.0"
+description = "Évaluation d'un parc Hadoop pour graal (ADR 0105, lot H6) : bibliothèque standard seulement"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tests"]

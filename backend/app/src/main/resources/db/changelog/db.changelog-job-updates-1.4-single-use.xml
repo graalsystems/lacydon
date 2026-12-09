@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.4-single-use.xml">
+
+    <!-- 2026-10-03 : les jetons à usage unique (ticket d'ouverture d'un espace de travail, ADR 0028) sont
+         consommés EN BASE. Une ConcurrentHashMap par réplique laissait un ticket rejouable une fois par
+         réplique. Insertion conditionnelle sur la clé primaire : la première réplique gagne, les autres
+         échouent, sans lecture préalable. timestamptz d'emblée (ADR 0031). Additive. -->
+    <changeSet author="graal" id="updates-1.4-single-use-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="single_use"/>
+            </not>
+        </preConditions>
+        <createTable tableName="single_use">
+            <column name="purpose" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="nonce" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="expires_at" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="single_use" columnNames="purpose,nonce" constraintName="pk_single_use"/>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-1.4-single-use-2-index-1">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="single_use" indexName="single_use_2_index_1"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="single_use" indexName="single_use_2_index_1">
+            <column name="expires_at"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

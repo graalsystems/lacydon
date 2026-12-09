@@ -1,0 +1,86 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-run-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  run.sh: |-
+    #!/bin/bash
+    export HOME=/tmp/graal-home
+    mkdir -p "$HOME" /tmp/graal-tmp
+    cd /workspace
+    if [ -f /workspace/secrets/unseal.properties ]; then
+      COUNT=0
+      while IFS= read -r LINE || [ -n "$LINE" ]; do
+        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
+        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+        case "$LINE" in *=*) ;; *) continue ;; esac
+        NAME=${LINE%%=*}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        export "$NAME=${LINE#*=}"
+        COUNT=$((COUNT + 1))
+      done < /workspace/secrets/unseal.properties
+      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+    fi
+    if [ -d /var/run/graal-connection-tokens ]; then
+      for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
+        [ -f "$GRAAL_TOKEN_FILE" ] || continue
+        NAME=${GRAAL_TOKEN_FILE##*/}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        IFS= read -r VALUE < "$GRAAL_TOKEN_FILE" || [ -n "$VALUE" ] || continue
+        export "$NAME=$VALUE"
+      done
+      unset GRAAL_TOKEN_FILE VALUE
+    fi
+    export PULSAR_DATA_DIR=/tmp/pulsar/data PULSAR_LOG_DIR=/tmp/pulsar/logs PULSAR_PID_DIR=/tmp/pulsar/logs PULSAR_GC_LOG_DIR=/tmp/pulsar
+    export PULSAR_MEM="-Xms2867m -Xmx2867m -XX:MaxDirectMemorySize=1638m"
+    export PULSAR_GC="-XX:+UseG1GC -XX:ActiveProcessorCount=2"
+    mkdir -p "$PULSAR_DATA_DIR" "$PULSAR_LOG_DIR"
+    export PULSAR_SERVICE_URL=pulsar://127.0.0.1:6650 PULSAR_ADMIN_URL=http://127.0.0.1:8080
+    echo "Pulsar standalone du run (broker 2867m + 1638m direct)..."
+    /usr/local/bin/graal-pulsar-start --advertised-address 127.0.0.1 --no-functions-worker --no-stream-storage \
+      > /tmp/pulsar/logs/standalone.log 2>&1 &
+    PULSAR_PID=$!
+    stop_pulsar() {
+      kill "$PULSAR_PID" 2>/dev/null || true
+      wait "$PULSAR_PID" 2>/dev/null || true
+    }
+    trap stop_pulsar EXIT
+    DEADLINE=$((SECONDS + 300))
+    until curl -sf "$PULSAR_ADMIN_URL/admin/v2/brokers/health" >/dev/null; do
+      if ! kill -0 "$PULSAR_PID" 2>/dev/null || [ $SECONDS -ge $DEADLINE ]; then
+        echo "Pulsar standalone n'a pas démarré" >&2
+        tail -50 /tmp/pulsar/logs/standalone.log >&2
+        exit 4
+      fi
+      sleep 2
+    done
+    echo "Pulsar prêt : $PULSAR_SERVICE_URL"
+    /pulsar/bin/pulsar-admin --admin-url "$PULSAR_ADMIN_URL" topics create 'persistent://public/default/entrees' || exit 5
+    echo "Sujet créé : "'persistent://public/default/entrees'
+    /pulsar/bin/pulsar-admin --admin-url "$PULSAR_ADMIN_URL" topics create 'persistent://public/default/sorties' || exit 5
+    echo "Sujet créé : "'persistent://public/default/sorties'
+    CP='/workspace/app/main.jar'
+    CP="$CP:"'/workspace/lib/extra.jar'
+    CP="$CP:/pulsar/lib/*"
+    echo "Running (pulsar, heap 2048m)..."
+    java -Xmx2048m -XX:ActiveProcessorCount=2 -Djava.io.tmpdir=/tmp/graal-tmp \
+      -Dpulsar.serviceUrl=pulsar://127.0.0.1:6650 -Dpulsar.adminUrl=http://127.0.0.1:8080 \
+      '-Dfile.encoding=UTF-8' \
+      '-Dspring.profiles.active=prod' \
+      -cp "$CP" 'fr.example.Main' \
+      'arg0' \
+      'arg1' \
+      'run-arg0' \
+      ;
+    EXIT_CODE=$?
+    stop_pulsar
+    trap - EXIT
+    echo "Exit with status $EXIT_CODE"
+    exit $EXIT_CODE

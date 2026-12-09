@@ -1,0 +1,73 @@
+---
+title: Concepts et vocabulaire
+description: Locataire, projet, identité, job, run, workflow, bibliothèque, type d'instance, couche, rôle — ce que chaque mot désigne exactement dans la Data Platform.
+---
+
+Ces mots sont ceux de **graal Data Platform**, et tout le reste de cette documentation les suppose.
+Ils ne sont pas interchangeables : un projet n'est pas un espace de travail, une identité n'est pas
+un utilisateur, une bibliothèque n'est pas une dépendance Python.
+
+## Les deux niveaux d'isolation
+
+| Terme                    | Ce que c'est                                                                                                                                                                                                                                                                                         |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Locataire** (_tenant_) | La frontière la plus large. Chaque locataire a **son propre domaine d'authentification** : ses utilisateurs, ses groupes, ses fournisseurs d'identité. Deux locataires ne partagent rien. Dans l'API, le locataire est choisi par l'en-tête `X-Tenant` — jamais par un champ du corps de la requête. |
+| **Projet**               | L'unité de travail **et** l'unité de gouvernance : les droits, les quotas et les coûts se lisent et se règlent par projet. Un job, un bucket, un graphe, une expérience appartiennent à un projet.                                                                                                   |
+
+Si vous ne deviez retenir qu'une phrase : **le locataire isole, le projet gouverne.**
+
+## Ce qui exécute
+
+| Terme               | Ce que c'est                                                                                                                                                                                                                                                                      |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Job**             | Une définition : un type (`python`, `spark`, `sql`, `dbt`, `lowcode`, `bash`, entre autres), un fichier à exécuter, un type d'instance, des variables d'environnement, une identité. Un job ne tourne pas par lui-même.                                                           |
+| **Run**             | Une exécution d'un job. Il porte un statut, une durée, des logs, des événements, des métriques et des fichiers produits. C'est le run qu'on regarde, pas le job.                                                                                                                  |
+| **Workflow**        | Un graphe d'étapes (job, script, sous-workflow, appel HTTP, validation…), les dépendances sont des arêtes. Planifiable en cron.                                                                                                                                                   |
+| **Identité**        | **Le compte sous lequel un run s'exécute** — un client du domaine d'authentification du locataire, pas une personne. Elle n'est exigée que si le job déclare des secrets ; sans elle, ni bibliothèques ni secrets ne sont livrés au run. Le planificateur la résout à chaque run. |
+| **Type d'instance** | Le gabarit de ressources d'un run (processeur, mémoire). C'est l'unité de dimensionnement présentée au client et la base du calcul de coût.                                                                                                                                       |
+| **Infrastructure**  | L'endroit où le run est placé. **Obligatoire au lancement d'un run** (ou un `device_id` pour un device edge) : sans elle, l'API répond qu'il faut au moins une infrastructure.                                                                                                    |
+
+## Ce qui entre dans un run
+
+| Terme                        | Ce que c'est                                                                                                                                                                                                                                                                                 |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Bibliothèque** (_library_) | **Le moyen par lequel un fichier arrive dans le conteneur du run.** Vous envoyez un fichier, l'API rend une clé, et le job référence cette clé. Le planificateur la copie dans `/workspace` avant le démarrage. C'est ainsi que le **code** d'un job arrive — pas seulement ses dépendances. |
+| **Secret de projet**         | Une valeur confidentielle (mot de passe de base, jeton d'API) scellée en base. Elle est livrée au run par un conteneur d'initialisation, pas par son environnement. Voir [secrets et bibliothèques](/docs/data-platform/secrets-and-libraries).                                              |
+| **Bucket**                   | Un conteneur de fichiers sur **votre** stockage objet. C'est là qu'un job lit ses entrées et écrit ses sorties.                                                                                                                                                                              |
+
+## Ce qui décrit les données
+
+| Terme                    | Ce que c'est                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| **Couche** (_layer_)     | L'étage de raffinage, selon votre convention (brut, nettoyé, exposé). Le premier niveau du catalogue.                          |
+| **Base / table / champ** | Les trois niveaux suivants. Une table est adossée à des fichiers du bucket ; les champs portent les types et les descriptions. |
+| **Entrepôt**             | Le moteur qui rend ces tables interrogeables en SQL (Trino), sur des tables Apache Iceberg posées sur votre S3.                |
+
+## Ce qui gouverne
+
+| Terme                          | Ce que c'est                                                                                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Permission**                 | Le droit élémentaire, de la forme `<ressource>/<action>` : `project/read`, `bucket/edit`, `run/create`, `catalog/read`…               |
+| **Rôle**                       | Un ensemble de permissions, portant un nom : `Tenant Administrator`, `Project Owner`, `Project Reader`, `Bucket Reader`…              |
+| **Affectation** (_assignment_) | Le lien entre un rôle, un porteur (utilisateur, groupe ou identité) et une ressource. C'est l'affectation qu'on révoque, pas le rôle. |
+| **Application**                | Un porteur de droits **non humain** : jeton d'API, jeton d'agent. C'est le support du [serveur MCP](/docs/data-platform/mcp).         |
+
+## Ce qui parle à l'utilisateur
+
+| Terme                 | Ce que c'est                                                                                                                                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Notification**      | Un événement adressé à une personne. Toute écriture d'un agent IA en pousse une : c'est ce qui allume le badge « Agent » dans la console.                      |
+| **Espace de travail** | Un Jupyter, VS Code, RStudio, Zeppelin, Superset, Metabase ou Grafana lancé à la demande, dans le namespace d'exécution, sous les mêmes contraintes qu'un job. |
+
+## Le mot qui revient le plus : `501`
+
+Une fonction désactivée sur votre installation répond **`501 feature_disabled`**, jamais `404`.
+Ce n'est pas une panne : c'est un réglage, et le corps de la réponse nomme la fonction. Un `404`
+veut donc toujours dire « cette ressource n'existe pas ». Voir l'[API REST](/docs/data-platform/api).
+
+## Pour aller plus loin
+
+- [Démarrage rapide](/docs/data-platform/quickstart) — ces concepts, dans l'ordre, en commandes
+- [Rôles et permissions](/docs/data-platform/roles-and-permissions)
+- [Vue d'ensemble des capacités](/docs/data-platform/scope)
+- [Les deux produits](/docs/products) — la Data Platform et l'Agentic Platform

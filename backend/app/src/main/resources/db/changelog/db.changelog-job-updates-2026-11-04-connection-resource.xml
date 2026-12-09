@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-04-connection-resource.xml">
+
+    <!-- 2026-11-04, ADR 0108 : une connexion désigne la ressource GÉRÉE qu'elle joint (entrepôt, flux ; le bucket avait
+         déjà bucket_id), et `managed` marque celle que graal a créée lui-même pour sa ressource. Colonnes ADDITIVES,
+         nulles ou fausses pour toutes les connexions existantes (comportement inchangé) ; rollback : les supprimer. -->
+    <changeSet author="graal" id="2026-11-04-connection-resource-1-columns">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="data_connection" columnName="data_warehouse_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="data_connection">
+            <column name="data_warehouse_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="stream_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="managed" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="data_connection" columnName="managed"/>
+            <dropColumn tableName="data_connection" columnName="stream_id"/>
+            <dropColumn tableName="data_connection" columnName="data_warehouse_id"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Une SEULE connexion de la plateforme par ressource gérée : deux créations concurrentes (la création de la
+         ressource et le rattrapage du leader) ne posent pas deux lignes — la seconde insertion échoue et retrouve la
+         première. Index partiels (PostgreSQL). -->
+    <changeSet author="graal" id="2026-11-04-connection-resource-2-unique">
+        <sql>create unique index if not exists ux_data_connection_managed_dw on ${database.defaultSchemaName}.data_connection (tenant_id, data_warehouse_id) where managed and data_warehouse_id is not null</sql>
+        <sql>create unique index if not exists ux_data_connection_managed_stream on ${database.defaultSchemaName}.data_connection (tenant_id, stream_id) where managed and stream_id is not null</sql>
+        <sql>create unique index if not exists ux_data_connection_managed_bucket on ${database.defaultSchemaName}.data_connection (tenant_id, bucket_id) where managed and bucket_id is not null</sql>
+        <rollback>
+            <sql>drop index if exists ${database.defaultSchemaName}.ux_data_connection_managed_dw</sql>
+            <sql>drop index if exists ${database.defaultSchemaName}.ux_data_connection_managed_stream</sql>
+            <sql>drop index if exists ${database.defaultSchemaName}.ux_data_connection_managed_bucket</sql>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

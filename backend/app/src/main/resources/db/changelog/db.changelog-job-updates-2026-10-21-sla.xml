@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-21-sla.xml">
+
+    <!-- 2026-10-21, lot L5 (ADR 0083 §5) : l'engagement de service d'un job ou d'un workflow (JSON, facultatif) et
+         les alertes de service OUVERTES (dé-duplication : une alerte ouverte n'est pas renvoyée à chaque
+         évaluation). Colonnes et table ADDITIVES ; rollback : les supprimer. -->
+    <changeSet author="graal" id="updates-2026-10-21-sla-1-job">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="job" columnName="sla"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="job">
+            <column name="sla" type="TEXT"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="job" columnName="sla"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-2026-10-21-sla-2-workflow">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="workflow" columnName="sla"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="workflow">
+            <column name="sla" type="TEXT"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="workflow" columnName="sla"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-2026-10-21-sla-3-alert">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="sla_alert"/>
+            </not>
+        </preConditions>
+        <createTable tableName="sla_alert">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kind" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="target_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="alert_type" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="opened_at" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="sla_alert" columnNames="tenant_id, kind, target_id, alert_type" constraintName="pk_sla_alert"/>
+        <rollback>
+            <dropTable tableName="sla_alert"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Les statistiques et le suivi relisent les runs d'UNE cible sur une fenêtre de dates. -->
+    <changeSet author="graal" id="updates-2026-10-21-sla-4-index-run">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists indexName="idx_run_sla_window"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="run" indexName="idx_run_sla_window">
+            <column name="tenant_id"/>
+            <column name="job_id"/>
+            <column name="updated"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="run" indexName="idx_run_sla_window"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-2026-10-21-sla-5-index-workflow-run">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists indexName="idx_workflow_run_sla_window"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="workflow_run" indexName="idx_workflow_run_sla_window">
+            <column name="tenant_id"/>
+            <column name="workflow_id"/>
+            <column name="updated"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="workflow_run" indexName="idx_workflow_run_sla_window"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

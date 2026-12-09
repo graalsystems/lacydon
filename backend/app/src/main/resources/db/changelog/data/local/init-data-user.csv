@@ -1,0 +1,31 @@
+id;tenant_id;remote_user_id;username;password;firstname;lastname;email;created;updated;metadata
+0000-0000-0000-0000;graal-admin;;admin;***************;Admin;ADMIN;admin@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "key": "value"
+}'
+platform-demo-internal-god;platform-demo-internal;;god;***************;Root;User;root@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "key": "value"
+}'
+platform-demo-azure-god;platform-demo-azure;;god;***************;Root;User;root@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "key": "value"
+}'
+platform-demo-azure-spark;platform-demo-azure;;spark;***************;Root;User;spark@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "key": "value"
+}'
+platform-demo-hetzner-god;platform-demo-hetzner;;god;***************;Root;User;root@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "key": "value"
+}'
+platform-bka-internal-god;platform-bka-internal;1397fa9d-6b26-4710-af27-a27476f4f846;god;***************;Root;User;root@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "key": "value"
+}'
+c1d88d7d-6f22-4fa7-951f-868b01a2145d;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;;vdevillers;***************;Vincent;Devillers;vincent@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "key": "value"
+}'
+e9427abe-017f-4185-8bcb-9f6bd8c8d1ea-limited;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;;limited;***************;Limited;User;limited@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "key": "value"
+}'
+platform-arthur-internal-god;platform-arthur-internal;;god;***************;Root;User;root@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "key": "value"
+}'
+platform-issam-internal-god;platform-issam-internal;;god;***************;Root;User;root@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "key": "value"
+}'

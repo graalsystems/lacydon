@@ -1,0 +1,11 @@
+# Contexte web/ : `pnpm install --frozen-lockfile` reconstruit node_modules dans l'image ; ceux du
+# poste (liens pnpm, binaires d'une autre plate-forme) ne doivent pas y entrer.
+**/node_modules/
+**/dist/
+**/dist-e2e/
+**/.astro/
+**/.vite/
+**/playwright-report/
+**/test-results/
+**/coverage/
+**/*.tsbuildinfo

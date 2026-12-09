@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-billing-updates-0.3-paiement-manuel.xml">
+
+    <!-- Lot L01 (2026-10-10, ADR 0036) : le fournisseur de paiement MANUEL, celui qui tourne sans
+         service externe. Tout est ADDITIF : une table neuve, trois colonnes facultatives.
+
+         1. `sepa_mandate` : un mandat de prélèvement SEPA déclaré dans la console. La référence
+            unique de mandat (RUM) est tirée par `POST /stripe/create-setup-intent` (statut `pending`),
+            puis signée par `POST /paymentmethods` (statut `active` : titulaire, IBAN SCELLÉ par le
+            coffre du locataire, ADR 0015, quatre derniers caractères en clair pour l'affichage,
+            horodatage, X-Real-IP et User-Agent du signataire — la preuve du consentement), et
+            révoquée quand le moyen de paiement est supprimé (`revoked`, jamais effacée : c'est une
+            pièce). timestamptz d'emblée (ADR 0031).
+         2. `transaction.payment_reference` : la référence à porter en libellé du virement (le numéro
+            de facture), ou celle du mandat pour un prélèvement.
+         3. `invoice_item.total` : le montant de la ligne, que l'adaptateur écrivait et relisait sans
+            que la colonne ait jamais existé (la génération des factures n'avait jamais tourné). -->
+    <changeSet author="graal" id="billing-updates-0.3-sepa-mandate">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="sepa_mandate"/>
+            </not>
+        </preConditions>
+        <createTable tableName="sepa_mandate">
+            <column name="reference" type="VARCHAR(64)">
+                <constraints primaryKey="true" primaryKeyName="pk_sepa_mandate" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="payment_method_id" type="VARCHAR(255)"/>
+            <column name="status" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="holder_name" type="TEXT"/>
+            <!-- scellé (enc:v1:…), jamais en clair -->
+            <column name="iban" type="TEXT"/>
+            <column name="iban_last4" type="VARCHAR(4)"/>
+            <column name="signed_at" type="TIMESTAMPTZ"/>
+            <column name="signed_ip" type="VARCHAR(64)"/>
+            <column name="signed_user_agent" type="TEXT"/>
+            <column name="revoked_at" type="TIMESTAMPTZ"/>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="sepa_mandate" indexName="ix_sepa_mandate_tenant">
+            <column name="tenant_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="sepa_mandate"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="billing-updates-0.3-transaction-payment-reference">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="transaction" columnName="payment_reference"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="transaction">
+            <column name="payment_reference" type="VARCHAR(255)"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="transaction" columnName="payment_reference"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="billing-updates-0.3-invoice-item-total">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="invoice_item" columnName="total"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="invoice_item">
+            <column name="total" type="DECIMAL"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="invoice_item" columnName="total"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

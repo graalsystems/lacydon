@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.12-scim.xml">
+    <!-- 2026-11-16 (ADR 0121) : le provisionnement SCIM d'un locataire. Une ligne par locataire : l'EMPREINTE
+         SHA-256 (hex) de son jeton SCIM, jamais le jeton ; ses quatre derniers caractères (pour le reconnaître dans
+         la console) ; le fournisseur d'identité de liaison (alias Keycloak = identifiant du fournisseur, NULL : aucun
+         lien fédéré posé) ; les dates de création, de mise à jour, de rotation du jeton et de dernier usage.
+         token_hash NULL : la configuration existe (IdP choisi) mais SCIM n'est pas armé — aucun jeton accepté.
+         ADDITIF, et SANS ROLLBACK DESTRUCTIF (le rollback automatique d'un createTable serait un DROP TABLE). -->
+    <changeSet author="graal" id="updates-1.12-scim_configuration-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="scim_configuration"/>
+            </not>
+        </preConditions>
+        <createTable tableName="scim_configuration">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_scim_configuration" nullable="false"/>
+            </column>
+            <column name="token_hash" type="VARCHAR(64)"/>
+            <column name="token_last4" type="VARCHAR(4)"/>
+            <column name="identity_provider_id" type="VARCHAR(255)"/>
+            <!-- UTC, sans fuseau comme les autres colonnes de date (dette 9 de backend/CLAUDE.md) -->
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="token_rotated" type="${timestamp.type}"/>
+            <column name="last_used" type="${timestamp.type}"/>
+        </createTable>
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>

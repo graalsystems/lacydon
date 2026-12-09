@@ -1,0 +1,14 @@
+{
+  "name": "notification",
+  "license": "Apache-2.0",
+  "version": "0.0.0",
+  "scripts": {
+    "mjml": "mjml"
+  },
+  "private": true,
+  "dependencies": {
+  },
+  "devDependencies": {
+    "mjml-cli": "4.13.0"
+  }
+}

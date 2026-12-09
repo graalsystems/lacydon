@@ -1,0 +1,21 @@
+# TorchServe 0.12.0 (dernière version ; dépôt pytorch/serve ARCHIVÉ le 2025-08) et son
+# archiveur. Tout ce fichier se résout sur PyPI SEUL ; torch vient de l'index CPU de PyTorch
+# SEUL (torch.in -> torch.lock). Un index par paquet : pas de confusion de dépendances possible,
+# et chaque roue est de toute façon vérifiée par son sha256 (--require-hashes).
+torchserve==0.12.0
+torch-model-archiver==0.12.0
+# Importé par le worker Python de TorchServe (ts/utils/util.py : `import yaml`) mais ABSENT des
+# Requires-Dist de la roue torchserve 0.12.0 (psutil, Pillow, wheel, packaging seulement) : sans
+# lui, chaque worker meurt à l'import (« No module named 'yaml' ») et aucun modèle ne se charge.
+# Constaté le 2026-09-28 en rejouant le smoke hors Docker.
+pyyaml
+# Dépendances de torch 2.14.0+cpu (Requires-Dist de sa roue, mêmes bornes), résolues ici sur
+# PyPI parce que torch.lock est compilé en --no-deps. `pip check` au build vérifie qu'elles
+# satisfont torch. À relire à chaque changement de version de torch.
+filelock
+typing-extensions>=4.10.0
+setuptools>=77.0.3
+sympy>=1.13.3
+networkx>=2.5.1
+jinja2
+fsspec>=0.8.5

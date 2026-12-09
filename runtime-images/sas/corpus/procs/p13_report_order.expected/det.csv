@@ -1,0 +1,9 @@
+service$,nom$,salaire,part,anc,_BREAK_$
+RH,Denis,2800,0.193103448276,,
+RH,,2800,0.193103448276,,service
+Info,Alice,3000,0.206896551724,5,
+Info,Chloe,3500,0.241379310345,8,
+Info,,6500,0.448275862069,13,service
+Compta,Bruno,2500,0.172413793103,3,
+Compta,Emma,2700,0.186206896552,6,
+Compta,,5200,0.358620689655,9,service

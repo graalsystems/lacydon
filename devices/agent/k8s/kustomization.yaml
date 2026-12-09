@@ -1,0 +1,17 @@
+# Installation à la main (sans install.sh) : voir ../README.md, « Installer à la main ».
+#   envsubst < config.yaml > config.rendu.yaml   (puis le nommer ici à la place de config.yaml)
+#   k3s kubectl apply -k devices/agent/k8s/
+# L'image se tire PAR DIGEST : remplacer `digest:` par celui du dernier build (statut
+# tekton/runtime-edge-agent du commit, ou `crane digest registry.example.com/graal-runtime/edge-agent:<sha>`).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
+  - rbac.yaml
+  - config.yaml
+  - policy.yaml
+  - pvc.yaml
+  - deployment.yaml
+images:
+  - name: registry.example.com/graal-runtime/edge-agent
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

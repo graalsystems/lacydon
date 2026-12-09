@@ -1,0 +1,112 @@
+---
+title: Roles and permissions
+description: How rights are built, whom you give them to, how you take them back, and how to give your rights to an agent or a script.
+---
+
+The model holds in three objects: a **permission** is an elementary right, a **role** groups
+several of them, an **assignment** links a role to a holder on a resource.
+
+## Permissions
+
+A permission is written `<resource>/<action>`:
+
+```
+project/create   project/read
+bucket/read      bucket/edit
+run/create
+catalog/read
+experiment/create  experiment/read  experiment/edit
+```
+
+They are **elementary and non-negotiable**: this is what the API checks, call by call. A role that
+does not contain `run/create` does not start runs, whatever its name.
+
+## Roles
+
+A role is a named set of permissions. Those of a typical installation:
+
+| Role                   | What it allows, in one sentence                                                  |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| `Tenant Administrator` | Administer the tenant: users, groups, roles, assignments, identity providers     |
+| `Project Owner`        | Everything on **their** project: jobs, runs, buckets, secrets, project members   |
+| `Project Reader`       | Read **their** project without changing anything — the role you grant by default |
+| `Bucket Reader`        | Read the files of a bucket, with no right over the rest of the project           |
+
+The exact catalogue depends on your installation: `GET /roles` is authoritative, not this table.
+
+## Holders: three kinds, one model
+
+| Holder                     | What it is                                                                  | When to use it                                                                  |
+| -------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| **User**                   | A person                                                                    | The common case                                                                 |
+| **Group**                  | A set of people, often federated from your directory                        | A data team of 3 to 15: it is the only workable way not to name them one by one |
+| **Identity / application** | A non-human holder: the identity jobs run as, an AI agent's service account | Anything that is not somebody                                                   |
+
+**The point that matters**: an AI agent is not a separate category. It carries the rights it was
+granted, subject to the same checks, and is revoked like a user.
+
+## Granting a right
+
+```bash
+curl -s -X POST "$GRAAL_API/assignments" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Tenant: $TENANT" \
+  -H 'Content-Type: application/vnd.graal.systems.v1.assignment+json' \
+  -d '{"role_id":"<role>","principal_type":"group","principal_id":"<holder>",
+       "resource_type":"project","resource_id":"<resource>"}'
+```
+
+All five fields are required (otherwise `400 MISSING_PARAMETER`, naming the missing field):
+
+| Field            | Values                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------ |
+| `principal_type` | `user` (a person), `group` (a group), `client` (a run identity or an application)                |
+| `resource_type`  | `tenant`, `project`, `job`, `workflow`, `bucket`, `secret`, `infrastructure`, `workspace`, `datawarehouse`… |
+| `role_id`        | the id of a role from `GET /roles`                                                               |
+
+A common case: a project's run identity reads catalog tables by name with the `Catalog Reader` role
+(or `Catalog Contributor` to write them) on the **tenant** (`"resource_type":"tenant"`), and a
+secret with `Secret Reader` on that secret.
+
+:::caution[An assignment is made with a person's account]
+The API refuses an assignment made by an application (a machine token: a script's, Terraform's or
+an agent's). A person who holds the right to grant on the resource makes it.
+:::
+
+In the console this is the **Roles and assignments** screen, and revoking is a button on the
+assignment's row.
+
+## Taking it back
+
+**You revoke an assignment, never a role.** Deleting a role to take a right away from one person
+takes it away from everybody; that is the classic mistake.
+
+```bash
+curl -s -X DELETE "$GRAAL_API/assignments/<id>" \
+  -H "Authorization: Bearer $TOKEN" -H "X-Tenant: $TENANT"
+```
+
+## Giving rights to an agent or a script
+
+1. Create an **application** (`POST /applications`) — it carries machine credentials.
+2. Assign it the roles it needs, **on the relevant projects only**.
+3. Use its credentials, never yours.
+
+A script running with a person's token stops working the day that person leaves, and meanwhile
+grants itself all of that person's rights. That is true everywhere; here, there is an object made
+for it.
+
+This is also how the agents of graal Agentic Platform operate graal Data Platform: under a service
+account limited to one project (see [The two products](/en/docs/products)).
+
+## What the audit log records
+
+Every assignment placed or revoked, like every action taken with the rights it grants, is
+attributed to its actor, human or agent, in the audit log (see
+[security and governance](/en/docs/data-platform/security)).
+
+## Go further
+
+- [Secure a project](/en/docs/data-platform/guides/secure-project) — groups, minimal identity, secrets, revocation and audit, step by step
+- [Security and governance](/en/docs/data-platform/security)
+- [AI agents (MCP)](/en/docs/data-platform/mcp) — an agent's rights, and its guard rails
+- [Concepts and vocabulary](/en/docs/data-platform/concepts)

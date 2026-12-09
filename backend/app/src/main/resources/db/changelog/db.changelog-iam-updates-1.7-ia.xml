@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.7-ia.xml">
+
+    <!-- 2026-10-10 (ADR 0080) : les droits du contexte ai.
+         /llm/use (appeler la passerelle au compte d'un projet), /llm/read (son budget et son journal),
+         /llm/admin (fournisseurs, modèles, budgets sur le locataire ; clés sur le projet) ;
+         /rag/read, /rag/write, /rag/admin (index d'un projet) ;
+         /agent/read (le fil des appels d'agents), /agent/admin (politiques d'agent) ;
+         /approval/read, /approval/decide (les validations humaines).
+         Project Owner : /llm/*, /rag/*, /approval/*, /agent/read sur SON projet ; Project Contributor :
+         /llm/use, /llm/read, /rag/read, /rag/write ; Project Reader : /llm/read, /rag/read ; Tenant
+         Developer : /llm/use ; Tenant Privileged : tout ; Tenant Administrator l'a déjà (/*).
+         Tenant Member : rien. Contexte graal, additif, comme iam-updates-1.4. -->
+    <changeSet author="graal" id="update-1.7-ia-data-permission" context="graal">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/update-1.5-data-permission.csv"
+                quotchar="'"
+                separator=";"
+                tableName="permission">
+            <column name="role_id" type="STRING"/>
+            <column name="permission" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+</databaseChangeLog>

@@ -1,0 +1,206 @@
+{{- if .Values.yarnBridge.enabled }}
+---
+# Pont YARN (ADR 0054) : un ResourceManager et un historique MapReduce ÉMULÉS (serveur RPC de Hadoop 3.4.3,
+# SASL TOKEN seulement). Une application soumise devient un run graal, créé par graal-api sous l'identité du
+# jeton de pont. Aucun droit Kubernetes (jeton non monté), aucun identifiant vers graal-api.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "graal.fullname" . }}-yarn-bridge
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "yarn-bridge") | nindent 4 }}
+  annotations:
+    # La clé YARN_BRIDGE_TOKEN_KEY vient de graal-app-secrets : posée ou tournée au coffre, le pont doit
+    # redémarrer avec graal-api, sinon les deux signent avec des clés différentes (dev, 2026-10-23).
+    {{- include "graal.secretAutoReload" . | nindent 4 }}
+spec:
+  # Une réplique : les identifiants d'application sont tirés d'un horodatage de démarrage.
+  replicas: 1
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "graal.selectorLabels" (dict "ctx" . "component" "yarn-bridge") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "graal.labels" (dict "ctx" . "component" "yarn-bridge") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Values.wiring.workloadServiceAccount }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        {{- include "graal.podSecurityContext" (dict "ctx" . "uid" 10001) | nindent 8 }}
+      containers:
+        - name: yarn-bridge
+          image: {{ include "graal.image" (dict "ctx" . "img" .Values.yarnBridge.image "name" "yarn-bridge") }}
+          imagePullPolicy: {{ .Values.yarnBridge.image.pullPolicy }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: rm
+              containerPort: {{ .Values.yarnBridge.rmPort }}
+              protocol: TCP
+            - name: history
+              containerPort: {{ .Values.yarnBridge.historyPort }}
+              protocol: TCP
+            - name: scheduler
+              containerPort: {{ .Values.yarnBridge.schedulerPort }}
+              protocol: TCP
+            - name: nodes
+              containerPort: {{ .Values.yarnBridge.nodesPort }}
+              protocol: TCP
+          env:
+            - name: GRAAL_API_INTERNAL_URL
+              value: {{ .Values.api.internalUrl | default (printf "http://%s-api-svc.%s.svc" (include "graal.fullname" .) .Release.Namespace) | quote }}
+            - name: GRAAL_YARN_BRIDGE_PORT
+              value: {{ .Values.yarnBridge.rmPort | quote }}
+            - name: GRAAL_YARN_HISTORY_PORT
+              value: {{ .Values.yarnBridge.historyPort | quote }}
+            - name: GRAAL_YARN_SCHEDULER_PORT
+              value: {{ .Values.yarnBridge.schedulerPort | quote }}
+            - name: GRAAL_YARN_NODES_PORT
+              value: {{ .Values.yarnBridge.nodesPort | quote }}
+            - name: GRAAL_YARN_SCHEDULER_ADDRESS
+              value: {{ printf "%s-yarn-bridge.%s.svc:%v" (include "graal.fullname" .) .Release.Namespace .Values.yarnBridge.schedulerPort | quote }}
+            - name: GRAAL_YARN_MAX_CONTAINERS
+              value: {{ .Values.yarnBridge.maxContainers | quote }}
+            - name: GRAAL_YARN_MAX_MEMORY_MB
+              value: {{ .Values.yarnBridge.maxContainerMemoryMb | quote }}
+            - name: GRAAL_YARN_MAX_VCORES
+              value: {{ .Values.yarnBridge.maxContainerVcores | quote }}
+            # Absente : le pont écoute et refuse chaque appel en le disant (pod sain, fonction coupée).
+            - name: GRAAL_YARN_TOKEN_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: YARN_BRIDGE_TOKEN_KEY, optional: true }
+          {{- if .Values.probes.enabled }}
+          startupProbe:
+            tcpSocket: { port: rm }
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket: { port: rm }
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            tcpSocket: { port: rm }
+            periodSeconds: 20
+            failureThreshold: 6
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: home
+              mountPath: /home/graal
+          resources:
+            {{- toYaml .Values.yarnBridge.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }
+        - name: home
+          emptyDir: { sizeLimit: 64Mi }
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "graal.fullname" . }}-yarn-bridge
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "yarn-bridge") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: rm
+      port: {{ .Values.yarnBridge.rmPort }}
+      targetPort: rm
+      protocol: TCP
+    - name: history
+      port: {{ .Values.yarnBridge.historyPort }}
+      targetPort: history
+      protocol: TCP
+    - name: scheduler
+      port: {{ .Values.yarnBridge.schedulerPort }}
+      targetPort: scheduler
+      protocol: TCP
+    - name: nodes
+      port: {{ .Values.yarnBridge.nodesPort }}
+      targetPort: nodes
+      protocol: TCP
+  selector:
+    {{- include "graal.selectorLabels" (dict "ctx" . "component" "yarn-bridge") | nindent 4 }}
+{{- with .Values.yarnBridge.exposure }}
+{{- if .type }}
+{{- if not (has .type (list "NodePort" "LoadBalancer" "TransportServer")) }}
+{{- fail "yarnBridge.exposure.type : NodePort, LoadBalancer ou TransportServer (vide = interne seulement)" }}
+{{- end }}
+{{- if eq .type "TransportServer" }}
+{{- if not (and .transportServer.rmListener .transportServer.historyListener) }}
+{{- fail "yarnBridge.exposure.transportServer : rmListener et historyListener (listeners TCP de la GlobalConfiguration NGINX, posés par l'infra)" }}
+{{- end }}
+{{- range $role, $port := dict "rm" $.Values.yarnBridge.rmPort "history" $.Values.yarnBridge.historyPort }}
+---
+# ADR 0105, lot H11 : le client Hadoop joint le pont par un listener TCP DÉDIÉ du contrôleur NGINX (un par port ;
+# la GlobalConfiguration qui les déclare est de l'infra, cluster). RM et historique SEULEMENT ; SASL TOKEN
+# obligatoire. Pas de TLS ajouté ici : Hadoop RPC chiffre par SASL (`hadoop.rpc.protection`) côté client.
+apiVersion: k8s.nginx.org/v1
+kind: TransportServer
+metadata:
+  name: {{ include "graal.fullname" $ }}-yarn-bridge-{{ $role }}
+  namespace: {{ $.Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" $ "component" "yarn-bridge") | nindent 4 }}
+spec:
+  {{- with $.Values.yarnBridge.exposure.transportServer.ingressClassName }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  listener:
+    name: {{ ternary $.Values.yarnBridge.exposure.transportServer.rmListener $.Values.yarnBridge.exposure.transportServer.historyListener (eq $role "rm") }}
+    protocol: TCP
+  upstreams:
+    - name: {{ $role }}
+      service: {{ include "graal.fullname" $ }}-yarn-bridge
+      port: {{ $port }}
+  action:
+    pass: {{ $role }}
+{{- end }}
+{{- else }}
+---
+# Exposition hors du cluster d'un client Hadoop (ADR 0054) : RM et historique SEULEMENT, jamais l'ordonnanceur
+# ni le guichet des NodeManagers (internes au cluster). SASL TOKEN obligatoire sur les deux ports.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "graal.fullname" $ }}-yarn-bridge-external
+  namespace: {{ $.Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" $ "component" "yarn-bridge") | nindent 4 }}
+spec:
+  type: {{ .type }}
+  ports:
+    - name: rm
+      port: {{ $.Values.yarnBridge.rmPort }}
+      targetPort: rm
+      protocol: TCP
+      {{- if eq .type "NodePort" }}
+      nodePort: {{ .rmNodePort }}
+      {{- end }}
+    - name: history
+      port: {{ $.Values.yarnBridge.historyPort }}
+      targetPort: history
+      protocol: TCP
+      {{- if eq .type "NodePort" }}
+      nodePort: {{ .historyNodePort }}
+      {{- end }}
+  selector:
+    {{- include "graal.selectorLabels" (dict "ctx" $ "component" "yarn-bridge") | nindent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

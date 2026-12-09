@@ -1,0 +1,511 @@
+openapi: 3.0.0
+info:
+  title: Tenant API
+  description: Tenant API
+  contact:
+    email: abc@layer.fr
+  license:
+    name: Proprietary
+  version: 0.0.1
+
+tags:
+  - name: tenant
+
+paths:
+
+  /tenants:
+    get:
+      tags:
+        - tenant
+      summary: Retrieve all tenants
+      operationId: findTenants
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.tenant+json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Tenant"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    post:
+      tags:
+        - tenant
+      summary: Create a tenant
+      operationId: createTenant
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      requestBody:
+        description: The tenant to be created
+        required: true
+        content:
+          application/vnd.graal.systems.v1.tenant+json:
+            schema:
+              $ref: "#/components/schemas/Tenant"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.tenant+json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /tenants/{tenantId}?attribute=realm:
+    get:
+      tags:
+        - tenant
+      summary: Find realm by tenant id
+      operationId: findRealmByTenantId
+      parameters:
+        - name: tenantId
+          in: path
+          description: Id of the tenant
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.tenant+json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        400:
+          description: Bad Request
+        404:
+          description: Tenant not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /tenants/{tenantId}:
+    get:
+      tags:
+        - tenant
+      summary: Find tenant by Id
+      operationId: findTenantById
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: tenantId
+          in: path
+          description: Id of the tenant
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.tenant+json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        400:
+          description: Bad Request
+        404:
+          description: Tenant not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    delete:
+      tags:
+        - tenant
+      operationId: deleteTenantById
+      summary: Delete a tenant by its id
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: tenantId
+          in: path
+          description: Id of the Tenant
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        400:
+          description: Bad Request
+        404:
+          description: Tenant not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    patch:
+      tags:
+        - tenant
+      summary: Update a tenant
+      operationId: updateTenant
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: tenantId
+          in: path
+          description: Id of the Tenant
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      requestBody:
+        description: The patch
+        required: true
+        content:
+          application/json-patch+json;charset=UTF-8:
+            schema:
+              type: array
+              items:
+                $ref: "common-v100.yaml#/components/schemas/Patch"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.tenant+json:
+              schema:
+                $ref: "#/components/schemas/Tenant"
+        400:
+          description: Bad Request
+        404:
+          description: Tenant not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /tenants/{tenantId}/storage:
+    post:
+      tags:
+        - tenant
+      summary: Reprovision the object storage of an existing tenant
+      description: >-
+        Platform administrator only. Creates the tenant's buckets and storage credentials when they
+        are missing, keeps those that work (running jobs hold them), seals the credentials, and
+        refuses a bucket owned by someone else. Idempotent and synchronous; the returned tenant has
+        its secrets masked.
+      operationId: reprovisionTenantStorage
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: tenantId
+          in: path
+          description: Id of the tenant
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '200':
+          description: Storage provisioned; the tenant, secrets masked
+          content:
+            application/vnd.graal.systems.v1.tenant+json:
+              schema:
+                $ref: '#/components/schemas/Tenant'
+        '400':
+          description: "Bad Request: no storage adapter configured (TENANT_CONFIGURATION_ERROR), or a bucket owned by someone else (ILLEGAL_OPERATION)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Tenant not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '405':
+          description: Method Not Allowed
+        '500':
+          description: Internal Server Error
+security:
+  - internal:
+    - openid
+    - profile
+
+components:
+  securitySchemes:
+    internal:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: http://localhost
+          scopes:
+            openid: openid
+            profile: profile
+
+  schemas:
+
+    Tenant:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        sku:
+          type: string
+        email:
+          type: string
+        realm:
+          type: string
+        description:
+          type: string
+        created:
+          type: string
+          format: "date-time"
+        updated:
+          type: string
+          format: "date-time"
+        metadata:
+          type: object
+          additionalProperties:
+            type: object

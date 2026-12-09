@@ -1,0 +1,4 @@
+id;type;name;description;created;updated;metadata
+0000-0000-0000-0047;internal;Catalog Owner;Catalog Owner;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0048;internal;Catalog Contributor;Catalog Contributor;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0049;internal;Catalog Reader;Catalog Reader;2021-05-06T17:30:00;2021-05-06T17:30:00;{}

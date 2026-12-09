@@ -1,0 +1,111 @@
+{{- if .Values.site.enabled }}
+---
+# Site public (`graal.systems`). C'est du statique servi par nginx non-root :
+# aucune ConfigMap, aucun secret, aucune variable d'environnement — tout ce qui
+# varie d'un environnement à l'autre est déjà dans l'image, parce qu'un site
+# statique est construit, pas configuré.
+#
+# Conséquence voulue : rien à rendre au démarrage, donc rien qui puisse être
+# rendu de travers. La seule chose que l'image lit au démarrage est le quota CPU
+# du cgroup, pour son nombre de workers.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "graal.fullname" . }}-site
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "site") | nindent 4 }}
+spec:
+  replicas: {{ .Values.site.replicaCount }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "graal.selectorLabels" (dict "ctx" . "component" "site") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "graal.labels" (dict "ctx" . "component" "site") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Values.wiring.workloadServiceAccount }}
+      terminationGracePeriodSeconds: 15
+      # Le site ne parle à AUCUN service du namespace. Les liens de service
+      # injecteraient une trentaine de variables inutiles, dont des `GRAAL_*`
+      # que l'entrypoint de l'image chercherait à substituer.
+      enableServiceLinks: false
+      # nginx-unprivileged tourne en uid 101 (`USER 101` dans
+      # web/apps/site/docker/Dockerfile).
+      securityContext:
+        {{- include "graal.podSecurityContext" (dict "ctx" . "uid" 101) | nindent 8 }}
+      # Un site statique n'a besoin d'aucun jeton d'API : le monter serait une
+      # surface d'attaque offerte sans contrepartie.
+      automountServiceAccountToken: false
+      containers:
+        - name: site
+          image: {{ include "graal.image" (dict "ctx" . "img" .Values.site.image "name" "site") }}
+          imagePullPolicy: {{ .Values.site.image.pullPolicy }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.site.port }}
+              protocol: TCP
+          {{- if .Values.probes.enabled }}
+          # `/healthz` est un `return 200` de la conf nginx : il ne dépend
+          # d'aucun fichier du site, donc il ne peut pas répondre vert sur une
+          # image dont le contenu manquerait.
+          # Le démarrage est porté par la startupProbe (60 s au plus) : readiness et liveness
+          # n'interviennent qu'après elle (check-rendered.py exige les trois sondes, 2026-10-06).
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 6
+          {{- end }}
+          volumeMounts:
+            # Rootfs en lecture seule : nginx écrit son pid, ses caches et la
+            # conf rendue par envsubst dans /tmp, et nulle part ailleurs.
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            {{- toYaml .Values.site.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 32Mi
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "graal.fullname" . }}-site-svc
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "site") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "graal.selectorLabels" (dict "ctx" . "component" "site") | nindent 4 }}
+{{- end }}

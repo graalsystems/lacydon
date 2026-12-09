@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-05-run-metric.xml">
+
+    <!-- 2026-11-05, ADR 0111 : les mesures d'un run (posées par la plateforme et déclarées par le run, ligne
+         GRAAL_RUN_METRICS). Table ADDITIVE, une ligne par (run, nom, dimensions). `dims` est un jsonb dont les clés
+         sont rangées dans l'ordre canonique : deux émetteurs qui ne les rangent pas pareil parlent du même point.
+         Purge planifiée à 400 jours sur `at` (RunRetentionSweeper), et avec le job, le run ou le locataire.
+         timestamptz d'emblée (ADR 0031). Rollback : supprimer la table. -->
+    <changeSet author="graal" id="updates-2026-11-05-run-metric">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="run_metric"/>
+            </not>
+        </preConditions>
+        <createTable tableName="run_metric">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="job_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="run_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="dims" type="JSONB" defaultValue="{}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="value" type="DOUBLE PRECISION">
+                <constraints nullable="false"/>
+            </column>
+            <column name="unit" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="at" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="run_metric" columnNames="tenant_id, run_id, name, dims" constraintName="pk_run_metric"/>
+        <createIndex tableName="run_metric" indexName="ix_run_metric_job_name">
+            <column name="tenant_id"/>
+            <column name="job_id"/>
+            <column name="name"/>
+            <column name="at"/>
+        </createIndex>
+        <createIndex tableName="run_metric" indexName="ix_run_metric_at">
+            <column name="at"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="run_metric"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

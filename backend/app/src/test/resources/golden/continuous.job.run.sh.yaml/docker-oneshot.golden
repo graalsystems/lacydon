@@ -1,0 +1,38 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-run-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  run.sh: |-
+    #!/bin/bash
+    if [ -f /workspace/secrets/unseal.properties ]; then
+      COUNT=0
+      while IFS= read -r LINE || [ -n "$LINE" ]; do
+        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
+        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+        case "$LINE" in *=*) ;; *) continue ;; esac
+        NAME=${LINE%%=*}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        export "$NAME=${LINE#*=}"
+        COUNT=$((COUNT + 1))
+      done < /workspace/secrets/unseal.properties
+      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+    fi
+    if [ -d /var/run/graal-connection-tokens ]; then
+      for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
+        [ -f "$GRAAL_TOKEN_FILE" ] || continue
+        NAME=${GRAAL_TOKEN_FILE##*/}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        IFS= read -r VALUE < "$GRAAL_TOKEN_FILE" || [ -n "$VALUE" ] || continue
+        export "$NAME=$VALUE"
+      done
+      unset GRAAL_TOKEN_FILE VALUE
+    fi
+    python -m traitement "$@"

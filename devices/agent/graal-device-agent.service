@@ -1,0 +1,37 @@
+# Unité systemd de l'agent d'enrôlement graal (ADR 0027).
+# Remplace graal-register.service du legacy, qui lançait un script depuis une clé USB
+# (/media/usb-drive/…) : l'agent est installé sur le système, sa configuration dans
+# /etc/graal/device-agent.env (modèle : device-agent.env.example), son état dans /var/lib/graal-device.
+#
+#   install -m 0755 graal-device-agent.sh /usr/local/bin/graal-device-agent.sh
+#   install -m 0644 graal-device-agent.service /etc/systemd/system/graal-device-agent.service
+#   systemctl daemon-reload && systemctl enable --now graal-device-agent.service
+#   journalctl -u graal-device-agent.service      # ce qu'il a fait (aucun secret n'y est écrit)
+[Unit]
+Description=graal : enrôlement du device et déclaration de son cluster
+Documentation=https://graal.systems
+# Le tunnel WireGuard (graal-api doit joindre l'apiserver par lui) et le k3s local.
+Wants=network-online.target
+After=network-online.target k3s.service wg-quick@wg0.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/graal/device-agent.env
+# `run` : enrôle si besoin, renouvelle le jeton du kubeconfig, repose la cible. Idempotent.
+ExecStart=/usr/local/bin/graal-device-agent.sh run
+# Réseau pas encore prêt, API momentanément injoignable : on réessaie.
+Restart=on-failure
+RestartSec=30s
+# Durcissement : l'agent n'écrit que son état et lit sa configuration.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/graal-device
+StateDirectory=graal-device
+StateDirectoryMode=0700
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

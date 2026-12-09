@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.5-experiences-projet.xml">
+
+    <!-- 2026-10-10 (ADR 0042, F7.1) : les rôles de PROJET ne portaient AUCUN droit d'expérience. Les
+         expériences, le suivi MLflow d'un run et le registre de modèles se contrôlent pourtant sur le
+         projet (/experiment/* du projet, proxy et API) : un Project Owner ne pouvait ni créer une
+         expérience dans son projet, ni y enregistrer un modèle ; seuls le Tenant Privileged et le Tenant
+         Administrator le pouvaient. Project Owner /experiment/* ; Project Contributor read, create, edit ;
+         Project Reader read. Identifiants dans une plage propre (0000-0000-0042-*) : loadUpdateData est
+         clé sur `id`, une collision avec un autre lot écraserait une ligne sans un mot. Additif. -->
+    <changeSet author="graal" id="update-1.5-experiences-projet-data-permission" context="graal">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/update-1.5-experiences-projet-data-permission.csv"
+                quotchar="'"
+                separator=";"
+                tableName="permission">
+            <column name="role_id" type="STRING"/>
+            <column name="permission" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+</databaseChangeLog>

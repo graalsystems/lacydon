@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-09-kerberos-user-principals.xml">
+
+    <!-- 2026-11-09, lot KG2b (ADR 0114, addendum) : les principaux d'UTILISATEUR d'un KDC géré. La colonne `kind`
+         existe depuis KG1 (run | service) et reçoit désormais `user`. `user_subject` = le `sub` du jeton de
+         l'utilisateur à qui le nom est FIGÉ ; unique par KDC (un utilisateur, un nom ; un nom n'a jamais deux `sub` :
+         l'unicité (kdc_id, name) de KG1 le garantit). `retired` : un principal d'utilisateur supprimé par
+         l'administrateur est RÉVOQUÉ — il reste en base, hors de la liste du KDC, et son utilisateur ne reçoit plus
+         de certificat (409 KERBEROS_USER_REVOKED) ; aucune route ne le rétablit dans ce lot.
+         Colonnes ADDITIVES, nulle ou fausse par défaut : aucune ligne existante ne change. Rollback : les retirer. -->
+    <changeSet author="graal" id="updates-2026-11-09-kerberos-user-principals">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="kerberos_principal" columnName="user_subject"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="kerberos_principal">
+            <column name="user_subject" type="VARCHAR(255)"/>
+            <column name="retired" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <addUniqueConstraint tableName="kerberos_principal" columnNames="kdc_id, user_subject" constraintName="uq_kerberos_principal_subject"/>
+        <rollback>
+            <dropUniqueConstraint tableName="kerberos_principal" constraintName="uq_kerberos_principal_subject"/>
+            <dropColumn tableName="kerberos_principal" columnName="retired"/>
+            <dropColumn tableName="kerberos_principal" columnName="user_subject"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Revue sécurité du 2026-11-09 : le nom d'un utilisateur est figé au niveau du LOCATAIRE, pas du KDC — un KDC
+         supprimé puis recréé reprend le même realm par défaut, et les ACL écrites par nom en aval (HDFS, Ranger, Trino)
+         changeraient sinon de titulaire. Une ligne par (locataire, nom) et par (locataire, sub), jamais effacée avec
+         le KDC. Table ADDITIVE. Rollback : la supprimer. -->
+    <changeSet author="graal" id="updates-2026-11-09-kerberos-user-binding">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="kerberos_user_binding"/>
+            </not>
+        </preConditions>
+        <createTable tableName="kerberos_user_binding">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_subject" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="kerberos_user_binding" columnNames="tenant_id, name" constraintName="pk_kerberos_user_binding"/>
+        <addUniqueConstraint tableName="kerberos_user_binding" columnNames="tenant_id, user_subject" constraintName="uq_kerberos_user_binding_subject"/>
+        <rollback>
+            <dropTable tableName="kerberos_user_binding"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -1,0 +1,25 @@
+# Miroir local de ce que la plateforme hôte (socle de locataire + chart deploy/graal-runtime)
+# fournit à graal. Labels PSA identiques à ceux de ses namespaces de locataire.
+# graal     : plateforme (graal-api, lowcode…)
+# graal-run : workloads utilisateurs lancés par le scheduler (jobs, workspaces)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: graal
+  labels:
+    app.kubernetes.io/part-of: graal
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: graal-run
+  labels:
+    app.kubernetes.io/part-of: graal
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

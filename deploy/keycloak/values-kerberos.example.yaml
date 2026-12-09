@@ -1,0 +1,36 @@
+# deploy/keycloak — SURCOUCHE d'exemple : SSO Windows par SPNEGO (lot K7, ADR 0114 décision 7).
+# INSTALLATION MONO-LOCATAIRE SEULEMENT, jamais en SaaS (dev et prod de graal ne l'empilent pas).
+# À empiler sur votre profil (vanilla, OpenShift…) :
+#   helm upgrade --install graal-keycloak deploy/keycloak --namespace graal \
+#     -f values-vanilla.example.yaml -f values-kerberos.example.yaml
+# Rendu contrôlé par deploy/check-charts.sh (13e couche) ; parcours prouvé en Docker par dev/smoke/sso-spnego.sh.
+# Guide : docs/guides/sso-windows-mono-locataire.md (§4).
+#
+# AVANT, dans le namespace, VOUS créez le Secret de la keytab (jamais dans git, jamais rendu par le chart) :
+#   kubectl -n graal create secret generic graal-keycloak-kerberos --from-file=http.keytab=./http.keytab
+# Le principal de la keytab est HTTP/<hostname>@<REALM> (hostname = l'hôte d'identité de ce chart).
+
+global:
+  graal:
+    kerberos:
+      enabled: true
+      keytabSecretName: graal-keycloak-kerberos
+      keytabKey: http.keytab
+      # Chemin à saisir dans le fournisseur Kerberos (ou LDAP + Kerberos) de Keycloak :
+      #   /opt/keycloak/kerberos/http.keytab
+      # Le krb5.conf de la JVM (aucun secret) ; ou `krb5ConfigMapName` pour une ConfigMap que vous fournissez.
+      krb5Conf: |
+        [libdefaults]
+          default_realm = CORP.EXAMPLE.COM
+          dns_lookup_kdc = false
+          dns_canonicalize_hostname = false
+          rdns = false
+          permitted_enctypes = aes256-cts-hmac-sha1-96 aes128-cts-hmac-sha1-96
+        [realms]
+          CORP.EXAMPLE.COM = {
+            kdc = dc1.corp.example.com
+            kdc = dc2.corp.example.com
+          }
+        [domain_realm]
+          .corp.example.com = CORP.EXAMPLE.COM
+          corp.example.com = CORP.EXAMPLE.COM

@@ -1,0 +1,6 @@
+# Operations de merged.yaml qu'AUCUN routeur de graal-api ne sert avec les drapeaux par defaut :
+# elles repondent 501 feature_disabled par le repli du contrat (ContractFallbackRouting), jamais 404.
+# Fige par OpenApiContractCoverageTest (module app). Cette liste NE PEUT QUE BAISSER :
+#   - une operation qui perd son routeur fait echouer le test ;
+#   - une operation qui gagne un routeur doit etre retiree d'ici (CONTRACT_COVERAGE_UPDATE=true).
+# Une ligne = une operation, telle que le contrat l'ecrit : METHODE chemin operationId.

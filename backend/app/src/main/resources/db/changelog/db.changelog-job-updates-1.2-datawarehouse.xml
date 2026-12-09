@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.2-datawarehouse.xml">
+
+    <!--
+    ADR 0020 §3 / ADR 0021 D-O12 (2026-10-01) : un entrepôt `trino` est un SCHÉMA du Trino de la
+    plateforme. Il n'a ni infrastructure (aucun déploiement), ni identité, ni compte
+    d'administration (graal-api s'authentifie lui-même auprès de Trino). Ces quatre colonnes étaient
+    NOT NULL, et le contrat ne les exige pas : `POST /datawarehouses` de type trino sortait en
+    500 « Value for parameter infrastructure_id must not be null » (mesuré sur la pile locale).
+    Additif : on relâche une contrainte, aucune donnée n'est modifiée.
+    -->
+    <changeSet author="graal" id="updates-1.2-datawarehouse-nullable-engine-columns">
+        <dropNotNullConstraint tableName="datawarehouse" columnName="infrastructure_id" columnDataType="VARCHAR(255)"/>
+        <dropNotNullConstraint tableName="datawarehouse" columnName="identity_id" columnDataType="VARCHAR(255)"/>
+        <dropNotNullConstraint tableName="datawarehouse" columnName="username" columnDataType="VARCHAR(255)"/>
+        <dropNotNullConstraint tableName="datawarehouse" columnName="password" columnDataType="VARCHAR(255)"/>
+        <rollback/>
+    </changeSet>
+
+</databaseChangeLog>

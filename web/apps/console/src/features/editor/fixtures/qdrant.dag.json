@@ -1,0 +1,154 @@
+{
+  "id": "qdrant",
+  "tasks": [
+    {
+      "id": "notices",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "lac",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "structure": [
+          {
+            "name": "id",
+            "type": "str"
+          },
+          {
+            "name": "titre",
+            "type": "str"
+          },
+          {
+            "name": "emb",
+            "type": "str"
+          }
+        ],
+        "object": {
+          "type": "csv",
+          "header": true,
+          "path": "brut/notices.csv"
+        }
+      }
+    },
+    {
+      "id": "collection",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "qdrant",
+        "connector": {
+          "type": "qdrant",
+          "options": {
+            "connection": "0e1d3c4b-5a69-4788-9a0b-1c2d3e4f5061"
+          }
+        },
+        "structure": [
+          {
+            "name": "id",
+            "type": "str"
+          },
+          {
+            "name": "titre",
+            "type": "str"
+          },
+          {
+            "name": "lang",
+            "type": "str"
+          },
+          {
+            "name": "vector",
+            "type": "vector"
+          }
+        ],
+        "object": {
+          "type": "qdrant",
+          "collection": "docs",
+          "with_vectors": true,
+          "fields": ["titre", "lang"],
+          "filter": {
+            "type": "and",
+            "conditions": [
+              {
+                "type": "equal",
+                "left": "lang",
+                "right": "fr"
+              },
+              {
+                "type": "not_null",
+                "left": "titre"
+              }
+            ]
+          },
+          "limit": 1000
+        }
+      }
+    },
+    {
+      "id": "vecteurs",
+      "type": "cast",
+      "dependency": ["notices"],
+      "params": {
+        "columns": [
+          {
+            "name": "emb",
+            "type": "vector"
+          }
+        ]
+      }
+    },
+    {
+      "id": "export",
+      "type": "write",
+      "dependency": ["collection"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "lac",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "object": {
+          "type": "parquet",
+          "mode": "overwrite",
+          "path": "curated/docs-fr"
+        }
+      }
+    },
+    {
+      "id": "indexer",
+      "type": "write",
+      "dependency": ["vecteurs"],
+      "params": {
+        "type": "qdrant",
+        "connector": {
+          "type": "qdrant",
+          "options": {
+            "connection": "0e1d3c4b-5a69-4788-9a0b-1c2d3e4f5061"
+          }
+        },
+        "object": {
+          "type": "qdrant",
+          "collection": "docs",
+          "id_column": "id",
+          "vector_column": "emb",
+          "dimension": 384,
+          "distance": "Dot",
+          "replication_factor": 2,
+          "mode": "overwrite",
+          "payload": ["titre"]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "id": "dag1",
+  "tasks": [
+    {
+      "id": "task1",
+      "type": "read",
+      "params": {
+        "type": "file",
+        "object": {
+          "header": true,
+          "delimiter": ";",
+          "type": "csv",
+          "path": "/mnt/data/postes-publics-bibliotheques"
+        },
+        "connector": {
+          "type": "local"
+        },
+        "structure": [
+          {
+            "name": "identifiant",
+            "type": "int32"
+          },
+          {
+            "name": "tri",
+            "type": "int32"
+          },
+          {
+            "name": "etablissement",
+            "type": "str"
+          },
+          {
+            "name": "type_poste",
+            "type": "str"
+          },
+          {
+            "name": "nombre_ordinateurs",
+            "type": "int64"
+          },
+          {
+            "name": "position",
+            "type": "str"
+          }
+        ]
+      }
+    },
+    {
+      "id": "task2",
+      "type": "write",
+      "dependency": ["task1"],
+      "params": {
+        "type": "file",
+        "object": {
+          "header": true,
+          "type": "csv",
+          "path": "/mnt/result/data"
+        },
+        "connector": {
+          "type": "local"
+        }
+      }
+    }
+  ]
+}

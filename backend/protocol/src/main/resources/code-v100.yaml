@@ -1,0 +1,3299 @@
+openapi: 3.0.0
+info:
+  title: Code API
+  description: Code API
+  contact:
+    email: abc@layer.fr
+  license:
+    name: Proprietary
+  version: 0.0.1
+
+tags:
+  - name: message
+
+paths:
+
+  /code?download:
+    post:
+      tags:
+        - code
+      summary: Download code
+      operationId: downloadCode
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                filename:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: source
+          in: query
+          required: true
+          explode: false
+          schema:
+            type: string
+        - name: destination
+          in: query
+          required: true
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        200:
+          description: Successful operation
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /code?verify:
+    post:
+      tags:
+        - code
+      summary: Verify code
+      operationId: verifyCode
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                filename:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: source
+          in: query
+          required: true
+          explode: false
+          schema:
+            type: string
+        - name: destination
+          in: query
+          required: true
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        200:
+          description: Successful operation
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /tasks/actions:
+    get:
+      tags:
+        - tasks
+      summary: Get Tasks
+      description: Get the list of all available tasks.
+      operationId: findTasks
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get All Templates Templates Get
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: string
+    post:
+      tags:
+        - tasks
+      summary: Do task
+      operationId: applyTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              title: request
+              type: object
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        400:
+          description: "Bad Request: invalid action, language or DAG (codes TASK_ACTION_INVALID, WRONG_TYPE_PARAMETER, MISSING_PARAMETER, INVALID_DEFINITION)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        200:
+          description: "type code: the archive of the generated code (application/zip); type verify: the verification report (application/json)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LowCodeVerifyReport'
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /templates:
+    get:
+      tags:
+        - marketplace
+      summary: Get templates
+      description: Get the list of all available templates.
+      operationId: findTemplates
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get All Templates Templates Get
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: string
+
+  /templates/{name}/versions:
+    get:
+      tags:
+        - marketplace
+      summary: Get template versions
+      description: Get the list of all available versions for a template.
+      operationId: findTemplateVersions
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - required: true
+          schema:
+            title: Name
+            type: string
+          name: name
+          in: path
+      responses:
+        404:
+          description: "Not Found: no such template (code TEMPLATE_NOT_FOUND)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get Template Versions Templates  Name  Versions Get
+                type: array
+                items:
+                  type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+  /templates/{name}/versions/{version}:
+    get:
+      tags:
+        - marketplace
+      summary: Get template metadata
+      description: Get all the metadata from a template.
+      operationId: findTemplateMetadata
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - required: true
+          schema:
+            title: Name
+            type: string
+          name: name
+          in: path
+        - required: true
+          schema:
+            title: Version
+            type: string
+          name: version
+          in: path
+      responses:
+        404:
+          description: "Not Found: no such template or version (code TEMPLATE_NOT_FOUND)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        200:
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LowCodeTemplateMetadata'
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+  /renders/{name}/versions/{version}:
+    post:
+      tags:
+        - marketplace
+      summary: Generate dag from a template
+      description: Generates the dag of a given template and fills it with parameters.
+      operationId: GenerateTemplate
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - required: true
+          schema:
+            title: Name
+            type: string
+          name: name
+          in: path
+        - required: true
+          schema:
+            title: Version
+            type: string
+          name: version
+          in: path
+      requestBody:
+        content:
+          application/json:
+            schema:
+              title: Values
+              type: object
+        required: true
+      responses:
+        404:
+          description: "Not Found: no such template or version (code TEMPLATE_NOT_FOUND)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        400:
+          description: "Bad Request: a value is missing or of the wrong type (code TEMPLATE_INVALID_VALUES)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        201:
+          description: The DAG of the template, filled with the values
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DagUnverified'
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+  /sessions:
+    get:
+      tags:
+        - sessions
+      summary: Get existing Sessions, used for live-coding.
+      description: >-
+        Returns a list of session id that you can filter depending on their
+        status.
+      operationId: GetSessions
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - required: false
+          schema:
+            title: Inactive
+            type: boolean
+            default: false
+          name: inactive
+          in: query
+        - required: false
+          schema:
+            title: Expiration Time
+            type: integer
+            default: 10
+          name: expiration_time
+          in: query
+      responses:
+        '400':
+          description: "Bad Request (code SESSION_INVALID)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get Sessions Sessions Get
+                type: array
+                items:
+                  $ref: '#/components/schemas/Session'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - sessions
+      summary: Create a new workspace and corresponding session
+      description: Generates a session from live-coding information.
+      operationId: CreateSession
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - required: true
+          schema:
+            title: Workspace Name
+            type: string
+          name: workspace_name
+          in: query
+        - required: false
+          schema:
+            title: Infrastructure Id
+            type: string
+            default: scaleway-frpar1
+          name: infrastructure_id
+          in: query
+        - required: false
+          schema:
+            title: Instance Type
+            type: string
+            default: Standard_General_G0_v1
+          name: instance_type
+          in: query
+        - name: project_id
+          in: query
+          required: false
+          description: "The project of the session (ADR 0042): its kernel workspace is attached to it."
+          schema:
+            type: string
+        - name: kernel
+          in: query
+          required: false
+          description: "The Jupyter kernel of the session (default python3)."
+          schema:
+            type: string
+      responses:
+        '400':
+          description: "Bad Request (code SESSION_INVALID, MISSING_PARAMETER, INFRASTRUCTURE_NOT_FOUND)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/vnd.graal.systems.v1.session+json:
+              schema:
+                $ref: '#/components/schemas/Session'
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+  /sessions/{session_id}:
+    get:
+      tags:
+        - sessions
+      summary: Check if the workspace is running and create a notebook
+      description: Check if the workspace is running and create a notebook.
+      operationId: CreateNotebook
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - required: true
+          schema:
+            title: Session Id
+            type: string
+            format: uuid
+          name: session_id
+          in: path
+      responses:
+        '404':
+          description: "Session not found (code SESSION_NOT_FOUND)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/vnd.graal.systems.v1.session+json:
+              schema:
+                $ref: '#/components/schemas/Session'
+            application/json:
+              schema:
+                title: Response Get Sessions  Session Id  Get
+                type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - sessions
+      summary: Run a session
+      description: Run a Session in a Zeppelin environment.
+      operationId: RunSession
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - required: true
+          schema:
+            title: Session Id
+            type: string
+            format: uuid
+          name: session_id
+          in: path
+      requestBody:
+        content:
+          application/vnd.graal.systems.v1.sessioncell+json:
+            schema:
+              $ref: '#/components/schemas/SessionCell'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DagUnverified'
+        required: true
+      responses:
+        '400':
+          description: "Bad Request (code SESSION_INVALID, MISSING_PARAMETER)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: "Session not found (code SESSION_NOT_FOUND)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/vnd.graal.systems.v1.sessionresult+json:
+              schema:
+                $ref: '#/components/schemas/SessionResult'
+            application/json:
+              schema:
+                title: Response Post Run Session Sessions  Session Id  Post
+                type: object
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+        - sessions
+      summary: Delete a session
+      description: Delete a Session from a Zeppelin environment.
+      operationId: DeleteSession
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - required: true
+          schema:
+            title: Session Id
+            type: string
+            format: uuid
+          name: session_id
+          in: path
+      responses:
+        '404':
+          description: "Session not found (code SESSION_NOT_FOUND)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Delete Complete Session Sessions  Session Id  Delete
+                type: string
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+
+security:
+  - internal:
+      - openid
+      - profile
+
+components:
+  securitySchemes:
+    internal:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: http://localhost
+          scopes:
+            openid: openid
+            profile: profile
+  schemas:
+    LowCodeTemplateParameter:
+      title: LowCodeTemplateParameter
+      description: A value to provide to render a template (added 2026-10-06). All parameters are required.
+      required:
+        - name
+        - type
+      type: object
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          enum:
+            - string
+            - integer
+            - number
+            - boolean
+            - array
+        description:
+          type: string
+        example:
+          description: An example value, of the parameter type.
+    LowCodeTemplateMetadata:
+      title: LowCodeTemplateMetadata
+      description: The metadata of one version of a low-code template (added 2026-10-06).
+      required:
+        - name
+        - version
+        - parameters
+      type: object
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+        description:
+          type: string
+        parameters:
+          type: array
+          items:
+            $ref: '#/components/schemas/LowCodeTemplateParameter'
+    LowCodeVerifyReport:
+      title: LowCodeVerifyReport
+      description: "The verification report of a DAG (added 2026-10-06), as the low-code engine returns it: a pair [schema of each task, frameworks compatible with the DAG]; {\"valid\": true} from an interpreter without a detailed report."
+      oneOf:
+        - type: array
+          minItems: 2
+          maxItems: 2
+          items: {}
+        - type: object
+          properties:
+            valid:
+              type: boolean
+    Action:
+      title: Action
+      oneOf:
+        - $ref: '#/components/schemas/ValidityAction'
+        - $ref: '#/components/schemas/CodeAction'
+      description: Actions on the DAG.
+      discriminator:
+        propertyName: type
+        mapping:
+          verify: '#/components/schemas/ValidityAction'
+          code: '#/components/schemas/CodeAction'
+    AggParams:
+      title: AggParams
+      required:
+        - group_columns
+        - aggregations
+      type: object
+      properties:
+        group_columns:
+          title: Group by columns
+          type: array
+          items:
+            type: string
+          description: Column(s) to use to group the dataset.
+        aggregations:
+          title: Aggregations
+          type: array
+          items:
+            anyOf:
+              - $ref: '#/components/schemas/SumParams'
+              - $ref: '#/components/schemas/MinParams'
+              - $ref: '#/components/schemas/MaxParams'
+              - $ref: '#/components/schemas/MeanParams'
+              - $ref: '#/components/schemas/CountParams'
+          description: List of aggregations to compute.
+    AggTask:
+      title: AggTask
+      required:
+        - id
+        - params
+        - dependency
+      type: object
+      properties:
+        id:
+          title: Task identifier
+          type: string
+          description: Identifier of the task.
+        params:
+          title: Aggregation task parameters
+          allOf:
+            - $ref: '#/components/schemas/AggParams'
+          description: Parameters of the aggregation task.
+        dependency:
+          title: Dependency list
+          type: array
+          items:
+            type: string
+          description: List of all dependencies of the task.
+        type:
+          title: Aggregation task type
+          enum:
+            - aggregation
+          type: string
+          description: Type of the aggregation task.
+          default: aggregation
+      description: |-
+        Defines a task in a DAG.
+        
+        Attributes
+        ----------
+        id : str
+            Identifier of a task.
+        params : Params
+            Parameters of a task.
+        
+        Methods
+        -------
+        accept(visitor)
+            Visit a task using a specified visitor.
+        to_node()
+            Returns the information about the task (id and parameters).
+        to_edge()
+            Gets all the dependencies of the task.
+    AndFilter:
+      title: AndFilter
+      required:
+        - conditions
+      type: object
+      properties:
+        type:
+          title: AND filter
+          enum:
+            - and
+          type: string
+          description: Operator for AND filter.
+          default: and
+        conditions:
+          title: AND condition
+          type: array
+          items:
+            anyOf:
+              - type: string
+              - oneOf:
+                  - $ref: '#/components/schemas/GreaterOrEqualThanFilter'
+                  - $ref: '#/components/schemas/LessOrEqualThanFilter'
+                  - $ref: '#/components/schemas/GreaterThanFilter'
+                  - $ref: '#/components/schemas/NotEqualFilter'
+                  - $ref: '#/components/schemas/LessThanFilter'
+                  - $ref: '#/components/schemas/NotNullFilter'
+                  - $ref: '#/components/schemas/BetweenFilter'
+                  - $ref: '#/components/schemas/EqualFilter'
+                  - $ref: '#/components/schemas/LikeFilter'
+                  - $ref: '#/components/schemas/InFilter'
+                  - $ref: '#/components/schemas/NotFilter'
+                  - $ref: '#/components/schemas/OrFilter'
+                  - $ref: '#/components/schemas/AndFilter'
+          description: Condition for AND filter.
+      description: |-
+        Filter values that verify all conditions.
+        
+        Attributes
+        ----------
+        type : RelationalOperatorType
+            Type of the filter.
+        conditions : union_filter
+            Union of all relational filters.
+    AzureConnector:
+      title: AzureConnector
+      required:
+        - options
+      type: object
+      properties:
+        type:
+          title: Azure connector
+          enum:
+            - azure
+          type: string
+          description: Connect to an Azure Blob Storage.
+          default: azure
+        options:
+          title: Azure connector options
+          allOf:
+            - $ref: '#/components/schemas/AzureConnectorOptions'
+          description: Options to connect to an Azure Blob Storage.
+      description: |-
+        Connect to an Azure Blob Storage.
+        
+        Attributes
+        ----------
+        type : ConnectorType
+            Azure Blob Storage connector type.
+        options : SQLConnectorOptions
+            Options to connect to an Azure Blob Storage.
+    AzureConnectorOptions:
+      title: AzureConnectorOptions
+      required:
+        - storage_name
+        - sas_token
+        - container
+      type: object
+      properties:
+        storage_name:
+          title: Storage name
+          type: string
+          description: Name of the Azure Blob Storage.
+        sas_token:
+          title: SAS token
+          type: string
+          description: SAS token for Azure Blob Storage connection.
+        container:
+          title: Container name
+          type: string
+          description: Name of the Azure Blob Storage container.
+      description: |-
+        Options to connect to an Azure bucket.
+        
+        Attributes
+        ----------
+        storage_name : str
+            Name of the Azure storage.
+        sas_token : str
+            SAS token to connect to Azure.
+        container : str
+            Name of the container.
+    BetweenFilter:
+      title: BetweenFilter
+      required:
+        - left
+        - right
+      type: object
+      properties:
+        left:
+          title: Left operator
+          type: string
+          description: Left operator for filter.
+        right:
+          title: Right
+          type: array
+          items:
+            type: string
+        type:
+          title: BETWEEN filter
+          enum:
+            - between
+          type: string
+          description: Operator for BETWEEN filter (range).
+          default: between
+      description: |-
+        Filter values that are in a range/between two values.
+        
+        Attributes
+        ----------
+        type : RelationalOperatorType
+            Type of the filter.
+        right : list
+            Values below and above.
+        
+        Methods
+        -------
+        get_value()
+            Get the value of the filter operator
+    Body_post_template_templates__name__versions__version__post:
+      title: Body_post_template_templates__name__versions__version__post
+      required:
+        - template
+        - metadata
+      type: object
+      properties:
+        template:
+          title: Template
+          type: string
+        metadata:
+          $ref: '#/components/schemas/Metadata'
+    Body_put_template_templates__name__versions__version__put:
+      title: Body_put_template_templates__name__versions__version__put
+      type: object
+      properties:
+        template:
+          title: Template
+          type: string
+        metadata:
+          $ref: '#/components/schemas/Metadata'
+    CodeAction:
+      title: CodeAction
+      required:
+        - language
+        - dag
+      type: object
+      properties:
+        type:
+          title: Type
+          enum:
+            - code
+          type: string
+          default: code
+        language:
+          $ref: '#/components/schemas/etl__dag__schemas__enums__LanguageType'
+        dag:
+          $ref: '#/components/schemas/Dag'
+      description: Code generation Request.
+    CountParams:
+      title: CountParams
+      required:
+        - columns
+      type: object
+      properties:
+        type:
+          title: Aggregation type
+          enum:
+            - count
+          type: string
+          description: Count aggregation.
+          default: count
+        columns:
+          title: Count column(s)
+          type: array
+          items:
+            type: string
+          description: Column(s) to count.
+    CsvReader:
+      title: CsvReader
+      required:
+        - path
+      type: object
+      properties:
+        path:
+          title: File path
+          type: string
+          description: Path to CSV file.
+        separator:
+          title: Column separator
+          type: string
+          description: Delimiter to use between columns.
+        header:
+          title: Header
+          type: boolean
+          description: Is the first row the header?
+        delimiter:
+          title: Delimiter
+          type: string
+          description: Alias for separator.
+        type:
+          title: File type
+          enum:
+            - csv
+          type: string
+          description: Define file type for CSV.
+          default: csv
+    CsvWriter:
+      title: CsvWriter
+      required:
+        - path
+      type: object
+      properties:
+        separator:
+          title: Column separator
+          type: string
+          description: Delimiter to use between columns.
+        header:
+          title: Header
+          type: boolean
+          description: Is the first row the header?
+        delimiter:
+          title: Delimiter
+          type: string
+          description: Alias for separator.
+        compression:
+          title: Type of file compression.
+          type: string
+          description: Type of on-the-fly decompression to use.
+        index:
+          title: Row index
+          type: boolean
+          description: Is the first column an index?
+        path:
+          title: File path
+          type: string
+          description: Path to CSV file.
+        type:
+          title: File type
+          enum:
+            - csv
+          type: string
+          description: Define file type for CSV.
+          default: csv
+    DBConnector:
+      title: DBConnector
+      type: object
+      properties:
+        type:
+          title: Database connector type
+          enum:
+            - DB
+          type: string
+          description: Connector type for a database connector like SQL
+          default: DB
+        options:
+          title: Database connector options
+          allOf:
+            - $ref: '#/components/schemas/DBConnectorOptions'
+          description: Options to connect to a database.
+      description: |-
+        Connector for databases.
+        
+        Attributes
+        ----------
+        type : ConnectorType
+            Database type of connector.
+        options : DBConnectorOptions
+            Options to connect to a database.
+    DBConnectorOptions:
+      title: DBConnectorOptions
+      type: object
+      properties: {}
+      description: Options to connect to a database.
+    Dag:
+      title: Dag
+      required:
+        - id
+        - tasks
+      type: object
+      properties:
+        id:
+          title: DAG Identifier
+          type: string
+          description: Identifier of the Directed Acyclic Graph (DAG).
+        tasks:
+          title: Task list.
+          type: array
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/AggTask'
+              - $ref: '#/components/schemas/DistinctTask'
+              - $ref: '#/components/schemas/DropTask'
+              - $ref: '#/components/schemas/FilterTask'
+              - $ref: '#/components/schemas/JoinTask'
+              - $ref: '#/components/schemas/OrderTask'
+              - $ref: '#/components/schemas/ReadTask'
+              - $ref: '#/components/schemas/RenameTask'
+              - $ref: '#/components/schemas/TrainModelTask'
+              - $ref: '#/components/schemas/WriteTask'
+              - $ref: '#/components/schemas/PredictModelTask'
+              - $ref: '#/components/schemas/PrintTask'
+            discriminator:
+              propertyName: type
+              mapping:
+                aggregation: '#/components/schemas/AggTask'
+                distinct: '#/components/schemas/DistinctTask'
+                drop: '#/components/schemas/DropTask'
+                filter: '#/components/schemas/FilterTask'
+                join: '#/components/schemas/JoinTask'
+                order: '#/components/schemas/OrderTask'
+                read: '#/components/schemas/ReadTask'
+                rename: '#/components/schemas/RenameTask'
+                train_model: '#/components/schemas/TrainModelTask'
+                write: '#/components/schemas/WriteTask'
+                predict_model: '#/components/schemas/PredictModelTask'
+                print: '#/components/schemas/PrintTask'
+          description: List of tasks that compose the DAG.
+      description: DagUnverified with verified schema and framework compatibility.
+    DagUnverified:
+      title: DagUnverified
+      required:
+        - id
+        - tasks
+      type: object
+      properties:
+        id:
+          title: DAG Identifier
+          type: string
+          description: Identifier of the Directed Acyclic Graph (DAG).
+        tasks:
+          title: Task list.
+          type: array
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/AggTask'
+              - $ref: '#/components/schemas/DistinctTask'
+              - $ref: '#/components/schemas/DropTask'
+              - $ref: '#/components/schemas/FilterTask'
+              - $ref: '#/components/schemas/JoinTask'
+              - $ref: '#/components/schemas/OrderTask'
+              - $ref: '#/components/schemas/ReadTask'
+              - $ref: '#/components/schemas/RenameTask'
+              - $ref: '#/components/schemas/TrainModelTask'
+              - $ref: '#/components/schemas/WriteTask'
+              - $ref: '#/components/schemas/PredictModelTask'
+              - $ref: '#/components/schemas/PrintTask'
+            discriminator:
+              propertyName: type
+              mapping:
+                aggregation: '#/components/schemas/AggTask'
+                distinct: '#/components/schemas/DistinctTask'
+                drop: '#/components/schemas/DropTask'
+                filter: '#/components/schemas/FilterTask'
+                join: '#/components/schemas/JoinTask'
+                order: '#/components/schemas/OrderTask'
+                read: '#/components/schemas/ReadTask'
+                rename: '#/components/schemas/RenameTask'
+                train_model: '#/components/schemas/TrainModelTask'
+                write: '#/components/schemas/WriteTask'
+                predict_model: '#/components/schemas/PredictModelTask'
+                print: '#/components/schemas/PrintTask'
+          description: List of tasks that compose the DAG.
+      description: |-
+        Creates a DAG (Directed Acyclic Graph) from a JSON file.
+        
+        Attributes
+        ----------
+        id : str
+            Identifier of the DAG.
+        tasks : ListIntVisited
+            Tasks that make up the DAG.
+        
+        Methods
+        -------
+        check_dependencies(tasks)
+            Checks if the tasks dependencies are valid.
+        check_circle(tasks)
+            Checks that there are no circular dependencies in the DAG.
+        get_zipped_code(language: LanguageType)
+            Returns the requirements and code in a zipped folder.
+        get_nodes(tasks)
+            Returns all the information of the DAG as a list of tasks.
+        get_edges(tasks)
+            Get all two-by-two dependencies between tasks.
+        to_graph(tasks)
+            Create a graph from the DAG with the edges and nodes.
+    DistinctParams:
+      title: DistinctParams
+      type: object
+      properties:
+        columns:
+          title: Distinct columns
+          type: array
+          items:
+            type: string
+          description: |-
+            Return dataframe with duplicate rows removed. Certain
+                            columns can be used for identifying duplicates, by default use
+                            all of the columns.
+    DistinctTask:
+      title: DistinctTask
+      required:
+        - id
+        - params
+        - dependency
+      type: object
+      properties:
+        id:
+          title: Task identifier
+          type: string
+          description: Identifier of the task.
+        params:
+          title: Distinct task parameters
+          allOf:
+            - $ref: '#/components/schemas/DistinctParams'
+          description: Parameters of the distinct task.
+        dependency:
+          title: Dependency list
+          type: array
+          items:
+            type: string
+          description: List of all dependencies of the task.
+        type:
+          title: Distinct task type
+          enum:
+            - distinct
+          type: string
+          description: Type of the distinct task.
+          default: distinct
+      description: |-
+        Defines a task in a DAG.
+        
+        Attributes
+        ----------
+        id : str
+            Identifier of a task.
+        params : Params
+            Parameters of a task.
+        
+        Methods
+        -------
+        accept(visitor)
+            Visit a task using a specified visitor.
+        to_node()
+            Returns the information about the task (id and parameters).
+        to_edge()
+            Gets all the dependencies of the task.
+    DropParams:
+      title: DropParams
+      required:
+        - columns
+      type: object
+      properties:
+        columns:
+          title: Columns to drop.
+          type: array
+          items:
+            type: string
+          description: List of columns to drop.
+    DropTask:
+      title: DropTask
+      required:
+        - id
+        - params
+        - dependency
+      type: object
+      properties:
+        id:
+          title: Task identifier
+          type: string
+          description: Identifier of the task.
+        params:
+          title: Drop task parameters
+          allOf:
+            - $ref: '#/components/schemas/DropParams'
+          description: Parameters of the drop task.
+        dependency:
+          title: Dependency list
+          type: array
+          items:
+            type: string
+          description: List of all dependencies of the task.
+        type:
+          title: Drop task type
+          enum:
+            - drop
+          type: string
+          description: Type of the drop task.
+          default: drop
+      description: |-
+        Defines a task in a DAG.
+        
+        Attributes
+        ----------
+        id : str
+            Identifier of a task.
+        params : Params
+            Parameters of a task.
+        
+        Methods
+        -------
+        accept(visitor)
+            Visit a task using a specified visitor.
+        to_node()
+            Returns the information about the task (id and parameters).
+        to_edge()
+            Gets all the dependencies of the task.
+    EqualFilter:
+      title: EqualFilter
+      required:
+        - left
+        - right
+      type: object
+      properties:
+        left:
+          title: Left operator
+          type: string
+          description: Left operator for filter.
+        right:
+          title: Right operator
+          type: string
+          description: Right operator for filter.
+        type:
+          title: EQUAL filter
+          enum:
+            - equal
+          type: string
+          description: Operator for EQUAL filter.
+          default: equal
+      description: |-
+        Filter values that are exactly equal to a given value.
+        
+        Attributes
+        ----------
+        type : RelationalOperatorType
+            Type of the filter.
+    FilterTask:
+      title: FilterTask
+      required:
+        - id
+        - params
+        - dependency
+      type: object
+      properties:
+        id:
+          title: Task identifier
+          type: string
+          description: Identifier of the task.
+        params:
+          title: Filter task parameters
+          anyOf:
+            - $ref: '#/components/schemas/GreaterOrEqualThanFilter'
+            - $ref: '#/components/schemas/LessOrEqualThanFilter'
+            - $ref: '#/components/schemas/GreaterThanFilter'
+            - $ref: '#/components/schemas/NotEqualFilter'
+            - $ref: '#/components/schemas/LessThanFilter'
+            - $ref: '#/components/schemas/NotNullFilter'
+            - $ref: '#/components/schemas/BetweenFilter'
+            - $ref: '#/components/schemas/EqualFilter'
+            - $ref: '#/components/schemas/LikeFilter'
+            - $ref: '#/components/schemas/NotFilter'
+            - $ref: '#/components/schemas/AndFilter'
+            - $ref: '#/components/schemas/InFilter'
+            - $ref: '#/components/schemas/OrFilter'
+          description: Parameters of the filter task.
+        dependency:
+          title: Dependency list
+          type: array
+          items:
+            type: string
+          description: List of all dependencies of the task.
+        type:
+          title: Filter task type
+          enum:
+            - filter
+          type: string
+          description: Type of the filter task.
+          default: filter
+      description: |-
+        Defines a task in a DAG.
+        
+        Attributes
+        ----------
+        id : str
+            Identifier of a task.
+        params : Params
+            Parameters of a task.
+        
+        Methods
+        -------
+        accept(visitor)
+            Visit a task using a specified visitor.
+        to_node()
+            Returns the information about the task (id and parameters).
+        to_edge()
+            Gets all the dependencies of the task.
+    GreaterOrEqualThanFilter:
+      title: GreaterOrEqualThanFilter
+      required:
+        - left
+        - right
+      type: object
+      properties:
+        left:
+          title: Left operator
+          type: string
+          description: Left operator for filter.
+        right:
+          title: Right operator
+          type: string
+          description: Right operator for filter.
+        type:
+          title: GREATER OR EQUAL filter
+          enum:
+            - greater_or_equal
+          type: string
+          description: Operator for GREATER OR EQUAL filter.
+          default: greater_or_equal
+      description: |-
+        Filter values that are greater or equal to a given value.
+        
+        Attributes
+        ----------
+        type : RelationalOperatorType
+            Type of the filter.
+    GreaterThanFilter:
+      title: GreaterThanFilter
+      required:
+        - left
+        - right
+      type: object
+      properties:
+        left:
+          title: Left operator
+          type: string
+          description: Left operator for filter.
+        right:
+          title: Right operator
+          type: string
+          description: Right operator for filter.
+        type:
+          title: GREATER THAN filter
+          enum:
+            - greater
+          type: string
+          description: Operator for GREATER THAN filter.
+          default: greater
+      description: |-
+        Filter values that are greater than a given value.
+        
+        Attributes
+        ----------
+        type : RelationalOperatorType
+            Type of the filter.
+    HTTPValidationError:
+      title: HTTPValidationError
+      type: object
+      properties:
+        detail:
+          title: Detail
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationError'
+    InFilter:
+      title: InFilter
+      required:
+        - left
+        - right
+      type: object
+      properties:
+        left:
+          title: Left operator
+          type: string
+          description: Left operator for filter.
+        right:
+          title: Right
+          anyOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+        type:
+          title: IN list/range filter
+          enum:
+            - in
+          type: string
+          description: Operator for IN list/range filter.
+          default: in
+      description: |-
+        Filter values that are in a list or a string.
+        
+        Attributes
+        ----------
+        type : RelationalOperatorType
+            Type of the filter.
+    JoblibReader:
+      title: JoblibReader
+      required:
+        - path
+      type: object
+      properties:
+        path:
+          title: Model path
+          type: string
+          description: Name of the path.
+        type:
+          title: File type
+          enum:
+            - joblib
+          type: string
+          description: Define file type for Joblib.
+          default: joblib
+    JoblibWriter:
+      title: JoblibWriter
+      required:
+        - path
+      type: object
+      properties:
+        path:
+          title: Model path
+          type: string
+          description: Name of the path.
+        type:
+          title: File type
+          enum:
+            - joblib
+          type: string
+          description: Define file type for Joblib.
+          default: joblib
+    JoinParams:
+      title: JoinParams
+      required:
+        - columns
+        - join_type
+      type: object
+      properties:
+        columns:
+          title: Columns for join task.
+          type: array
+          items:
+            type: object
+            additionalProperties:
+              type: string
+          description: |-
+            List of dictionaries where the 'left' key represents the
+                    name of the column in the left DataFrame and the 'right' key represents
+                    the name of the column to join with the right DataFrame.
+        join_type:
+          title: Type of join
+          type: string
+          description: Join two tables (left, right, inner, outer)
+    JoinTask:
+      title: JoinTask
+      required:
+        - id
+        - params
+        - dependency
+      type: object
+      properties:
+        id:
+          title: Task identifier
+          type: string
+          description: Identifier of the task.
+        params:
+          title: Join task parameters
+          allOf:
+            - $ref: '#/components/schemas/JoinParams'
+          description: Parameters of the join task.
+        dependency:
+          title: Dependency list
+          maxItems: 2
+          minItems: 2
+          type: array
+          items:
+            type: string
+          description: List of all dependencies of the task.
+        type:
+          title: Join task type
+          enum:
+            - join
+          type: string
+          description: Type of the join task.
+          default: join
+      description: |-
+        Defines a task in a DAG.
+        
+        Attributes
+        ----------
+        id : str
+            Identifier of a task.
+        params : Params
+            Parameters of a task.
+        
+        Methods
+        -------
+        accept(visitor)
+            Visit a task using a specified visitor.
+        to_node()
+            Returns the information about the task (id and parameters).
+        to_edge()
+            Gets all the dependencies of the task.
+    LessOrEqualThanFilter:
+      title: LessOrEqualThanFilter
+      required:
+        - left
+        - right
+      type: object
+      properties:
+        left:
+          title: Left operator
+          type: string
+          description: Left operator for filter.
+        right:
+          title: Right operator
+          type: string
+          description: Right operator for filter.
+        type:
+          title: LESS OR EQUAL filter
+          enum:
+            - less_or_equal
+          type: string
+          description: Operator for LESS OR EQUAL filter.
+          default: less_or_equal
+      description: |-
+        Filter values that are smaller or equal to a given value.
+        
+        Attributes
+        ----------
+        type : RelationalOperatorType
+            Type of the filter.
+    LessThanFilter:
+      title: LessThanFilter
+      required:
+        - left
+        - right
+      type: object
+      properties:
+        left:
+          title: Left operator
+          type: string
+          description: Left operator for filter.
+        right:
+          title: Right operator
+          type: string
+          description: Right operator for filter.
+        type:
+          title: LESS THAN filter
+          enum:
+            - less
+          type: string
+          description: Operator for LESS THAN filter.
+          default: less
+      description: |-
+        Filter values that are smaller than a given value.
+        
+        Attributes
+        ----------
+        type : RelationalOperatorType
+            Type of the filter.
+    LikeFilter:
+      title: LikeFilter
+      required:
+        - left
+        - right
+      type: object
+      properties:
+        left:
+          title: Left operator
+          type: string
+          description: Left operator for filter.
+        right:
+          title: Right operator
+          type: string
+          description: Right operator for filter.
+        type:
+          title: LIKE filter
+          enum:
+            - like
+          type: string
+          description: Operator for LIKE filter.
+          default: like
+      description: |-
+        Filter values that contain a sub-string.
+        
+        Attributes
+        ----------
+        type : RelationalOperatorType
+            Type of the filter.
+    LoadModelParams:
+      title: LoadModelParams
+      required:
+        - connector
+        - object
+      type: object
+      properties:
+        type:
+          title: model type
+          enum:
+            - model
+          type: string
+          description: Type of object model.
+          default: model
+        connector:
+          title: Connector
+          anyOf:
+            - $ref: '#/components/schemas/S3Connector'
+            - $ref: '#/components/schemas/LocalConnector'
+          description: Type of connector
+        object:
+          title: Parameters to write a file.
+          anyOf:
+            - $ref: '#/components/schemas/PickleReader'
+            - $ref: '#/components/schemas/JoblibReader'
+          description: |-
+            Options for reading a file (header, file path, separator,
+                    delimiter, ...).
+    LocalConnector:
+      title: LocalConnector
+      type: object
+      properties:
+        type:
+          title: Local connector
+          enum:
+            - local
+          type: string
+          description: Connection to a local folder.
+          default: local
+      description: |-
+        Connect to a local folder.
+        
+        Attributes
+        ----------
+        type : ConnectorType
+            Local type of connector.
+        _prefix : str
+            Prefix to access the folder (default: empty string).
+    MaxParams:
+      title: MaxParams
+      required:
+        - columns
+      type: object
+      properties:
+        type:
+          title: Aggregation type
+          enum:
+            - max
+          type: string
+          description: Maximum aggregation.
+          default: max
+        columns:
+          title: Maximum column(s)
+          type: array
+          items:
+            type: string
+          description: Column(s) to compute the maximum.
+    MeanParams:
+      title: MeanParams
+      required:
+        - columns
+      type: object
+      properties:
+        type:
+          title: Aggregation type
+          enum:
+            - mean
+          type: string
+          description: Mean aggregation.
+          default: mean
+        columns:
+          title: Mean column(s)
+          type: array
+          items:
+            type: string
+          description: Column(s) to compute the mean.
+    Metadata:
+      title: Metadata
+      required:
+        - name
+        - description
+        - parameters
+      type: object
+      properties:
+        name:
+          title: Name
+          type: string
+        description:
+          title: Description
+          type: string
+        parameters:
+          title: Parameters
+          type: array
+          items:
+            $ref: '#/components/schemas/Parameter'
+      description: Metadata object.
+    MinParams:
+      title: MinParams
+      required:
+        - columns
+      type: object
+      properties:
+        type:
+          title: Aggregation type
+          enum:
+            - min
+          type: string
+          description: Minimum aggregation.
+          default: min
+        columns:
+          title: Minimum column(s)
+          type: array
+          items:
+            type: string
+          description: Column(s) to compute the minimum.
+    NotEqualFilter:
+      title: NotEqualFilter
+      required:
+        - left
+        - right
+      type: object
+      properties:
+        left:
+          title: Left operator
+          type: string
+          description: Left operator for filter.
+        right:
+          title: Right operator
+          type: string
+          description: Right operator for filter.
+        type:
+          title: NOT EQUAL filter
+          enum:
+            - not_equal
+          type: string
+          description: Operator for NOT EQUAL filter.
+          default: not_equal
+      description: |-
+        Filter values that are not equal to a given value.
+        
+        Attributes
+        ----------
+        type : RelationalOperatorType
+            Type of the filter.
+    NotFilter:
+      title: NotFilter
+      required:
+        - condition
+      type: object
+      properties:
+        type:
+          title: NOT filter
+          enum:
+            - not
+          type: string
+          description: Operator for NOT filter.
+          default: not
+        condition:
+          title: NOT condition
+          anyOf:
+            - type: string
+            - oneOf:
+                - $ref: '#/components/schemas/GreaterOrEqualThanFilter'
+                - $ref: '#/components/schemas/LessOrEqualThanFilter'
+                - $ref: '#/components/schemas/GreaterThanFilter'
+                - $ref: '#/components/schemas/NotEqualFilter'
+                - $ref: '#/components/schemas/LessThanFilter'
+                - $ref: '#/components/schemas/NotNullFilter'
+                - $ref: '#/components/schemas/BetweenFilter'
+                - $ref: '#/components/schemas/EqualFilter'
+                - $ref: '#/components/schemas/LikeFilter'
+                - $ref: '#/components/schemas/InFilter'
+                - $ref: '#/components/schemas/NotFilter'
+                - $ref: '#/components/schemas/OrFilter'
+                - $ref: '#/components/schemas/AndFilter'
+          description: Condition for NOT filter.
+      description: |-
+        Filter values that are not equal to a given value.
+        
+        Attributes
+        ----------
+        type : RelationalOperatorType
+            Type of the filter.
+        condition : union_filter
+            Union of all relational filters.
+    NotNullFilter:
+      title: NotNullFilter
+      required:
+        - left
+      type: object
+      properties:
+        left:
+          title: Left operator
+          type: string
+          description: Left operator for filter.
+        right:
+          title: Right
+          type: string
+        type:
+          title: NOT NULL filter
+          enum:
+            - not_null
+          type: string
+          description: Operator for NOT NULL filter.
+          default: not_null
+      description: |-
+        Filter values that are not null.
+        
+        Attributes
+        ----------
+        type : RelationalOperatorType
+            Type of the filter.
+        right : str
+            Optional value for right side of the filter.
+    OrFilter:
+      title: OrFilter
+      required:
+        - conditions
+      type: object
+      properties:
+        type:
+          title: OR filter
+          enum:
+            - or
+          type: string
+          description: Operator for OR filter.
+          default: or
+        conditions:
+          title: OR condition
+          type: array
+          items:
+            anyOf:
+              - type: string
+              - oneOf:
+                  - $ref: '#/components/schemas/GreaterOrEqualThanFilter'
+                  - $ref: '#/components/schemas/LessOrEqualThanFilter'
+                  - $ref: '#/components/schemas/GreaterThanFilter'
+                  - $ref: '#/components/schemas/NotEqualFilter'
+                  - $ref: '#/components/schemas/LessThanFilter'
+                  - $ref: '#/components/schemas/NotNullFilter'
+                  - $ref: '#/components/schemas/BetweenFilter'
+                  - $ref: '#/components/schemas/EqualFilter'
+                  - $ref: '#/components/schemas/LikeFilter'
+                  - $ref: '#/components/schemas/InFilter'
+                  - $ref: '#/components/schemas/NotFilter'
+                  - $ref: '#/components/schemas/OrFilter'
+                  - $ref: '#/components/schemas/AndFilter'
+          description: Condition for OR filter.
+      description: |-
+        Filter values that verify at least one condition.
+        
+        Attributes
+        ----------
+        type : RelationalOperatorType
+            Type of the filter.
+        conditions : union_filter
+            Union of all relational filters.
+    OrderParams:
+      title: OrderParams
+      required:
+        - columns
+      type: object
+      properties:
+        columns:
+          title: Option to order a dataset
+          type: array
+          items:
+            type: object
+            additionalProperties:
+              type: string
+          description: |-
+            List of dictionary. For each element the 'name'
+                    corresponds to the columns to order and
+                    the 'direction' the direction for sorting (asc or desc).
+    OrderTask:
+      title: OrderTask
+      required:
+        - id
+        - params
+        - dependency
+      type: object
+      properties:
+        id:
+          title: Task identifier
+          type: string
+          description: Identifier of the task.
+        params:
+          title: Order task parameters
+          allOf:
+            - $ref: '#/components/schemas/OrderParams'
+          description: Parameters of the order task.
+        dependency:
+          title: Dependency list
+          type: array
+          items:
+            type: string
+          description: List of all dependencies of the task.
+        type:
+          title: Order task type
+          enum:
+            - order
+          type: string
+          description: Type of the order task.
+          default: order
+      description: |-
+        Defines a task in a DAG.
+        
+        Attributes
+        ----------
+        id : str
+            Identifier of a task.
+        params : Params
+            Parameters of a task.
+        
+        Methods
+        -------
+        accept(visitor)
+            Visit a task using a specified visitor.
+        to_node()
+            Returns the information about the task (id and parameters).
+        to_edge()
+            Gets all the dependencies of the task.
+    Parameter:
+      title: Parameter
+      required:
+        - name
+        - type
+        - description
+        - example
+      type: object
+      properties:
+        name:
+          title: Name
+          type: string
+        type:
+          title: Type
+          type: string
+        description:
+          title: Description
+          type: string
+        example:
+          title: Example
+          type: string
+      description: Parameter object.
+    ParquetReader:
+      title: ParquetReader
+      required:
+        - path
+      type: object
+      properties:
+        type:
+          title: File type
+          enum:
+            - parquet
+          type: string
+          description: Define file type for PARQUET.
+          default: parquet
+        path:
+          title: File path
+          type: string
+          description: Path to PARQUET file.
+    ParquetWriter:
+      title: ParquetWriter
+      required:
+        - path
+      type: object
+      properties:
+        partition_by:
+          title: Column partitioning
+          type: array
+          items:
+            type: string
+          description: How to partition the dataset.
+        mode:
+          title: Write mode
+          allOf:
+            - $ref: '#/components/schemas/SaveMode'
+          description: How to write the file (append, overwrite)
+        compression:
+          title: Type of file compression.
+          type: string
+          description: Type of on-the-fly compression to use.
+        type:
+          title: File type
+          enum:
+            - parquet
+          type: string
+          description: Define file type for PARQUET.
+          default: parquet
+        path:
+          title: File path
+          type: string
+          description: Path to PARQUET file.
+    PickleReader:
+      title: PickleReader
+      required:
+        - path
+      type: object
+      properties:
+        path:
+          title: Model path
+          type: string
+          description: Name of the path.
+        type:
+          title: File type
+          enum:
+            - pickle
+          type: string
+          description: Define file type for Pickle.
+          default: pickle
+    PickleWriter:
+      title: PickleWriter
+      required:
+        - path
+      type: object
+      properties:
+        path:
+          title: Model path
+          type: string
+          description: Name of the path.
+        type:
+          title: File type
+          enum:
+            - pickle
+          type: string
+          description: Define file type for Pickle.
+          default: pickle
+    PredictModelParams:
+      title: PredictModelParams
+      type: object
+      properties: {}
+    PredictModelTask:
+      title: PredictModelTask
+      required:
+        - id
+        - params
+        - dependency
+      type: object
+      properties:
+        id:
+          title: Task identifier
+          type: string
+          description: Identifier of the task.
+        params:
+          title: Model prediction parameters
+          allOf:
+            - $ref: '#/components/schemas/PredictModelParams'
+          description: Parameters for the model prediction.
+        dependency:
+          title: Dependency list
+          type: array
+          items:
+            type: string
+          description: List of all dependencies of the task.
+        type:
+          title: Predict model task type
+          enum:
+            - predict_model
+          type: string
+          description: Type of the predict model task.
+          default: predict_model
+      description: |-
+        Defines a task in a DAG.
+        
+        Attributes
+        ----------
+        id : str
+            Identifier of a task.
+        params : Params
+            Parameters of a task.
+        
+        Methods
+        -------
+        accept(visitor)
+            Visit a task using a specified visitor.
+        to_node()
+            Returns the information about the task (id and parameters).
+        to_edge()
+            Gets all the dependencies of the task.
+    PrintParams:
+      title: PrintParams
+      type: object
+      properties:
+        number_of_lines:
+          title: Number of lines to show.
+          type: integer
+          description: Number of lines to show.
+    PrintTask:
+      title: PrintTask
+      required:
+        - id
+        - dependency
+      type: object
+      properties:
+        id:
+          title: Task identifier
+          type: string
+          description: Identifier of the task.
+        params:
+          title: Print task parameters
+          allOf:
+            - $ref: '#/components/schemas/PrintParams'
+          description: Parameters of the print task.
+        dependency:
+          title: Dependency list
+          type: array
+          items:
+            type: string
+          description: List of all dependencies of the task.
+        type:
+          title: Print task type
+          enum:
+            - print
+          type: string
+          description: Type of the printtask.
+          default: print
+      description: |-
+        Defines a task in a DAG.
+        
+        Attributes
+        ----------
+        id : str
+            Identifier of a task.
+        params : Params
+            Parameters of a task.
+        
+        Methods
+        -------
+        accept(visitor)
+            Visit a task using a specified visitor.
+        to_node()
+            Returns the information about the task (id and parameters).
+        to_edge()
+            Gets all the dependencies of the task.
+    RandomForest:
+      title: RandomForest
+      required:
+        - test_size
+        - predict_column
+        - features_column
+        - number_trees
+        - max_depth
+      type: object
+      properties:
+        model:
+          title: model type
+          enum:
+            - random_forest
+          type: string
+          description: Random Forest model.
+          default: random_forest
+        test_size:
+          title: The test size
+          type: number
+          description: >-
+            Represent the proportion of the dataset to include in the test
+            split. [0, 1.0]
+        predict_column:
+          title: Column predict
+          type: string
+          description: The column of the dataset to predict.
+        features_column:
+          title: Features columns
+          type: array
+          items:
+            type: string
+          description: The features columns .
+        number_trees:
+          title: Number of trees
+          type: integer
+          description: The number of trees in the forest.
+        max_depth:
+          title: maximum depth
+          type: integer
+          description: The maximum depth of the tree.
+        seed:
+          title: Model random state
+          type: integer
+          description: Seed to set in order to have reproducible results.
+          default: 42
+      description: |-
+        Define a logical operator for train a model.
+        
+        Attributes
+        ----------
+        type : str
+            Type of model (Random Forest, ...).
+        
+        Methods
+        -------
+        accept(visitor)
+            Enables the visitor to visit the task.
+    ReadFileParams:
+      title: ReadFileParams
+      required:
+        - connector
+        - object
+      type: object
+      properties:
+        type:
+          title: File type
+          enum:
+            - file
+          type: string
+          description: Type of object file.
+          default: file
+        connector:
+          title: Connector
+          oneOf:
+            - $ref: '#/components/schemas/S3Connector'
+            - $ref: '#/components/schemas/AzureConnector'
+            - $ref: '#/components/schemas/LocalConnector'
+          description: Type of connector (local, S3, Azure).
+          discriminator:
+            propertyName: type
+            mapping:
+              s3: '#/components/schemas/S3Connector'
+              azure: '#/components/schemas/AzureConnector'
+              local: '#/components/schemas/LocalConnector'
+        structure:
+          title: File structure
+          type: array
+          items:
+            type: object
+            additionalProperties:
+              type: string
+          description: |-
+            List of dictionaries representing the columns
+                    (name and type). For each dictionnary the 'name' represents the column
+                    name and the 'type' their corresponding type.
+
+        object:
+          title: Parameters to write a file.
+          oneOf:
+            - $ref: '#/components/schemas/CsvReader'
+            - $ref: '#/components/schemas/ParquetReader'
+          description: |-
+            Options for reading a file (header, file path, separator,
+                    delimiter, ...).
+          discriminator:
+            propertyName: type
+            mapping:
+              csv: '#/components/schemas/CsvReader'
+              parquet: '#/components/schemas/ParquetReader'
+    ReadSQLParams:
+      title: ReadSQLParams
+      required:
+        - object
+        - connector
+      type: object
+      properties:
+        type:
+          title: Object type
+          enum:
+            - sql
+          type: string
+          description: Type SQL server.
+          default: sql
+        object:
+          title: Read SQL parameters
+          allOf:
+            - $ref: '#/components/schemas/SQLDataReader'
+          description: |-
+            Define parameters to read from a SQL server (URL,
+                            database, table, port, user, password).
+        structure:
+          title: File structure
+          type: array
+          items:
+            type: object
+            additionalProperties:
+              type: string
+          description: >-
+            List of dictionaries representing the columns (name and type). For
+            each dictionnary the
+                    'name' represents the column name and the 'type' their corresponding type.
+
+        connector:
+          title: Database connector
+          oneOf:
+            - $ref: '#/components/schemas/SQLConnector'
+            - $ref: '#/components/schemas/DBConnector'
+          description: Type of connector (SQL or database connector)
+          discriminator:
+            propertyName: type
+            mapping:
+              sql: '#/components/schemas/SQLConnector'
+              DB: '#/components/schemas/DBConnector'
+    ReadTask:
+      title: ReadTask
+      required:
+        - id
+        - params
+      type: object
+      properties:
+        id:
+          title: Id
+          type: string
+        params:
+          title: Read task parameters
+          oneOf:
+            - $ref: '#/components/schemas/ReadFileParams'
+            - $ref: '#/components/schemas/ReadSQLParams'
+            - $ref: '#/components/schemas/LoadModelParams'
+          description: Parameters of the read task.
+          discriminator:
+            propertyName: type
+            mapping:
+              file: '#/components/schemas/ReadFileParams'
+              sql: '#/components/schemas/ReadSQLParams'
+              model: '#/components/schemas/LoadModelParams'
+        type:
+          title: Read task type
+          enum:
+            - read
+          type: string
+          description: Type of the read task.
+          default: read
+        dependency:
+          title: Dependency list
+          type: array
+          items:
+            type: string
+          description: List of all dependencies of the task (optional).
+          default: []
+      description: |-
+        Defines a task in a DAG.
+        
+        Attributes
+        ----------
+        id : str
+            Identifier of a task.
+        params : Params
+            Parameters of a task.
+        
+        Methods
+        -------
+        accept(visitor)
+            Visit a task using a specified visitor.
+        to_node()
+            Returns the information about the task (id and parameters).
+        to_edge()
+            Gets all the dependencies of the task.
+    RenameParams:
+      title: RenameParams
+      required:
+        - old_name
+        - new_name
+      type: object
+      properties:
+        old_name:
+          title: Old column name
+          type: string
+          description: Name of the column to rename.
+        new_name:
+          title: New column name
+          type: string
+          description: Replacement name for the column.
+    RenameTask:
+      title: RenameTask
+      required:
+        - id
+        - params
+        - dependency
+      type: object
+      properties:
+        id:
+          title: Task identifier
+          type: string
+          description: Identifier of the task.
+        params:
+          title: Rename task parameters
+          allOf:
+            - $ref: '#/components/schemas/RenameParams'
+          description: Parameters of the rename task.
+        dependency:
+          title: Dependency list
+          type: array
+          items:
+            type: string
+          description: List of all dependencies of the task.
+        type:
+          title: Rename task type
+          enum:
+            - rename
+          type: string
+          description: Type of the rename task.
+          default: rename
+      description: |-
+        Defines a task in a DAG.
+        
+        Attributes
+        ----------
+        id : str
+            Identifier of a task.
+        params : Params
+            Parameters of a task.
+        
+        Methods
+        -------
+        accept(visitor)
+            Visit a task using a specified visitor.
+        to_node()
+            Returns the information about the task (id and parameters).
+        to_edge()
+            Gets all the dependencies of the task.
+    S3Connector:
+      title: S3Connector
+      required:
+        - options
+      type: object
+      properties:
+        type:
+          title: S3 connector
+          enum:
+            - s3
+          type: string
+          description: Connection to a S3 bucket.
+          default: s3
+        options:
+          title: S3 connector options
+          allOf:
+            - $ref: '#/components/schemas/S3ConnectorOptions'
+          description: Options to connect to a S3 bucket such as credentials.
+      description: |-
+        Connect to a S3 bucket.
+        
+        Attributes
+        ----------
+        type : ConnectorType
+            S3 connector type.
+        options : S3ConnectorOptions
+            Options to connect to a S3 bucket (i.e. credentials).
+        _prefix : str
+            Prefix of the S3 bucket.
+    S3ConnectorOptions:
+      title: S3ConnectorOptions
+      required:
+        - bucket
+        - access_key
+        - secret_key
+      type: object
+      properties:
+        bucket:
+          title: Bucket name
+          type: string
+          description: The bucket to be connected to.
+        access_key:
+          title: Access key
+          type: string
+          description: S3 access key to access to AWS.
+        secret_key:
+          title: Secret key
+          type: string
+          description: S3 secret key to access to AWS.
+        session_token:
+          title: Session token
+          type: string
+          description: S3 session token to access to AWS.
+        endpoint:
+          title: Endpoint
+          type: string
+          description: The endpoint to be connected to.
+        region_name:
+          title: Region Name
+          type: string
+          description: The region of the endpoint.
+      description: |-
+        Options to connect to a S3 bucket.
+        
+        Attributes
+        ----------
+        bucket : str
+            Bucket name.
+        access_key : str
+            Access key for S3.
+        secret_key : str
+            Secret key for S3.
+        session_token : str
+            Session token for S3.
+        endpoint : str
+            URL endpoint.
+    SQLConnector:
+      title: SQLConnector
+      type: object
+      properties:
+        type:
+          title: SQL connector
+          enum:
+            - sql
+          type: string
+          description: Connection to a SQL server.
+          default: sql
+        options:
+          title: S3 connector options
+          allOf:
+            - $ref: '#/components/schemas/SQLConnectorOptions'
+          description: Options to connect to the S3 bucket.
+      description: |-
+        Connect to a SQL server.
+        
+        Attributes
+        ----------
+        type : ConnectorType
+            SQL connector type.
+        options : SQLConnectorOptions
+            Options to connect to a SQL server.
+    SQLConnectorOptions:
+      title: SQLConnectorOptions
+      type: object
+      properties: {}
+      description: Options to connect to a SQL server.
+    SQLDataReader:
+      title: SQLDataReader
+      required:
+        - url
+        - db
+        - table
+        - user
+        - password
+      type: object
+      properties:
+        url:
+          title: SQL server URL
+          type: string
+          description: URL to connect to the SQL server.
+        port:
+          title: SQL server port
+          type: string
+          description: Port to connect to the SQL server.
+          default: '5432'
+        db:
+          title: Database
+          type: string
+          description: Name of the database in the SQL server.
+        schema_db:
+          title: Logical structure of the database
+          type: string
+          description: |-
+            Logical structure defining the organization,
+                    relationships, and attributes of the database. The public schema is the
+                    default schema where all the new tables are created.
+          default: public
+        table:
+          title: Table name
+          type: string
+          description: Name of the table in the database.
+        user:
+          title: Username
+          type: string
+          description: Username to connect to the SQL server.
+        password:
+          title: Password
+          type: string
+          description: Password to connect to the SQL server.
+        type:
+          title: Database connection type
+          enum:
+            - jdbc
+          type: string
+          description: Type of database connection
+          default: jdbc
+    SQLDataWriter:
+      title: SQLDataWriter
+      required:
+        - url
+        - db
+        - table
+        - user
+        - password
+      type: object
+      properties:
+        url:
+          title: SQL server URL
+          type: string
+          description: URL to connect to the SQL server.
+        port:
+          title: SQL server port
+          type: string
+          description: Port to connect to the SQL server.
+          default: '5432'
+        db:
+          title: Database
+          type: string
+          description: Name of the database in the SQL server.
+        schema_db:
+          title: Logical structure of the database
+          type: string
+          description: |-
+            Logical structure defining the organization,
+                    relationships, and attributes of the database. The public schema is the
+                    default schema where all the new tables are created.
+          default: public
+        table:
+          title: Table name
+          type: string
+          description: Name of the table in the database.
+        user:
+          title: Username
+          type: string
+          description: Username to connect to the SQL server.
+        password:
+          title: Password
+          type: string
+          description: Password to connect to the SQL server.
+        type:
+          title: Database connection type
+          enum:
+            - jdbc
+          type: string
+          description: Type of database connection
+          default: jdbc
+    SaveMode:
+      title: SaveMode
+      enum:
+        - overwrite
+        - append
+      type: string
+      description: Map the SaveMode object to a string object.
+    SaveModelParams:
+      title: SaveModelParams
+      required:
+        - connector
+        - object
+      type: object
+      properties:
+        type:
+          title: model type
+          enum:
+            - model
+          type: string
+          description: Type of object model.
+          default: model
+        connector:
+          title: Connector
+          anyOf:
+            - $ref: '#/components/schemas/S3Connector'
+            - $ref: '#/components/schemas/LocalConnector'
+          description: Type of connector
+        object:
+          title: Parameters to write a file.
+          anyOf:
+            - $ref: '#/components/schemas/PickleWriter'
+            - $ref: '#/components/schemas/JoblibWriter'
+          description: |-
+            Options for reading a file (header, file path, separator,
+                    delimiter, ...).
+    SessionCell:
+      type: object
+      description: A cell to execute in the kernel of a session (ADR 0042).
+      required:
+        - code
+      properties:
+        code:
+          type: string
+        timeout_seconds:
+          type: integer
+          default: 60
+          minimum: 1
+          maximum: 3600
+    SessionResult:
+      type: object
+      description: "The result of a cell or of a low-code DAG run in a session: nbformat outputs (stream, execute_result, display_data, error)."
+      properties:
+        status:
+          type: string
+          enum: [ok, error, timeout, dead]
+        execution_count:
+          type: integer
+        duration_ms:
+          type: integer
+          format: int64
+        outputs:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+        code:
+          type: string
+          description: For a DAG, the pandas code generated by the low-code engine and executed.
+    Session:
+      title: Session
+      required:
+        - tenant_id
+        - workspace_id
+        - id
+        - last_time_used
+      type: object
+      properties:
+        name:
+          type: string
+          description: The name of the session (ADR 0042).
+        project_id:
+          type: string
+        kernel:
+          type: string
+          description: The Jupyter kernel (python3).
+        owner:
+          type: string
+        status:
+          type: string
+          description: The state of the kernel workspace (starting, running, stopped, unknown).
+        created:
+          type: string
+          format: date-time
+        tenant_id:
+          title: Tenant Id
+          type: string
+        address:
+          title: Address
+          type: string
+          default: ''
+        workspace_id:
+          title: Workspace Id
+          type: string
+          format: uuid
+        id:
+          title: Id
+          type: string
+          format: uuid
+        last_time_used:
+          title: Last Time Used
+          type: string
+          format: date-time
+        notebook_id:
+          title: Notebook Id
+          type: string
+          default: ''
+      description: Object that allows you to conserve an instance of a session.
+    SumParams:
+      title: SumParams
+      required:
+        - columns
+      type: object
+      properties:
+        type:
+          title: Aggregation type
+          enum:
+            - sum
+          type: string
+          description: Sum aggregation.
+          default: sum
+        columns:
+          title: Sum column(s)
+          type: array
+          items:
+            type: string
+          description: Columns to sum.
+    TrainModelTask:
+      title: TrainModelTask
+      required:
+        - id
+        - params
+        - dependency
+      type: object
+      properties:
+        id:
+          title: Task identifier
+          type: string
+          description: Identifier of the task.
+        params:
+          title: Models
+          allOf:
+            - $ref: '#/components/schemas/RandomForest'
+          description: List of model to compute.
+        dependency:
+          title: Dependency list
+          type: array
+          items:
+            type: string
+          description: List of all dependencies of the task.
+        type:
+          title: Train model task type
+          enum:
+            - train_model
+          type: string
+          description: Type of the train model task.
+          default: train_model
+      description: |-
+        Defines a task in a DAG.
+        
+        Attributes
+        ----------
+        id : str
+            Identifier of a task.
+        params : Params
+            Parameters of a task.
+        
+        Methods
+        -------
+        accept(visitor)
+            Visit a task using a specified visitor.
+        to_node()
+            Returns the information about the task (id and parameters).
+        to_edge()
+            Gets all the dependencies of the task.
+    ValidationError:
+      title: ValidationError
+      required:
+        - loc
+        - msg
+        - type
+      type: object
+      properties:
+        loc:
+          title: Location
+          type: array
+          items:
+            anyOf:
+              - type: string
+              - type: integer
+        msg:
+          title: Message
+          type: string
+        type:
+          title: Error Type
+          type: string
+    ValidityAction:
+      title: ValidityAction
+      required:
+        - dag
+      type: object
+      properties:
+        type:
+          title: Type
+          enum:
+            - verify
+          type: string
+          default: verify
+        language:
+          $ref: '#/components/schemas/etl__dag__schemas__enums__LanguageType'
+        dag:
+          $ref: '#/components/schemas/Dag'
+      description: Validity Request.
+    WriteFileParams:
+      title: WriteFileParams
+      required:
+        - connector
+        - object
+      type: object
+      properties:
+        type:
+          title: File type
+          enum:
+            - file
+          type: string
+          description: Type of object file.
+          default: file
+        connector:
+          title: Connector
+          oneOf:
+            - $ref: '#/components/schemas/S3Connector'
+            - $ref: '#/components/schemas/AzureConnector'
+            - $ref: '#/components/schemas/LocalConnector'
+          description: Type of connector (local, S3, Azure).
+          discriminator:
+            propertyName: type
+            mapping:
+              s3: '#/components/schemas/S3Connector'
+              azure: '#/components/schemas/AzureConnector'
+              local: '#/components/schemas/LocalConnector'
+        structure:
+          title: File structure
+          type: array
+          items:
+            type: object
+            additionalProperties:
+              type: string
+          description: |-
+            List of dictionaries representing the columns
+                    (name and type). For each dictionnary the 'name' represents the column
+                    name and the 'type' their corresponding type.
+
+        object:
+          title: Parameters to write a file.
+          oneOf:
+            - $ref: '#/components/schemas/CsvWriter'
+            - $ref: '#/components/schemas/ParquetWriter'
+          description: |-
+            Options for writing a file (header, file path, separator,
+                    delimiter, ...).
+          discriminator:
+            propertyName: type
+            mapping:
+              csv: '#/components/schemas/CsvWriter'
+              parquet: '#/components/schemas/ParquetWriter'
+    WriteSQLParams:
+      title: WriteSQLParams
+      required:
+        - object
+        - connector
+      type: object
+      properties:
+        type:
+          title: Object type
+          enum:
+            - sql
+          type: string
+          description: Type SQL server.
+          default: sql
+        object:
+          title: Write SQL parameters
+          allOf:
+            - $ref: '#/components/schemas/SQLDataWriter'
+          description: |-
+            Define parameters to write to a SQL server (URL,
+                            database, table, port, user, password).
+        structure:
+          title: File structure
+          type: array
+          items:
+            type: object
+            additionalProperties:
+              type: string
+          description: >-
+            List of dictionaries representing the columns (name and type). For
+            each dictionnary the
+                    'name' represents the column name and the 'type' their corresponding type.
+
+        connector:
+          title: Database connector
+          oneOf:
+            - $ref: '#/components/schemas/SQLConnector'
+            - $ref: '#/components/schemas/DBConnector'
+          description: Type of connector (SQL or database connector)
+          discriminator:
+            propertyName: type
+            mapping:
+              sql: '#/components/schemas/SQLConnector'
+              DB: '#/components/schemas/DBConnector'
+    WriteTask:
+      title: WriteTask
+      required:
+        - id
+        - params
+        - dependency
+      type: object
+      properties:
+        id:
+          title: Id
+          type: string
+        params:
+          title: Write task parameters
+          oneOf:
+            - $ref: '#/components/schemas/WriteFileParams'
+            - $ref: '#/components/schemas/WriteSQLParams'
+            - $ref: '#/components/schemas/SaveModelParams'
+          description: Parameters of the write task.
+          discriminator:
+            propertyName: type
+            mapping:
+              file: '#/components/schemas/WriteFileParams'
+              sql: '#/components/schemas/WriteSQLParams'
+              model: '#/components/schemas/SaveModelParams'
+        dependency:
+          title: Dependency list
+          type: array
+          items:
+            type: string
+          description: List of all dependencies of the task.
+        type:
+          title: Write task type
+          enum:
+            - write
+          type: string
+          description: Type of the write task.
+          default: write
+      description: |-
+        Defines a task in a DAG.
+        
+        Attributes
+        ----------
+        id : str
+            Identifier of a task.
+        params : Params
+            Parameters of a task.
+        
+        Methods
+        -------
+        accept(visitor)
+            Visit a task using a specified visitor.
+        to_node()
+            Returns the information about the task (id and parameters).
+        to_edge()
+            Gets all the dependencies of the task.
+    etl__dag__schemas__enums__LanguageType:
+      title: LanguageType
+      enum:
+        - pyspark
+        - pandas
+        - java
+        - dask
+        - beam
+        - flink
+        - polars
+        - duckdb
+      type: string
+      description: Map the dag input to LanguageType.
+    etl__dag__visitors__enums__LanguageType:
+      title: LanguageType
+      enum:
+        - pyspark
+        - pandas
+        - java
+        - dask
+        - beam
+        - flink
+        - polars
+        - duckdb
+      type: string
+      description: Map the dag input to LanguageType.
+
+

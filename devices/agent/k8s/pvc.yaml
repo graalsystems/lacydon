@@ -1,0 +1,15 @@
+# Clé du device (0600), identité, file locale SQLite : survivent au redémarrage du pod et du k3s.
+# local-path (classe par défaut de k3s). Perdre ce volume = ré-enrôler le device.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: graal-edge-state
+  namespace: graal-edge
+  labels:
+    app.kubernetes.io/name: graal-edge-agent
+    app.kubernetes.io/part-of: graal
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi

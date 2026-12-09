@@ -1,0 +1,2 @@
+id;tenant_id;key;level;scope;name;description;sku;limit
+104;;datawarehouses.max;tenant;default;Max datawarehouses;Max datawarehouses in a single tenant;;2

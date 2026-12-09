@@ -1,0 +1,42 @@
+openapi: 3.0.0
+info:
+  title: Code API
+  description: Code API
+  contact:
+    email: abc@layer.fr
+  license:
+    name: Proprietary
+  version: 0.0.1
+
+tags:
+  - name: message
+
+paths:
+
+  /github/sync:
+    post:
+      tags:
+        - templates
+      summary: Synchronise the Database and github repository
+      operationId: sync_github_with_db
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        200:
+          description: Successful operation
+        400:
+          description: Bad Request

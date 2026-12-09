@@ -1,0 +1,10 @@
+{
+  "inputTableColumnInfos" : [ ],
+  "estimate" : {
+    "outputRowCount" : 1.0,
+    "outputSizeInBytes" : 5.0,
+    "cpuCost" : 0.0,
+    "maxMemory" : 0.0,
+    "networkCost" : 0.0
+  }
+}

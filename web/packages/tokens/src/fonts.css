@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Polices auto-hébergées (@fontsource) : aucune requête vers un CDN tiers (souveraineté, P10).
+ * Geist Variable (titres, corps, interface) · Geist Mono Variable (code, logs, identifiants, cron).
+ * OFL-1.1, The Geist Project Authors. Aucune serif : la direction Graphite n'en a pas.
+ */
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";

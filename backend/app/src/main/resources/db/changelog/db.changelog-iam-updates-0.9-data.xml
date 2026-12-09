@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-0.9-data.xml">
+
+    <!-- Catalogue (2026-10-01) : Tenant Privileged porte /workflow/* comme il porte /job/*.
+         Sans cette ligne, un Tenant Privileged creait un job mais pas le workflow qui l'enchaine :
+         la creation est verifiee au niveau du locataire (WORKFLOW_CREATE sur tenant), et seul
+         Workflow Owner (0023) portait /workflow/* — il fallait l'affecter en plus, au locataire.
+         Ajout seul : Tenant Administrator n'est pas touche. Contexte graal seulement (voir le
+         master). Controle : WorkflowCatalogueRbacTest. -->
+    <changeSet author="graal" id="update-0.9-data-permission" context="graal">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/update-0.9-data-permission.csv"
+                quotchar="'"
+                separator=";"
+                tableName="permission">
+            <column name="role_id" type="STRING"/>
+            <column name="permission" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+</databaseChangeLog>

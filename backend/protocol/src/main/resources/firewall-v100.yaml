@@ -1,0 +1,462 @@
+openapi: 3.0.0
+info:
+  title: System API
+  description: System API
+  contact:
+    email: abc@layer.fr
+  license:
+    name: Proprietary
+  version: 0.0.1
+
+tags:
+  - name: job
+
+paths:
+
+  /firewall/rules:
+    post:
+      tags:
+        - firewall rules
+      summary: Create a firewall rule
+      operationId: createFirewallRule
+      requestBody:
+        description: The firewall rule to be created
+        required: true
+        content:
+          application/vnd.graal.systems.v1.firewall.rule+json:
+            schema:
+              $ref: "#/components/schemas/FirewallRule"
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.firewall.rule+json:
+              schema:
+                $ref: "#/components/schemas/FirewallRule"
+        400:
+          description: Bad Request
+        404:
+          description: Job not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+    get:
+      tags:
+        - firewall
+      summary: Retrieve all firewall rules
+      operationId: findFirewallRules
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.firewall.rule+json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FirewallRule"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /firewall/rules/check/{ip}:
+    get:
+      tags:
+        - firewall
+      summary: check access for firewall
+      operationId: checkAccessByIp
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: ip
+          in: path
+          description: Input IP
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.firewall.rule+json:
+              schema:
+                $ref: "#/components/schemas/FirewallCheckStatus"
+        400:
+          description: Bad Request
+        404:
+          description: FirewallRule not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+  /firewall/rules/{ruleId}:
+    get:
+      tags:
+        - firewall
+      summary: Find rule by Id
+      operationId: findFirewallRuleByFirewallRuleId
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: ruleId
+          in: path
+          description: Id of the FirewallRule
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.firewall.rule+json:
+              schema:
+                $ref: "#/components/schemas/FirewallRule"
+        400:
+          description: Bad Request
+        404:
+          description: FirewallRule not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    delete:
+      tags:
+        - firewall
+      operationId: deleteFirewallRuleById
+      summary: Delete a rule by its id
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: ruleId
+          in: path
+          description: Id of the FirewallRule
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        400:
+          description: Bad Request
+        404:
+          description: FirewallRule not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    patch:
+      tags:
+        - firewall
+      summary: Update a rule
+      operationId: updateFirewallRule
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: ruleId
+          in: path
+          description: Id of the FirewallRule
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      requestBody:
+        description: The patch
+        required: true
+        content:
+          application/json-patch+json;charset=UTF-8:
+            schema:
+              type: array
+              items:
+                $ref: "common-v100.yaml#/components/schemas/Patch"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.firewall.rule+json:
+              schema:
+                $ref: "#/components/schemas/FirewallRule"
+        400:
+          description: Bad Request
+        404:
+          description: Job not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+
+
+security:
+  - internal:
+      - openid
+      - profile
+
+components:
+
+  securitySchemes:
+    internal:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: http://localhost
+          scopes:
+            openid: openid
+            profile: profile
+
+  schemas:
+    FirewallCheckStatus:
+      type: object
+      properties:
+        granted:
+          type: boolean
+    FirewallRule:
+      type: object
+      properties:
+        id:
+          type: string
+        description:
+          type: string
+        created:
+          type: string
+          format: "date-time"
+        updated:
+          type: string
+          format: "date-time"
+        type:
+          type: string
+          enum:
+            - ingress
+            - egress
+        protocol:
+          type: string
+        ports:
+          type: string
+        source:
+          type: string
+        target:
+          type: string
+        metadata:
+          type: object
+          additionalProperties:
+            type: object

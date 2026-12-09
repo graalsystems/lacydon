@@ -1,0 +1,16 @@
+# Entrées directes de l'image python-ml (§3.10, §3.11, §3.13, C16), variante CPU.
+# MÊMES versions que pytorch-gpu et tensorflow-gpu (le résolveur bascule sur l'image
+# GPU quand le job demande un GPU : le code doit s'y comporter pareil). D'où torch 2.13.0 et xgboost
+# 3.3.0, et non 2.14.0 / 3.4.1 : ces deux-là n'existent en GPU qu'en CUDA 13, alors
+# que TensorFlow 2.21 est en CUDA 12 (voir pytorch-gpu/requirements.in).
+# torch vient de l'index CPU de PyTorch (download.pytorch.org/whl/cpu) : la roue PyPI
+# « torch » pour Linux est la variante CUDA et tirerait ~3 Go de bibliothèques NVIDIA.
+# xgboost-cpu : même module `xgboost`, roue sans GPU ; la roue « xgboost » tire
+# nvidia-nccl (licence NVIDIA), inutile ici.
+# Verrou complet avec sha256 : requirements.lock (commande en tête du verrou).
+tensorflow-cpu==2.21.0
+torch==2.13.0+cpu
+xgboost-cpu==3.3.0
+scikit-learn==1.9.1
+lightgbm==4.7.0
+mlflow==3.18.0

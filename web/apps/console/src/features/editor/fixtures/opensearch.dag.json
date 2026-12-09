@@ -1,0 +1,118 @@
+{
+  "id": "opensearch",
+  "tasks": [
+    {
+      "id": "documents",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "opensearch",
+        "connector": {
+          "type": "opensearch",
+          "options": {
+            "connection": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+          }
+        },
+        "structure": [
+          {
+            "name": "doc_id",
+            "type": "str"
+          },
+          {
+            "name": "titre",
+            "type": "str"
+          }
+        ],
+        "object": {
+          "type": "opensearch",
+          "index": "docs",
+          "fields": ["titre", "meta.lang"],
+          "filter": {
+            "type": "not_equal",
+            "left": "titre",
+            "right": "brouillon"
+          },
+          "id_column": "doc_id"
+        }
+      }
+    },
+    {
+      "id": "source",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "qdrant",
+        "connector": {
+          "type": "qdrant",
+          "options": {
+            "connection": "0e1d3c4b-5a69-4788-9a0b-1c2d3e4f5061"
+          }
+        },
+        "structure": [
+          {
+            "name": "id",
+            "type": "str"
+          },
+          {
+            "name": "titre",
+            "type": "str"
+          },
+          {
+            "name": "emb",
+            "type": "vector"
+          }
+        ],
+        "object": {
+          "type": "qdrant",
+          "collection": "source",
+          "with_vectors": true,
+          "vector_column": "emb"
+        }
+      }
+    },
+    {
+      "id": "export",
+      "type": "write",
+      "dependency": ["documents"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "lac",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "object": {
+          "type": "parquet",
+          "mode": "overwrite",
+          "path": "curated/docs-opensearch"
+        }
+      }
+    },
+    {
+      "id": "indexer",
+      "type": "write",
+      "dependency": ["source"],
+      "params": {
+        "type": "opensearch",
+        "connector": {
+          "type": "opensearch",
+          "options": {
+            "connection": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+          }
+        },
+        "object": {
+          "type": "opensearch",
+          "index": "docs-vecteurs",
+          "id_column": "id",
+          "mode": "upsert",
+          "vector_column": "emb",
+          "dimension": 3
+        }
+      }
+    }
+  ]
+}

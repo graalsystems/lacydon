@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-12-iceberg-table-purge.xml">
+
+    <!-- 2026-11-12, ADR 0117 (#446) : la file des purges de tables Iceberg. Polaris ne purge plus
+         (`polaris.config.drop-with-purge.enabled=false`) : graal-api supprime la table SANS purge, puis efface
+         ses fichiers lui-même, une table à la fois par locataire, débit plafonné, avec son propre client S3.
+         Une ligne par table ; `done` et `failed` restent (trace). Table ADDITIVE, timestamptz d'emblée
+         (ADR 0031). Rollback : supprimer la table (les purges en file sont perdues : fichiers orphelins). -->
+    <changeSet author="graal" id="updates-2026-11-12-iceberg-table-purge">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="iceberg_table_purge"/>
+            </not>
+        </preConditions>
+        <createTable tableName="iceberg_table_purge">
+            <column name="id" type="VARCHAR(36)">
+                <constraints primaryKey="true" primaryKeyName="pk_iceberg_table_purge" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="table_name" type="VARCHAR(1024)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata_location" type="VARCHAR(2048)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="table_location" type="VARCHAR(2048)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="requested_by" type="VARCHAR(255)"/>
+            <column name="requested_at" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="attempts" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="next_attempt_at" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="lease_until" type="TIMESTAMPTZ"/>
+            <column name="deleted_objects" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="skipped_objects" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_error" type="VARCHAR(1024)"/>
+            <column name="done_at" type="TIMESTAMPTZ"/>
+        </createTable>
+        <createIndex tableName="iceberg_table_purge" indexName="ix_iceberg_table_purge_due">
+            <column name="status"/>
+            <column name="next_attempt_at"/>
+        </createIndex>
+        <createIndex tableName="iceberg_table_purge" indexName="ix_iceberg_table_purge_tenant">
+            <column name="tenant_id"/>
+            <column name="status"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="iceberg_table_purge"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-0.8-data.xml">
+
+    <!-- R2.4 (2026-09-30) : le role « Audit Reader », qui porte /audit/read — lire le journal
+         d'audit des actions (GET /audit/actions) sans etre Tenant Administrator. Contexte graal
+         seulement : les contextes du legacy n'ont pas ce CSV (voir le master). -->
+    <!-- Role -->
+    <changeSet author="graal" id="update-0.8-data-role" context="graal">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/update-0.8-data-role.csv"
+                quotchar="'"
+                separator=";"
+                tableName="role">
+            <column name="tenant_id" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="type" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Permission -->
+    <changeSet author="graal" id="update-0.8-data-permission" context="graal">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/update-0.8-data-permission.csv"
+                quotchar="'"
+                separator=";"
+                tableName="permission">
+            <column name="role_id" type="STRING"/>
+            <column name="permission" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+</databaseChangeLog>

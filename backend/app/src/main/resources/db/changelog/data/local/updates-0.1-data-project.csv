@@ -1,0 +1,46 @@
+id;tenant_id;name;scope;description;created;updated;banner;labels;metadata
+default;platform-demo-internal;Others;user;Default project;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+ "env": "production"
+}';'{
+  "key": "value"
+}'
+example1;platform-demo-internal;'Data Integration & co';user;Data integration with various jobs;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+ "env": "production"
+}';'{
+  "key": "value"
+}'
+examples;platform-demo-internal;'Examples & Tutos';user;Some examples with Flink and Spark;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+ "env": "production"
+}';'{
+  "key": "value"
+}'
+project-bka;platform-bka-internal;Others;user;Default project;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+ "env": "production"
+}';'{
+  "key": "value"
+}'
+project-issam;platform-issam-internal;Others;user;Default project;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+ "env": "production"
+}';'{
+  "key": "value"
+}'
+project-arthur;platform-arthur-internal;Others;user;Default project;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+ "env": "production"
+}';'{
+  "key": "value"
+}'
+20d3840b-4224-44fb-b303-1cee4e0a2efa;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;'Data Integration & co';user;Data integration with various jobs;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+ "env": "production"
+}';'{
+  "key": "value"
+}'
+project-vincent;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;'Examples & Tutos';user;Some examples with Flink and Spark;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+ "env": "production"
+}';'{
+  "key": "value"
+}'
+others;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;Others;user;Default project;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+ "env": "production"
+}';'{
+  "key": "value"
+}'

@@ -1,0 +1,8 @@
+# Paquets REMPLACÉS dans le venv de Superset (/app/.venv, Python 3.10) pour des CVE CRITICAL du socle
+# apache/superset:6.1.0 ; installés en --no-deps --require-hashes --only-binary=:all:, puis `pip check`.
+# Verrou : requirements.lock (commande en tête). Aucun n'a de dépendance.
+PyJWT==2.14.0      # CVE-2026-102268 (2026-10-15)
+certifi==2026.10.23  # GHSA-6q48-6c7w-9gw2, corrigé en 2026.10.18 (2026-11-07)
+brotli==1.2.1      # CVE-2026-111497, Flask-Compress (2026-11-07)
+# pillow N'EST PAS remonté : la correction est 13.0.0 et Superset 6.1.0 exige Pillow<13
+# (exception datée dans .trivyignore.yaml).

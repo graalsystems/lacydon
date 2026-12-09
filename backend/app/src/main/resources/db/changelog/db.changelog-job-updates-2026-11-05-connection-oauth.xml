@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-05-connection-oauth.xml">
+
+    <!-- ADR 0112 (2026-11-05) : les modes OAuth d'une connexion `http` (oauth2-client-credentials, oauth2-jwt-bearer).
+         `auth_type` passe de 16 à 32 caractères (`oauth2-client-credentials` en fait 25 ; élargir un VARCHAR ne réécrit
+         pas la table sous PostgreSQL), et quatre colonnes ADDITIVES, nulles pour toutes les connexions existantes
+         (comportement inchangé). Aucun secret : le secret client ou la clé restent dans le secret désigné (`secret_id`). -->
+    <changeSet author="graal" id="2026-11-05-connection-oauth-1-auth-type">
+        <modifyDataType tableName="data_connection" columnName="auth_type" newDataType="VARCHAR(32)"/>
+        <rollback>
+            <modifyDataType tableName="data_connection" columnName="auth_type" newDataType="VARCHAR(16)"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="2026-11-05-connection-oauth-2-columns">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="data_connection" columnName="token_url"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="data_connection">
+            <column name="token_url" type="VARCHAR(2048)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="client_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="scope" type="VARCHAR(1024)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="token_subject" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="data_connection" columnName="token_subject"/>
+            <dropColumn tableName="data_connection" columnName="scope"/>
+            <dropColumn tableName="data_connection" columnName="client_id"/>
+            <dropColumn tableName="data_connection" columnName="token_url"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+        logicalFilePath="db/changelog/db.changelog-notification-master.xml">
+
+    <!-- S3 : le contexte de seed de graal. Les contextes du legacy ne sont pas
+         utilisables — `prod` reference 30 CSV qui n'existent pas, `local`, `dev`,
+         `staging` et `beta` portent les locataires de demo du legacy et des
+         placeholders ${S3_ACCESS_KEY_ID} que Liquibase ne substitue pas. `graal`
+         ne contient que des donnees de reference : roles, permissions, types
+         d'instance, versions de runtime, quotas par defaut, et le locataire
+         plateforme. Controle par SeedGraalContextTest. -->
+    <property name="context" value="graal" context="graal"/>
+    <property name="context" value="local" context="local"/>
+    <property name="context" value="dev" context="dev"/>
+    <property name="context" value="uat" context="uat"/>
+    <property name="context" value="prod" context="prod"/>
+    <property name="context" value="staging" context="staging"/>
+
+    <property name="timestamp.type" value="timestamp" dbms="postgresql"/>
+    <property name="timestamp.type" value="datetime2" dbms="mssql"/>
+
+    <property name="binary.type" value="BYTEA" dbms="postgresql"/>
+    <property name="binary.type" value="VARBINARY(MAX)" dbms="mssql"/>
+
+
+    <!-- S3 : la liste d'inclusion est alignee sur celle que le legacy jouait REELLEMENT, c'est-a-dire
+         la chaine de `<svc>/server/.../db.changelog-master.xml`. Celle-ci, qui vit dans le module de
+         stockage, n'etait exercee que par les tests d'integration — eux-memes desactives. Elle
+         referencait donc des fichiers qui n'ont jamais existe (`-0-3.xml`, `-0-4.xml`, `-0.7.xml`,
+         `*-init-data.xml` de notification et support) et OMETTAIT tous les changelogs de donnees.
+         Controle : GraalMigrationsTest. -->
+    <include file="db.changelog-notification-init.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-notification-updates-0.1.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-notification-updates-0.2-inbox.xml" relativeToChangelogFile="true"/>
+
+</databaseChangeLog>

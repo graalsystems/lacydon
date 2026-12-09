@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-08-kerberos-kdc-sso.xml">
+
+    <!-- 2026-11-08, lot KG2a (ADR 0114, addendum) : l'interrupteur des tickets d'utilisateurs par SSO d'un KDC géré. Vrai :
+         graal-api pose GRAAL_KDC_PKINIT=1 sur le Deployment (autorité PKINIT dérivée de la clé racine, dans le pod).
+         Colonne ADDITIVE, fausse par défaut : un KDC existant ne change pas. Rollback : la supprimer. -->
+    <changeSet author="graal" id="updates-2026-11-08-kerberos-kdc-sso-users">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="kerberos_kdc" columnName="sso_users"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="kerberos_kdc">
+            <column name="sso_users" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="kerberos_kdc" columnName="sso_users"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

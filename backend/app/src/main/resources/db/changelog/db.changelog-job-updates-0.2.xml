@@ -1,0 +1,276 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-0.1.xml">
+
+    <!--
+    table and field naming convention: singular, hungarian case (lower case separated by '_'. ex: table 'roles', column 'userid' or 'detailed_message'
+    id are generated from:
+    - Sequence: <<sequence>>-0-sequence
+    - Table: <<table>>-1-table
+    - Index: <<table>>-2-index-<<index number>>
+    - Constraint: <<table>>-3-constraint-<<constraint number>>
+    - Foreign key: <<table>>-4-fk-<<foreign key number>>
+
+    More on: http://www.sqlstyle.guide/
+     -->
+
+    <!-- Delete all from runtime -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-runtime-1-table-job_id">
+        <sql endDelimiter=";">
+            DELETE
+            FROM ${database.defaultSchemaName}.runtime
+        </sql>
+    </changeSet>
+
+    <!-- Add job_id for runtime -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-runtime-2-table-job_id">
+        <addColumn tableName="runtime">
+            <column name="job_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addNotNullConstraint tableName="runtime" columnName="job_id" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <!-- Update table runtime -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-runtime-2-table-v2">
+        <addColumn tableName="runtime">
+            <column name="enabled" type="BOOLEAN">
+                <constraints nullable="true"/>
+            </column>
+            <column name="reference" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="icon" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="icon_size" type="INTEGER">
+                <constraints nullable="true"/>
+            </column>
+            <column name="status" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addNotNullConstraint tableName="runtime" columnName="enabled" columnDataType="BOOLEAN"/>
+        <dropColumn tableName="runtime">
+            <column name="tenant_id">
+            </column>
+        </dropColumn>
+    </changeSet>
+
+    <!-- Remove constraint job_id for runtime -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-runtime-2-table-job_id_r">
+        <dropNotNullConstraint tableName="runtime" columnName="job_id" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <!-- Infrastructure -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-infrastructure-1-table">
+        <createTable tableName="infrastructure">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_infrastructure_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="location" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="country" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="target" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="labels" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="allowed_instance_types" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Infrastructure tenant configuration -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-infrastructure_tenant_configuration-1-table">
+        <createTable tableName="infrastructure_tenant_configuration">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_infrastructure_tenant_configuration_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="infrastructure_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="peering_options" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-infrastructure_tenant_configuration-3-uc-1">
+        <addUniqueConstraint columnNames="tenant_id,infrastructure_id"
+                             tableName="infrastructure_tenant_configuration"
+                             constraintName="infrastructure_tenant_configuration_3_constraint_1"/>
+    </changeSet>
+
+    <!-- Add infrastructure_id for run -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-run-2-table-infrastructure_id">
+        <addColumn tableName="run">
+            <column name="infrastructure_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="run">
+            <column name="infrastructure_id" value="unknown"/>
+        </update>
+        <addNotNullConstraint tableName="run" columnName="infrastructure_id" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+
+    <!-- Search history -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-search_history-1-table">
+        <createTable tableName="search_history">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_search_history_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="term" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-search_history-3-uc-1">
+        <addUniqueConstraint columnNames="tenant_id,user_id,term"
+                             tableName="search_history"
+                             constraintName="search_history_3_constraint_1"/>
+    </changeSet>
+
+    <!-- Resource history -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-resource_history-1-table">
+        <createTable tableName="resource_history">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_resource_history_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resource_type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resource_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-resource_history-3-uc-1">
+        <addUniqueConstraint columnNames="tenant_id,user_id,resource_type,resource_id"
+                             tableName="resource_history"
+                             constraintName="resource_history_3_constraint_1"/>
+    </changeSet>
+
+    <!-- Runtime version -->
+    <changeSet author="Vincent DEVILLERS" id="init-runtime_version-1-table">
+        <createTable tableName="runtime_version">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_runtime_version_id"/>
+            </column>
+            <column name="runtime_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="technical_name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="enabled" type="BOOLEAN">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Dependency -->
+    <changeSet author="Vincent DEVILLERS" id="init-dependency-1-table">
+        <createTable tableName="dependency">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_dependency_id"/>
+            </column>
+            <column name="runtime_version_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reference" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,555 @@
+openapi: 3.0.0
+info:
+  title: Quota API
+  description: Quota API
+  contact:
+    email: abc@layer.fr
+  license:
+    name: Proprietary
+  version: 0.0.1
+
+tags:
+  - name: quota
+
+paths:
+
+  /search:
+    get:
+      tags:
+        - search
+      summary: Search
+      operationId: search
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: q
+          in: query
+          description: The query
+          required: false
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.searchdocument+json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SearchDocument"
+        400:
+          description: Bad Request
+        404:
+          description: Tenant not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    post:
+      tags:
+        - search
+      summary: Add a new search document
+      operationId: save
+      requestBody:
+        description: The search document to be created
+        required: true
+        content:
+          application/vnd.graal.systems.v1.searchdocument+json:
+            schema:
+              $ref: "#/components/schemas/SearchDocument"
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.searchdocument+json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SearchDocument"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    delete:
+      tags:
+        - saerch
+      operationId: deleteSearchDocumentById
+      summary: Delete a search document by its id
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        400:
+          description: Bad Request
+        404:
+          description: Ticket not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    patch:
+      tags:
+        - search
+      summary: Update a search document
+      operationId: updateSearchDocument
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      requestBody:
+        description: The patch
+        required: true
+        content:
+          application/json-patch+json;charset=UTF-8:
+            schema:
+              type: array
+              items:
+                $ref: "common-v100.yaml#/components/schemas/Patch"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.ticket+json:
+              schema:
+                $ref: "#/components/schemas/SearchDocument"
+        400:
+          description: Bad Request
+        404:
+          description: Ticket not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+            
+  /search/history:
+    get:
+      tags:
+        - history
+      summary: Search history for user
+      operationId: getSearchHistory
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.searchhistory+json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SearchHistory"
+        400:
+          description: Bad Request
+        404:
+          description: Tenant not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    post:
+      tags:
+        - history
+      summary: Add search history for user
+      operationId: addSearchHistoryForUser
+      requestBody:
+        description: The search history to be created
+        required: true
+        content:
+          application/vnd.graal.systems.v1.searchhistory+json:
+            schema:
+              $ref: "#/components/schemas/SearchHistory"
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.searchhistory+json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SearchHistory"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /history:
+    get:
+      tags:
+        - history
+      summary: Get resource history for user
+      operationId: getResourceHistory
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.resourcehistory+json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ResourceHistory"
+        400:
+          description: Bad Request
+        404:
+          description: Tenant not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    post:
+      tags:
+        - history
+      summary: Add history for user
+      operationId: addResourceHistoryForUser
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: type
+          in: query
+          description: The type of resource
+          required: true
+          explode: false
+          schema:
+            type: string
+        - name: id
+          in: query
+          description: The id of resource
+          required: true
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+security:
+  - internal:
+      - openid
+      - profile
+
+components:
+  securitySchemes:
+    internal:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: http://localhost
+          scopes:
+            openid: openid
+            profile: profile
+
+  schemas:
+
+    SearchDocument:
+      type: object
+      properties:
+        id:
+          type: string
+        term:
+          type: string
+
+    SearchHistory:
+      type: object
+      properties:
+        id:
+          type: string
+        term:
+          type: string
+        created:
+          type: string
+          format: "date-time"
+
+    ResourceHistory:
+      type: object
+      properties:
+        type:
+          type: string
+        result:
+          type: object

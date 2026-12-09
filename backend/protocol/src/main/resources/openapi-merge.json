@@ -1,0 +1,38 @@
+{
+  "inputs": [
+    {
+      "inputFile": "./tenant-v100.yaml"
+    },
+    {
+      "inputFile": "./system-v100.yaml"
+    },
+    {
+      "inputFile": "./iam-v100.yaml"
+    },
+    {
+      "inputFile": "./firewall-v100.yaml"
+    },
+    {
+      "inputFile": "./support-v100.yaml"
+    },
+    {
+      "inputFile": "./billing-v100.yaml"
+    },
+    {
+      "inputFile": "./notification-v100.yaml"
+    },
+    {
+      "inputFile": "./meta-v100.yaml"
+    },
+    {
+      "inputFile": "./code-v100.yaml"
+    },
+    {
+      "inputFile": "./timeline-v100.yaml"
+    },
+    {
+      "inputFile": "./ai-v100.yaml"
+    }
+  ],
+  "output": "./merged.yaml"
+}

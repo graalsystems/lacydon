@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": [],
+    "noEmit": true
+  },
+  "include": ["src", "orval.config.ts"],
+  // Le client orval est généré et gitignoré : il a son propre tsconfig (tsconfig.generated.json),
+  // pour ne pas faire dépendre `pnpm typecheck` d'une génération préalable.
+  "exclude": ["src/generated", "src/generated-zod"]
+}

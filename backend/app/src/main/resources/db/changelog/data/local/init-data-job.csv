@@ -1,0 +1,83 @@
+id;tenant_id;name;description;max_retries;notifications;options;parameters;schedule;timeout_seconds;created;updated;labels;metadata
+job-1;platform-demo-azure;Test bash;Simple commands;1;;'{
+			"type": "bash",
+			"instance_type": "Standard_General_G0_v1",
+			"docker_image": "docker.io/library/ubuntu:latest",
+			"lines": ["echo Hello"]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{
+  "project": "project 1",
+  "env": "production"
+}';'{
+  "key": "value"
+}'
+job-2;platform-demo-azure;Test Spark;Simple Spark run;1;;'{
+			"type": "spark",
+			"instance_type": "Standard_General_G0_v1",
+			"driver_instance_type": "Standard_General_G1_v1",
+			"executor_instance_type": "Standard_General_G1_v1",
+			"docker_image": "spark:3.1.1-jre11-hadoop3.2.2-azure",
+			"main_class_name": "fr.layer4.data.spark.examples.Multi",
+			"file_url": "examples-1.0-SNAPSHOT-uber.jar",
+			"conf": {
+							"spark.kubernetes.driverEnv.SPARK_PRINT_LAUNCH_COMMAND": "1",
+							"spark.executor.instances": "1",
+							"spark.executor.memory": "512m",
+							"spark.driver.cores": "1"
+			}
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{
+  "project": "project 2",
+  "env": "production"
+}';'{
+  "key": "value"
+}'
+job-3;platform-demo-azure;Test Flink;Just try Flink;1;;'{
+			"type": "spark",
+			"docker_image": "flink-on-spark:3.1.1-jre11-hadoop3.2.2-azure",
+			"instance_type": "Standard_General_G0_v1",
+			"driver_instance_type": "Standard_General_G1_v1",
+			"executor_instance_type": "Standard_General_G1_v1",
+			"main_class_name": "fr.layer4.data.spark.examples.Multi",
+			"file_url": "examples-1.0-SNAPSHOT-uber.jar",
+			"conf": {
+							"spark.kubernetes.driverEnv.SPARK_PRINT_LAUNCH_COMMAND": "1",
+							"spark.executor.instances": "1",
+							"spark.executor.memory": "512m",
+							"spark.driver.cores": "1"
+			}
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{
+  "project": "project 1",
+  "heavy": "true"
+}';'{
+  "key": "value"
+}'
+job-4;platform-demo-azure;Spark with Sedona;Trying Geospatial data;1;;'{
+			"type": "spark",
+			"instance_type": "Standard_General_G0_v1",
+			"driver_instance_type": "Standard_General_G1_v1",
+			"executor_instance_type": "Standard_General_G1_v1",
+			"docker_image": "spark:3.1.1-jre11-hadoop3.2.2-azure",
+			"main_class_name": "fr.layer4.data.spark.examples.Multi",
+			"file_url": "examples-1.0-SNAPSHOT-uber.jar",
+			"conf": {
+							"spark.kubernetes.driverEnv.SPARK_PRINT_LAUNCH_COMMAND": "1",
+							"spark.executor.instances": "1",
+							"spark.executor.memory": "512m",
+							"spark.driver.cores": "1"
+			}
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{
+  "project": "project 2",
+  "env": "dev"
+}';'{
+  "key": "value"
+}'
+demo-job-1;platform-demo-hetzner;Test bash;Simple commands;1;;'{
+			"type": "bash",
+			"instance_type": "Standard_General_G0_v1",
+			"docker_image": "docker.io/library/ubuntu:latest",
+			"lines": ["echo Hello"]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{
+  "project": "project 1",
+  "env": "production"
+}';'{
+  "key": "value"
+}'

@@ -1,0 +1,6493 @@
+{
+  "$defs": {
+    "AggParams": {
+      "properties": {
+        "aggregations": {
+          "description": "List of aggregations to compute.",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SumParams"
+              },
+              {
+                "$ref": "#/$defs/MinParams"
+              },
+              {
+                "$ref": "#/$defs/MaxParams"
+              },
+              {
+                "$ref": "#/$defs/MeanParams"
+              },
+              {
+                "$ref": "#/$defs/CountParams"
+              }
+            ]
+          },
+          "title": "Aggregations",
+          "type": "array"
+        },
+        "group_columns": {
+          "description": "Column(s) to use to group the dataset.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Group by columns",
+          "type": "array"
+        }
+      },
+      "required": ["group_columns", "aggregations"],
+      "title": "AggParams",
+      "type": "object"
+    },
+    "AggTask": {
+      "properties": {
+        "dependency": {
+          "description": "List of all dependencies of the task.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/AggParams",
+          "description": "Parameters of the aggregation task.",
+          "title": "Aggregation task parameters"
+        },
+        "type": {
+          "const": "aggregation",
+          "default": "aggregation",
+          "description": "Type of the aggregation task.",
+          "title": "Aggregation task type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "AggTask",
+      "type": "object"
+    },
+    "AndFilter": {
+      "description": "Filter values that verify all conditions.\n\nAttributes\n----------\ntype : RelationalOperatorType\n    Type of the filter.\nconditions : union_filter\n    Union of all relational filters.",
+      "properties": {
+        "conditions": {
+          "description": "Condition for AND filter.",
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "and": "#/$defs/AndFilter",
+                "between": "#/$defs/BetweenFilter",
+                "equal": "#/$defs/EqualFilter",
+                "greater": "#/$defs/GreaterThanFilter",
+                "greater_or_equal": "#/$defs/GreaterOrEqualThanFilter",
+                "in": "#/$defs/InFilter",
+                "less": "#/$defs/LessThanFilter",
+                "less_or_equal": "#/$defs/LessOrEqualThanFilter",
+                "like": "#/$defs/LikeFilter",
+                "not": "#/$defs/NotFilter",
+                "not_equal": "#/$defs/NotEqualFilter",
+                "not_null": "#/$defs/NotNullFilter",
+                "or": "#/$defs/OrFilter"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/GreaterOrEqualThanFilter"
+              },
+              {
+                "$ref": "#/$defs/LessOrEqualThanFilter"
+              },
+              {
+                "$ref": "#/$defs/GreaterThanFilter"
+              },
+              {
+                "$ref": "#/$defs/NotEqualFilter"
+              },
+              {
+                "$ref": "#/$defs/LessThanFilter"
+              },
+              {
+                "$ref": "#/$defs/NotNullFilter"
+              },
+              {
+                "$ref": "#/$defs/BetweenFilter"
+              },
+              {
+                "$ref": "#/$defs/EqualFilter"
+              },
+              {
+                "$ref": "#/$defs/LikeFilter"
+              },
+              {
+                "$ref": "#/$defs/InFilter"
+              },
+              {
+                "$ref": "#/$defs/NotFilter"
+              },
+              {
+                "$ref": "#/$defs/OrFilter"
+              },
+              {
+                "$ref": "#/$defs/AndFilter"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "AND condition",
+          "type": "array"
+        },
+        "type": {
+          "const": "and",
+          "default": "and",
+          "description": "Operator for AND filter.",
+          "title": "AND filter",
+          "type": "string"
+        }
+      },
+      "required": ["conditions"],
+      "title": "AndFilter",
+      "type": "object"
+    },
+    "AzureConnector": {
+      "description": "Connect to an Azure Blob Storage.\n\nAttributes\n----------\ntype : ConnectorType\n    Azure Blob Storage connector type.\noptions : SQLConnectorOptions\n    Options to connect to an Azure Blob Storage.",
+      "properties": {
+        "options": {
+          "$ref": "#/$defs/AzureConnectorOptions",
+          "description": "Options to connect to an Azure Blob Storage.",
+          "title": "Azure connector options"
+        },
+        "type": {
+          "const": "azure",
+          "default": "azure",
+          "description": "Connect to an Azure Blob Storage.",
+          "title": "Azure connector",
+          "type": "string"
+        }
+      },
+      "required": ["options"],
+      "title": "AzureConnector",
+      "type": "object"
+    },
+    "AzureConnectorOptions": {
+      "description": "Options to connect to an Azure bucket.\n\nAttributes\n----------\nstorage_name : str\n    Name of the Azure storage.\nsas_token : str\n    SAS token to connect to Azure.\ncontainer : str\n    Name of the container.",
+      "properties": {
+        "container": {
+          "description": "Name of the Azure Blob Storage container.",
+          "title": "Container name",
+          "type": "string"
+        },
+        "sas_token": {
+          "description": "Reference '${secret:<id>}' to a platform secret holding the SAS token: never a literal (dette 34).",
+          "title": "SAS token",
+          "type": "string"
+        },
+        "storage_name": {
+          "description": "Name of the Azure Blob Storage.",
+          "title": "Storage name",
+          "type": "string"
+        }
+      },
+      "required": ["storage_name", "sas_token", "container"],
+      "title": "AzureConnectorOptions",
+      "type": "object"
+    },
+    "BetweenCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "const": "between",
+          "default": "between",
+          "title": "Check",
+          "type": "string"
+        },
+        "column": {
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min"
+        },
+        "severity": {
+          "$ref": "#/$defs/CheckSeverity",
+          "default": "error"
+        }
+      },
+      "required": ["column"],
+      "title": "BetweenCheck",
+      "type": "object"
+    },
+    "BetweenFilter": {
+      "description": "Filter values that are in a range/between two values.\n\nAttributes\n----------\ntype : RelationalOperatorType\n    Type of the filter.\nright : list\n    Values below and above: exactly two.",
+      "properties": {
+        "left": {
+          "description": "Left operator for filter.",
+          "title": "Left operator",
+          "type": "string"
+        },
+        "right": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Right",
+          "type": "array"
+        },
+        "type": {
+          "const": "between",
+          "default": "between",
+          "description": "Operator for BETWEEN filter (range).",
+          "title": "BETWEEN filter",
+          "type": "string"
+        }
+      },
+      "required": ["left", "right"],
+      "title": "BetweenFilter",
+      "type": "object"
+    },
+    "BinParams": {
+      "description": "Discrétisation : `labels[i]` pour `edges[i] <= valeur < edges[i + 1]` ; hors des\nbornes ou null : null.",
+      "properties": {
+        "column": {
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "edges": {
+          "description": "Bornes strictement croissantes.",
+          "items": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "maxItems": 51,
+          "minItems": 2,
+          "title": "Edges",
+          "type": "array"
+        },
+        "labels": {
+          "description": "Une étiquette par intervalle.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Labels",
+          "type": "array"
+        },
+        "output": {
+          "minLength": 1,
+          "title": "Output",
+          "type": "string"
+        }
+      },
+      "required": ["column", "edges", "labels", "output"],
+      "title": "BinParams",
+      "type": "object"
+    },
+    "BinTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/BinParams",
+          "description": "Paramètres de la tâche « discrétisation ».",
+          "title": "BinTask parameters"
+        },
+        "type": {
+          "const": "bin",
+          "default": "bin",
+          "description": "Type de la tâche « discrétisation ».",
+          "title": "BinTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "BinTask",
+      "type": "object"
+    },
+    "BinaryExpression": {
+      "properties": {
+        "left": {
+          "discriminator": {
+            "mapping": {
+              "add": "#/$defs/BinaryExpression",
+              "column": "#/$defs/ColumnExpression",
+              "divide": "#/$defs/BinaryExpression",
+              "literal": "#/$defs/LiteralExpression",
+              "multiply": "#/$defs/BinaryExpression",
+              "subtract": "#/$defs/BinaryExpression"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColumnExpression"
+            },
+            {
+              "$ref": "#/$defs/LiteralExpression"
+            },
+            {
+              "$ref": "#/$defs/BinaryExpression"
+            }
+          ],
+          "title": "Left"
+        },
+        "right": {
+          "discriminator": {
+            "mapping": {
+              "add": "#/$defs/BinaryExpression",
+              "column": "#/$defs/ColumnExpression",
+              "divide": "#/$defs/BinaryExpression",
+              "literal": "#/$defs/LiteralExpression",
+              "multiply": "#/$defs/BinaryExpression",
+              "subtract": "#/$defs/BinaryExpression"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColumnExpression"
+            },
+            {
+              "$ref": "#/$defs/LiteralExpression"
+            },
+            {
+              "$ref": "#/$defs/BinaryExpression"
+            }
+          ],
+          "title": "Right"
+        },
+        "type": {
+          "description": "Opération arithmétique. `divide` rend toujours un décimal.",
+          "enum": ["add", "subtract", "multiply", "divide"],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["type", "left", "right"],
+      "title": "BinaryExpression",
+      "type": "object"
+    },
+    "CastColumn": {
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/ColumnType"
+        }
+      },
+      "required": ["name", "type"],
+      "title": "CastColumn",
+      "type": "object"
+    },
+    "CastParams": {
+      "properties": {
+        "columns": {
+          "description": "Colonnes converties et leur type cible.",
+          "items": {
+            "$ref": "#/$defs/CastColumn"
+          },
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        }
+      },
+      "required": ["columns"],
+      "title": "CastParams",
+      "type": "object"
+    },
+    "CastTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/CastParams",
+          "description": "Paramètres de la tâche « conversion de type ».",
+          "title": "CastTask parameters"
+        },
+        "type": {
+          "const": "cast",
+          "default": "cast",
+          "description": "Type de la tâche « conversion de type ».",
+          "title": "CastTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "CastTask",
+      "type": "object"
+    },
+    "CdcParams": {
+      "description": "`{type: cdc, connector: {type: postgresql_cdc, options}, structure?}` (pas d'`object`).",
+      "properties": {
+        "connector": {
+          "$ref": "#/$defs/PostgresCdcConnector"
+        },
+        "object": {
+          "default": null,
+          "title": "Object",
+          "type": "null"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Structure"
+        },
+        "type": {
+          "const": "cdc",
+          "default": "cdc",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["connector"],
+      "title": "CdcParams",
+      "type": "object"
+    },
+    "CheckSeverity": {
+      "description": "Un contrôle `error` en échec fait échouer le run ; `warning` le laisse passer.",
+      "enum": ["error", "warning"],
+      "title": "CheckSeverity",
+      "type": "string"
+    },
+    "ColumnExpression": {
+      "properties": {
+        "name": {
+          "description": "Colonne lue.",
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "type": {
+          "const": "column",
+          "default": "column",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["name"],
+      "title": "ColumnExpression",
+      "type": "object"
+    },
+    "ColumnType": {
+      "description": "Types de colonne d'un schéma de DAG : les valeurs de `SparkTypes`/`PandasTypes`.",
+      "enum": ["int32", "int64", "str", "bool", "double", "vector"],
+      "title": "ColumnType",
+      "type": "string"
+    },
+    "ComputeParams": {
+      "properties": {
+        "column": {
+          "description": "Colonne produite (remplacée si elle existe).",
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "expression": {
+          "description": "Expression arithmétique, en arbre.",
+          "discriminator": {
+            "mapping": {
+              "add": "#/$defs/BinaryExpression",
+              "column": "#/$defs/ColumnExpression",
+              "divide": "#/$defs/BinaryExpression",
+              "literal": "#/$defs/LiteralExpression",
+              "multiply": "#/$defs/BinaryExpression",
+              "subtract": "#/$defs/BinaryExpression"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ColumnExpression"
+            },
+            {
+              "$ref": "#/$defs/LiteralExpression"
+            },
+            {
+              "$ref": "#/$defs/BinaryExpression"
+            }
+          ],
+          "title": "Expression"
+        }
+      },
+      "required": ["column", "expression"],
+      "title": "ComputeParams",
+      "type": "object"
+    },
+    "ComputeTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ComputeParams",
+          "description": "Paramètres de la tâche « colonne calculée ».",
+          "title": "ComputeTask parameters"
+        },
+        "type": {
+          "const": "compute",
+          "default": "compute",
+          "description": "Type de la tâche « colonne calculée ».",
+          "title": "ComputeTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "ComputeTask",
+      "type": "object"
+    },
+    "CountParams": {
+      "properties": {
+        "columns": {
+          "description": "Column(s) to count.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Count column(s)",
+          "type": "array"
+        },
+        "type": {
+          "const": "count",
+          "default": "count",
+          "description": "Count aggregation.",
+          "title": "Aggregation type",
+          "type": "string"
+        }
+      },
+      "required": ["columns"],
+      "title": "CountParams",
+      "type": "object"
+    },
+    "CsvReader": {
+      "properties": {
+        "delimiter": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Alias for separator.",
+          "title": "Delimiter"
+        },
+        "header": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Is the first row the header?",
+          "title": "Header"
+        },
+        "path": {
+          "description": "Path to CSV file.",
+          "title": "File path",
+          "type": "string"
+        },
+        "separator": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Delimiter to use between columns.",
+          "title": "Column separator"
+        },
+        "type": {
+          "const": "csv",
+          "default": "csv",
+          "description": "Define file type for CSV.",
+          "title": "File type",
+          "type": "string"
+        }
+      },
+      "required": ["path"],
+      "title": "CsvReader",
+      "type": "object"
+    },
+    "CsvWriter": {
+      "properties": {
+        "compression": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Type of on-the-fly decompression to use.",
+          "title": "Type of file compression."
+        },
+        "delimiter": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Alias for separator.",
+          "title": "Delimiter"
+        },
+        "header": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Is the first row the header?",
+          "title": "Header"
+        },
+        "index": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Is the first column an index?",
+          "title": "Row index"
+        },
+        "path": {
+          "description": "Path to CSV file.",
+          "title": "File path",
+          "type": "string"
+        },
+        "separator": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Delimiter to use between columns.",
+          "title": "Column separator"
+        },
+        "type": {
+          "const": "csv",
+          "default": "csv",
+          "description": "Define file type for CSV.",
+          "title": "File type",
+          "type": "string"
+        }
+      },
+      "required": ["path"],
+      "title": "CsvWriter",
+      "type": "object"
+    },
+    "CursorPagination": {
+      "additionalProperties": false,
+      "description": "Le curseur de la page suivante est lu à `cursor_path` dans la réponse, renvoyé en\n`?<param>=…` ; arrêt quand il manque ou que la page est vide.",
+      "properties": {
+        "cursor_path": {
+          "title": "Cursor Path",
+          "type": "string"
+        },
+        "param": {
+          "title": "Param",
+          "type": "string"
+        },
+        "type": {
+          "const": "cursor",
+          "default": "cursor",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["param", "cursor_path"],
+      "title": "CursorPagination",
+      "type": "object"
+    },
+    "DBConnector": {
+      "description": "Connector for databases.\n\nAttributes\n----------\ntype : ConnectorType\n    Database type of connector.\noptions : DBConnectorOptions\n    Options to connect to a database.",
+      "properties": {
+        "options": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DBConnectorOptions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Options to connect to a database.",
+          "title": "Database connector options"
+        },
+        "type": {
+          "const": "DB",
+          "default": "DB",
+          "description": "Connector type for a database connector like SQL",
+          "title": "Database connector type",
+          "type": "string"
+        }
+      },
+      "title": "DBConnector",
+      "type": "object"
+    },
+    "DBConnectorOptions": {
+      "description": "Options to connect to a database.",
+      "properties": {},
+      "title": "DBConnectorOptions",
+      "type": "object"
+    },
+    "DatastoreConnectorOptions": {
+      "additionalProperties": false,
+      "description": "L'id (UUID) d'une connexion du projet, rien d'autre : ni hôte, ni port, ni utilisateur, ni\nsecret. graal-api lie la connexion au job (ADR 0109) et pose `LOWCODE_CONN_<ID>_*` dans le pod.",
+      "properties": {
+        "connection": {
+          "description": "Id (UUID) of a connection of the project (Neo4j, Qdrant, Milvus or OpenSearch).",
+          "title": "Connection",
+          "type": "string"
+        }
+      },
+      "required": ["connection"],
+      "title": "DatastoreConnectorOptions",
+      "type": "object"
+    },
+    "DateFormat": {
+      "description": "Formats de date lus par `date_parse` : liste FERMÉE, traduite par moteur.\n\nJour, mois et heures sur DEUX chiffres, année sur quatre : chaque moteur vérifie\nd'abord la forme (expression régulière), puis la date ; une date impossible\n(31/02) ou mal formée donne un null partout.",
+      "enum": [
+        "DD/MM/YYYY",
+        "DD-MM-YYYY",
+        "DD.MM.YYYY",
+        "MM/DD/YYYY",
+        "YYYY-MM-DD",
+        "YYYYMMDD",
+        "DD/MM/YYYY HH:MM:SS",
+        "YYYY-MM-DD HH:MM:SS",
+        "YYYY-MM-DDTHH:MM:SS"
+      ],
+      "title": "DateFormat",
+      "type": "string"
+    },
+    "DateParseParams": {
+      "description": "Texte daté dans un format de la liste fermée → texte ISO `AAAA-MM-JJ`\n(`AAAA-MM-JJ HH:MM:SS` pour un format avec heure). Mal formé ou impossible : null.",
+      "properties": {
+        "column": {
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "format": {
+          "$ref": "#/$defs/DateFormat"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Colonne produite (défaut : la colonne elle-même).",
+          "title": "Output"
+        }
+      },
+      "required": ["column", "format"],
+      "title": "DateParseParams",
+      "type": "object"
+    },
+    "DateParseTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/DateParseParams",
+          "description": "Paramètres de la tâche « lecture de date ».",
+          "title": "DateParseTask parameters"
+        },
+        "type": {
+          "const": "date_parse",
+          "default": "date_parse",
+          "description": "Type de la tâche « lecture de date ».",
+          "title": "DateParseTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "DateParseTask",
+      "type": "object"
+    },
+    "DatePart": {
+      "description": "Partie extraite d'une date (texte ISO `AAAA-MM-JJ[ HH:MM:SS]`).",
+      "enum": ["year", "quarter", "month", "day"],
+      "title": "DatePart",
+      "type": "string"
+    },
+    "DatePartParams": {
+      "properties": {
+        "column": {
+          "description": "Colonne texte au format ISO `AAAA-MM-JJ`.",
+          "title": "Column",
+          "type": "string"
+        },
+        "output": {
+          "description": "Colonne produite (entier).",
+          "minLength": 1,
+          "title": "Output",
+          "type": "string"
+        },
+        "part": {
+          "$ref": "#/$defs/DatePart"
+        }
+      },
+      "required": ["column", "part", "output"],
+      "title": "DatePartParams",
+      "type": "object"
+    },
+    "DatePartTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/DatePartParams",
+          "description": "Paramètres de la tâche « extraction de date ».",
+          "title": "DatePartTask parameters"
+        },
+        "type": {
+          "const": "date_part",
+          "default": "date_part",
+          "description": "Type de la tâche « extraction de date ».",
+          "title": "DatePartTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "DatePartTask",
+      "type": "object"
+    },
+    "DeduplicateParams": {
+      "description": "Une ligne par clé : la PREMIÈRE selon `order_by` (nulls en dernier).\n\n`distinct` garde une ligne quelconque ; ici l'utilisateur dit laquelle (la plus\nrécente, la plus chère…). Deux lignes d'une même clé à égalité sur `order_by` :\nlaquelle reste n'est pas garantie (comme en SQL).",
+      "properties": {
+        "keys": {
+          "description": "Colonnes de la clé.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Keys",
+          "type": "array"
+        },
+        "order_by": {
+          "description": "Ordre dans la clé, `[{name, direction}]` : la première ligne reste.",
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "minItems": 1,
+          "title": "Order By",
+          "type": "array"
+        }
+      },
+      "required": ["keys", "order_by"],
+      "title": "DeduplicateParams",
+      "type": "object"
+    },
+    "DeduplicateTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/DeduplicateParams",
+          "description": "Paramètres de la tâche « dédoublonnage ordonné ».",
+          "title": "DeduplicateTask parameters"
+        },
+        "type": {
+          "const": "deduplicate",
+          "default": "deduplicate",
+          "description": "Type de la tâche « dédoublonnage ordonné ».",
+          "title": "DeduplicateTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "DeduplicateTask",
+      "type": "object"
+    },
+    "DistinctParams": {
+      "properties": {
+        "columns": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Return dataframe with duplicate rows removed. Certain\n                columns can be used for identifying duplicates, by default use\n                all of the columns.",
+          "title": "Distinct columns"
+        }
+      },
+      "title": "DistinctParams",
+      "type": "object"
+    },
+    "DistinctTask": {
+      "properties": {
+        "dependency": {
+          "description": "List of all dependencies of the task.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/DistinctParams",
+          "description": "Parameters of the distinct task.",
+          "title": "Distinct task parameters"
+        },
+        "type": {
+          "const": "distinct",
+          "default": "distinct",
+          "description": "Type of the distinct task.",
+          "title": "Distinct task type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "DistinctTask",
+      "type": "object"
+    },
+    "DropNullParams": {
+      "properties": {
+        "columns": {
+          "description": "Colonnes examinées.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "how": {
+          "$ref": "#/$defs/NullHandling",
+          "default": "any",
+          "description": "`any` : une colonne nulle suffit ; `all` : toutes doivent l'être."
+        }
+      },
+      "required": ["columns"],
+      "title": "DropNullParams",
+      "type": "object"
+    },
+    "DropNullTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/DropNullParams",
+          "description": "Paramètres de la tâche « suppression des nulls ».",
+          "title": "DropNullTask parameters"
+        },
+        "type": {
+          "const": "drop_null",
+          "default": "drop_null",
+          "description": "Type de la tâche « suppression des nulls ».",
+          "title": "DropNullTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "DropNullTask",
+      "type": "object"
+    },
+    "DropParams": {
+      "properties": {
+        "columns": {
+          "description": "List of columns to drop.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Columns to drop.",
+          "type": "array"
+        }
+      },
+      "required": ["columns"],
+      "title": "DropParams",
+      "type": "object"
+    },
+    "DropTask": {
+      "properties": {
+        "dependency": {
+          "description": "List of all dependencies of the task.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/DropParams",
+          "description": "Parameters of the drop task.",
+          "title": "Drop task parameters"
+        },
+        "type": {
+          "const": "drop",
+          "default": "drop",
+          "description": "Type of the drop task.",
+          "title": "Drop task type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "DropTask",
+      "type": "object"
+    },
+    "EqualFilter": {
+      "description": "Filter values that are exactly equal to a given value.\n\nAttributes\n----------\ntype : RelationalOperatorType\n    Type of the filter.",
+      "properties": {
+        "left": {
+          "description": "Left operator for filter.",
+          "title": "Left operator",
+          "type": "string"
+        },
+        "right": {
+          "description": "Right operator for filter.",
+          "title": "Right operator",
+          "type": "string"
+        },
+        "type": {
+          "const": "equal",
+          "default": "equal",
+          "description": "Operator for EQUAL filter.",
+          "title": "EQUAL filter",
+          "type": "string"
+        }
+      },
+      "required": ["left", "right"],
+      "title": "EqualFilter",
+      "type": "object"
+    },
+    "ExpectParams": {
+      "additionalProperties": false,
+      "properties": {
+        "checks": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "between": "#/$defs/BetweenCheck",
+                "freshness": "#/$defs/FreshnessCheck",
+                "in_set": "#/$defs/InSetCheck",
+                "not_null": "#/$defs/NotNullCheck",
+                "regex": "#/$defs/RegexCheck",
+                "row_count": "#/$defs/RowCountCheck",
+                "unique": "#/$defs/UniqueCheck"
+              },
+              "propertyName": "check"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/NotNullCheck"
+              },
+              {
+                "$ref": "#/$defs/UniqueCheck"
+              },
+              {
+                "$ref": "#/$defs/BetweenCheck"
+              },
+              {
+                "$ref": "#/$defs/RegexCheck"
+              },
+              {
+                "$ref": "#/$defs/RowCountCheck"
+              },
+              {
+                "$ref": "#/$defs/FreshnessCheck"
+              },
+              {
+                "$ref": "#/$defs/InSetCheck"
+              }
+            ]
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "title": "Checks",
+          "type": "array"
+        }
+      },
+      "required": ["checks"],
+      "title": "ExpectParams",
+      "type": "object"
+    },
+    "ExpectTask": {
+      "description": "Contrôles qualité : passe-plat (la sortie est l'entrée, inchangée).",
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ExpectParams",
+          "description": "Contrôles évalués à l'exécution.",
+          "title": "ExpectTask parameters"
+        },
+        "type": {
+          "const": "expect",
+          "default": "expect",
+          "description": "Type de la tâche « contrôles qualité ».",
+          "title": "ExpectTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "ExpectTask",
+      "type": "object"
+    },
+    "ExplodeParams": {
+      "properties": {
+        "column": {
+          "description": "Colonne texte éclatée en lignes.",
+          "title": "Column",
+          "type": "string"
+        },
+        "separator": {
+          "description": "Séparateur, pris littéralement (jamais une expression régulière).",
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Separator",
+          "type": "string"
+        }
+      },
+      "required": ["column", "separator"],
+      "title": "ExplodeParams",
+      "type": "object"
+    },
+    "ExplodeTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/ExplodeParams",
+          "description": "Paramètres de la tâche « explosion ».",
+          "title": "ExplodeTask parameters"
+        },
+        "type": {
+          "const": "explode",
+          "default": "explode",
+          "description": "Type de la tâche « explosion ».",
+          "title": "ExplodeTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "ExplodeTask",
+      "type": "object"
+    },
+    "FillNullParams": {
+      "properties": {
+        "values": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "description": "Valeur de remplacement des nulls, par colonne.",
+          "minProperties": 1,
+          "title": "Values",
+          "type": "object"
+        }
+      },
+      "required": ["values"],
+      "title": "FillNullParams",
+      "type": "object"
+    },
+    "FillNullTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/FillNullParams",
+          "description": "Paramètres de la tâche « remplacement des nulls ».",
+          "title": "FillNullTask parameters"
+        },
+        "type": {
+          "const": "fill_null",
+          "default": "fill_null",
+          "description": "Type de la tâche « remplacement des nulls ».",
+          "title": "FillNullTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "FillNullTask",
+      "type": "object"
+    },
+    "FilterTask": {
+      "properties": {
+        "dependency": {
+          "description": "List of all dependencies of the task.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GreaterOrEqualThanFilter"
+            },
+            {
+              "$ref": "#/$defs/LessOrEqualThanFilter"
+            },
+            {
+              "$ref": "#/$defs/GreaterThanFilter"
+            },
+            {
+              "$ref": "#/$defs/NotEqualFilter"
+            },
+            {
+              "$ref": "#/$defs/LessThanFilter"
+            },
+            {
+              "$ref": "#/$defs/NotNullFilter"
+            },
+            {
+              "$ref": "#/$defs/BetweenFilter"
+            },
+            {
+              "$ref": "#/$defs/EqualFilter"
+            },
+            {
+              "$ref": "#/$defs/LikeFilter"
+            },
+            {
+              "$ref": "#/$defs/NotFilter"
+            },
+            {
+              "$ref": "#/$defs/AndFilter"
+            },
+            {
+              "$ref": "#/$defs/InFilter"
+            },
+            {
+              "$ref": "#/$defs/OrFilter"
+            }
+          ],
+          "description": "Parameters of the filter task.",
+          "title": "Filter task parameters"
+        },
+        "type": {
+          "const": "filter",
+          "default": "filter",
+          "description": "Type of the filter task.",
+          "title": "Filter task type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "FilterTask",
+      "type": "object"
+    },
+    "FreshnessCheck": {
+      "additionalProperties": false,
+      "description": "La valeur la plus récente de `column` (date ou texte ISO 8601, UTC si sans fuseau) a au\nplus `max_age_seconds`.",
+      "properties": {
+        "check": {
+          "const": "freshness",
+          "default": "freshness",
+          "title": "Check",
+          "type": "string"
+        },
+        "column": {
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "max_age_seconds": {
+          "maximum": 316224000,
+          "minimum": 1,
+          "title": "Max Age Seconds",
+          "type": "integer"
+        },
+        "severity": {
+          "$ref": "#/$defs/CheckSeverity",
+          "default": "error"
+        }
+      },
+      "required": ["column", "max_age_seconds"],
+      "title": "FreshnessCheck",
+      "type": "object"
+    },
+    "GreaterOrEqualThanFilter": {
+      "description": "Filter values that are greater or equal to a given value.\n\nAttributes\n----------\ntype : RelationalOperatorType\n    Type of the filter.",
+      "properties": {
+        "left": {
+          "description": "Left operator for filter.",
+          "title": "Left operator",
+          "type": "string"
+        },
+        "right": {
+          "description": "Right operator for filter.",
+          "title": "Right operator",
+          "type": "string"
+        },
+        "type": {
+          "const": "greater_or_equal",
+          "default": "greater_or_equal",
+          "description": "Operator for GREATER OR EQUAL filter.",
+          "title": "GREATER OR EQUAL filter",
+          "type": "string"
+        }
+      },
+      "required": ["left", "right"],
+      "title": "GreaterOrEqualThanFilter",
+      "type": "object"
+    },
+    "GreaterThanFilter": {
+      "description": "Filter values that are greater than a given value.\n\nAttributes\n----------\ntype : RelationalOperatorType\n    Type of the filter.",
+      "properties": {
+        "left": {
+          "description": "Left operator for filter.",
+          "title": "Left operator",
+          "type": "string"
+        },
+        "right": {
+          "description": "Right operator for filter.",
+          "title": "Right operator",
+          "type": "string"
+        },
+        "type": {
+          "const": "greater",
+          "default": "greater",
+          "description": "Operator for GREATER THAN filter.",
+          "title": "GREATER THAN filter",
+          "type": "string"
+        }
+      },
+      "required": ["left", "right"],
+      "title": "GreaterThanFilter",
+      "type": "object"
+    },
+    "HdfsConnector": {
+      "properties": {
+        "options": {
+          "$ref": "#/$defs/HdfsConnectorOptions"
+        },
+        "type": {
+          "const": "hdfs",
+          "default": "hdfs",
+          "description": "HDFS cluster.",
+          "title": "HDFS connector",
+          "type": "string"
+        }
+      },
+      "required": ["options"],
+      "title": "HdfsConnector",
+      "type": "object"
+    },
+    "HdfsConnectorOptions": {
+      "additionalProperties": false,
+      "description": "HDFS en authentification simple (`user`), ou Kerberos (ADR 0105, lot H1).\n\nAvec `kerberos`, le moteur ne voit JAMAIS la keytab : le run reçoit un ticket ouvert par\nl'init-container `kinit` de graal-api (`KRB5CCNAME`, `KRB5_CONFIG`), à condition que le job\ncite la connexion kerbérisée dans `options.connections`. Le code généré ne fait que\ndemander l'authentification Kerberos à sa bibliothèque.",
+      "properties": {
+        "http_port": {
+          "default": 9870,
+          "description": "WebHDFS port (Pandas).",
+          "title": "Http Port",
+          "type": "integer"
+        },
+        "kerberos": {
+          "default": false,
+          "description": "Kerberos authentication with the ticket of the run (the job cites the kerberized connection).",
+          "title": "Kerberos",
+          "type": "boolean"
+        },
+        "namenode": {
+          "description": "Namenode host.",
+          "title": "Namenode",
+          "type": "string"
+        },
+        "rpc_port": {
+          "default": 8020,
+          "description": "RPC port (PySpark).",
+          "title": "Rpc Port",
+          "type": "integer"
+        },
+        "service_principal": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Kerberos principal of the namenode for RPC (PySpark), e.g. nn/_HOST@REALM.",
+          "title": "Namenode principal"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "HDFS user (simple authentication).",
+          "title": "User"
+        }
+      },
+      "required": ["namenode"],
+      "title": "HdfsConnectorOptions",
+      "type": "object"
+    },
+    "HttpAuthBasic": {
+      "additionalProperties": false,
+      "properties": {
+        "password": {
+          "description": "Reference '${secret:<id>}' to the password.",
+          "title": "Password",
+          "type": "string"
+        },
+        "type": {
+          "const": "basic",
+          "default": "basic",
+          "title": "Type",
+          "type": "string"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": ["username", "password"],
+      "title": "HttpAuthBasic",
+      "type": "object"
+    },
+    "HttpAuthBearer": {
+      "additionalProperties": false,
+      "properties": {
+        "token": {
+          "description": "Reference '${secret:<id>}' to the token.",
+          "title": "Token",
+          "type": "string"
+        },
+        "type": {
+          "const": "bearer",
+          "default": "bearer",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["token"],
+      "title": "HttpAuthBearer",
+      "type": "object"
+    },
+    "HttpAuthHeader": {
+      "additionalProperties": false,
+      "properties": {
+        "header": {
+          "description": "Header name, [A-Za-z0-9-]{1,64}.",
+          "title": "Header",
+          "type": "string"
+        },
+        "token": {
+          "description": "Reference '${secret:<id>}' to the header value.",
+          "title": "Token",
+          "type": "string"
+        },
+        "type": {
+          "const": "header",
+          "default": "header",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["header", "token"],
+      "title": "HttpAuthHeader",
+      "type": "object"
+    },
+    "HttpAuthNone": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "none",
+          "default": "none",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "HttpAuthNone",
+      "type": "object"
+    },
+    "HttpConnector": {
+      "properties": {
+        "options": {
+          "$ref": "#/$defs/HttpConnectorOptions"
+        },
+        "type": {
+          "const": "http",
+          "default": "http",
+          "description": "REST API.",
+          "title": "HTTP connector",
+          "type": "string"
+        }
+      },
+      "required": ["options"],
+      "title": "HttpConnector",
+      "type": "object"
+    },
+    "HttpConnectorOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "auth": {
+          "discriminator": {
+            "mapping": {
+              "basic": "#/$defs/HttpAuthBasic",
+              "bearer": "#/$defs/HttpAuthBearer",
+              "header": "#/$defs/HttpAuthHeader",
+              "none": "#/$defs/HttpAuthNone"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/HttpAuthNone"
+            },
+            {
+              "$ref": "#/$defs/HttpAuthBearer"
+            },
+            {
+              "$ref": "#/$defs/HttpAuthBasic"
+            },
+            {
+              "$ref": "#/$defs/HttpAuthHeader"
+            }
+          ],
+          "title": "Auth"
+        },
+        "base_url": {
+          "description": "'http(s)://<host>(:<port>)?' only: no path, query nor credentials.",
+          "title": "Base Url",
+          "type": "string"
+        }
+      },
+      "required": ["base_url"],
+      "title": "HttpConnectorOptions",
+      "type": "object"
+    },
+    "HttpObject": {
+      "additionalProperties": false,
+      "properties": {
+        "max_pages": {
+          "default": 100,
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Max Pages",
+          "type": "integer"
+        },
+        "pagination": {
+          "discriminator": {
+            "mapping": {
+              "cursor": "#/$defs/CursorPagination",
+              "link": "#/$defs/LinkPagination",
+              "none": "#/$defs/NoPagination",
+              "offset": "#/$defs/OffsetPagination",
+              "page": "#/$defs/PagePagination"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/NoPagination"
+            },
+            {
+              "$ref": "#/$defs/PagePagination"
+            },
+            {
+              "$ref": "#/$defs/OffsetPagination"
+            },
+            {
+              "$ref": "#/$defs/CursorPagination"
+            },
+            {
+              "$ref": "#/$defs/LinkPagination"
+            }
+          ],
+          "title": "Pagination"
+        },
+        "params": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Query parameters (literals).",
+          "title": "Params",
+          "type": "object"
+        },
+        "path": {
+          "description": "API path, starting with '/'.",
+          "title": "Path",
+          "type": "string"
+        },
+        "records_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Dotted path 'a.b.c' to the list of records in each response.",
+          "title": "Records Path"
+        }
+      },
+      "required": ["path"],
+      "title": "HttpObject",
+      "type": "object"
+    },
+    "HttpParams": {
+      "description": "Source API REST (lecture seulement) : `{type: http, connector, object, structure?}`.",
+      "properties": {
+        "connector": {
+          "$ref": "#/$defs/HttpConnector"
+        },
+        "object": {
+          "$ref": "#/$defs/HttpObject"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Structure"
+        },
+        "type": {
+          "const": "http",
+          "default": "http",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["connector", "object"],
+      "title": "HttpParams",
+      "type": "object"
+    },
+    "IcebergConnector": {
+      "properties": {
+        "options": {
+          "$ref": "#/$defs/IcebergConnectorOptions"
+        },
+        "type": {
+          "const": "iceberg",
+          "default": "iceberg",
+          "description": "Iceberg table.",
+          "title": "Iceberg",
+          "type": "string"
+        }
+      },
+      "required": ["options"],
+      "title": "IcebergConnector",
+      "type": "object"
+    },
+    "IcebergConnectorOptions": {
+      "additionalProperties": false,
+      "description": "La table seulement : l'URI du catalogue, le jeton et le namespace par défaut (`t_<locataire>`)\nviennent du fichier `/workspace/secrets/iceberg.json` posé par graal-api, jamais du DAG.",
+      "properties": {
+        "namespace": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Namespace (default: the tenant's, from the run).",
+          "title": "Namespace"
+        },
+        "table": {
+          "description": "Table name (identifier).",
+          "title": "Table",
+          "type": "string"
+        }
+      },
+      "required": ["table"],
+      "title": "IcebergConnectorOptions",
+      "type": "object"
+    },
+    "IcebergReader": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "iceberg",
+          "default": "iceberg",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "IcebergReader",
+      "type": "object"
+    },
+    "IcebergWriteMode": {
+      "description": "Écriture Iceberg : ajout, remplacement, ou fusion (upsert sur `keys`).",
+      "enum": ["append", "overwrite", "merge"],
+      "title": "IcebergWriteMode",
+      "type": "string"
+    },
+    "IcebergWriter": {
+      "additionalProperties": false,
+      "description": "`append` (défaut), `overwrite`, ou `merge` : upsert sur `keys` ; une colonne `_op`\nvalant `d` supprime les clés concernées (et `t`, une troncature, vide la table).",
+      "properties": {
+        "keys": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 16,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Keys"
+        },
+        "mode": {
+          "$ref": "#/$defs/IcebergWriteMode",
+          "default": "append"
+        },
+        "type": {
+          "const": "iceberg",
+          "default": "iceberg",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "IcebergWriter",
+      "type": "object"
+    },
+    "InFilter": {
+      "description": "Filter values that are in a list or a string.\n\nAttributes\n----------\ntype : RelationalOperatorType\n    Type of the filter.",
+      "properties": {
+        "left": {
+          "description": "Left operator for filter.",
+          "title": "Left operator",
+          "type": "string"
+        },
+        "right": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "title": "Right"
+        },
+        "type": {
+          "const": "in",
+          "default": "in",
+          "description": "Operator for IN list/range filter.",
+          "title": "IN list/range filter",
+          "type": "string"
+        }
+      },
+      "required": ["left", "right"],
+      "title": "InFilter",
+      "type": "object"
+    },
+    "InSetCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "const": "in_set",
+          "default": "in_set",
+          "title": "Check",
+          "type": "string"
+        },
+        "column": {
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/CheckSeverity",
+          "default": "error"
+        },
+        "values": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Values",
+          "type": "array"
+        }
+      },
+      "required": ["column", "values"],
+      "title": "InSetCheck",
+      "type": "object"
+    },
+    "JoblibReader": {
+      "properties": {
+        "path": {
+          "description": "Name of the path.",
+          "title": "Model path",
+          "type": "string"
+        },
+        "type": {
+          "const": "joblib",
+          "default": "joblib",
+          "description": "Define file type for Joblib.",
+          "title": "File type",
+          "type": "string"
+        }
+      },
+      "required": ["path"],
+      "title": "JoblibReader",
+      "type": "object"
+    },
+    "JoblibWriter": {
+      "properties": {
+        "path": {
+          "description": "Name of the path.",
+          "title": "Model path",
+          "type": "string"
+        },
+        "type": {
+          "const": "joblib",
+          "default": "joblib",
+          "description": "Define file type for Joblib.",
+          "title": "File type",
+          "type": "string"
+        }
+      },
+      "required": ["path"],
+      "title": "JoblibWriter",
+      "type": "object"
+    },
+    "JoinParams": {
+      "properties": {
+        "columns": {
+          "description": "List of dictionaries where the 'left' key represents the\n        name of the column in the left DataFrame and the 'right' key represents\n        the name of the column to join with the right DataFrame.",
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "title": "Columns for join task.",
+          "type": "array"
+        },
+        "join_type": {
+          "description": "Join two tables (left, right, inner, outer)",
+          "title": "Type of join",
+          "type": "string"
+        }
+      },
+      "required": ["columns", "join_type"],
+      "title": "JoinParams",
+      "type": "object"
+    },
+    "JoinTask": {
+      "properties": {
+        "dependency": {
+          "description": "List of all dependencies of the task.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/JoinParams",
+          "description": "Parameters of the join task.",
+          "title": "Join task parameters"
+        },
+        "type": {
+          "const": "join",
+          "default": "join",
+          "description": "Type of the join task.",
+          "title": "Join task type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "JoinTask",
+      "type": "object"
+    },
+    "JsonReader": {
+      "additionalProperties": false,
+      "description": "JSON : une ligne par enregistrement (`lines`, défaut) ou un tableau d'objets.",
+      "properties": {
+        "lines": {
+          "default": true,
+          "description": "JSON Lines (default).",
+          "title": "Lines",
+          "type": "boolean"
+        },
+        "path": {
+          "description": "Path to the JSON file (without extension).",
+          "title": "Path",
+          "type": "string"
+        },
+        "type": {
+          "const": "json",
+          "default": "json",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["path"],
+      "title": "JsonReader",
+      "type": "object"
+    },
+    "JsonWriter": {
+      "additionalProperties": false,
+      "properties": {
+        "lines": {
+          "default": true,
+          "description": "JSON Lines (default). PySpark always writes JSON Lines.",
+          "title": "Lines",
+          "type": "boolean"
+        },
+        "path": {
+          "description": "Path to the JSON file (without extension).",
+          "title": "Path",
+          "type": "string"
+        },
+        "type": {
+          "const": "json",
+          "default": "json",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["path"],
+      "title": "JsonWriter",
+      "type": "object"
+    },
+    "LessOrEqualThanFilter": {
+      "description": "Filter values that are smaller or equal to a given value.\n\nAttributes\n----------\ntype : RelationalOperatorType\n    Type of the filter.",
+      "properties": {
+        "left": {
+          "description": "Left operator for filter.",
+          "title": "Left operator",
+          "type": "string"
+        },
+        "right": {
+          "description": "Right operator for filter.",
+          "title": "Right operator",
+          "type": "string"
+        },
+        "type": {
+          "const": "less_or_equal",
+          "default": "less_or_equal",
+          "description": "Operator for LESS OR EQUAL filter.",
+          "title": "LESS OR EQUAL filter",
+          "type": "string"
+        }
+      },
+      "required": ["left", "right"],
+      "title": "LessOrEqualThanFilter",
+      "type": "object"
+    },
+    "LessThanFilter": {
+      "description": "Filter values that are smaller than a given value.\n\nAttributes\n----------\ntype : RelationalOperatorType\n    Type of the filter.",
+      "properties": {
+        "left": {
+          "description": "Left operator for filter.",
+          "title": "Left operator",
+          "type": "string"
+        },
+        "right": {
+          "description": "Right operator for filter.",
+          "title": "Right operator",
+          "type": "string"
+        },
+        "type": {
+          "const": "less",
+          "default": "less",
+          "description": "Operator for LESS THAN filter.",
+          "title": "LESS THAN filter",
+          "type": "string"
+        }
+      },
+      "required": ["left", "right"],
+      "title": "LessThanFilter",
+      "type": "object"
+    },
+    "LikeFilter": {
+      "description": "Filter values that contain a sub-string.\n\nAttributes\n----------\ntype : RelationalOperatorType\n    Type of the filter.",
+      "properties": {
+        "left": {
+          "description": "Left operator for filter.",
+          "title": "Left operator",
+          "type": "string"
+        },
+        "right": {
+          "description": "Right operator for filter.",
+          "title": "Right operator",
+          "type": "string"
+        },
+        "type": {
+          "const": "like",
+          "default": "like",
+          "description": "Operator for LIKE filter.",
+          "title": "LIKE filter",
+          "type": "string"
+        }
+      },
+      "required": ["left", "right"],
+      "title": "LikeFilter",
+      "type": "object"
+    },
+    "LimitParams": {
+      "properties": {
+        "n": {
+          "description": "Nombre de lignes gardées.",
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "N",
+          "type": "integer"
+        }
+      },
+      "required": ["n"],
+      "title": "LimitParams",
+      "type": "object"
+    },
+    "LimitTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/LimitParams",
+          "description": "Paramètres de la tâche « limite ».",
+          "title": "LimitTask parameters"
+        },
+        "type": {
+          "const": "limit",
+          "default": "limit",
+          "description": "Type de la tâche « limite ».",
+          "title": "LimitTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "LimitTask",
+      "type": "object"
+    },
+    "LinkPagination": {
+      "additionalProperties": false,
+      "description": "En-tête `Link: <…>; rel=\"next\"` (RFC 8288) ; même hôte obligatoire, sinon arrêt.",
+      "properties": {
+        "type": {
+          "const": "link",
+          "default": "link",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "LinkPagination",
+      "type": "object"
+    },
+    "LiteralExpression": {
+      "properties": {
+        "type": {
+          "const": "literal",
+          "default": "literal",
+          "title": "Type",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Nombre littéral.",
+          "title": "Value"
+        }
+      },
+      "required": ["value"],
+      "title": "LiteralExpression",
+      "type": "object"
+    },
+    "LoadModelParams": {
+      "properties": {
+        "connector": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/S3Connector"
+            },
+            {
+              "$ref": "#/$defs/LocalConnector"
+            }
+          ],
+          "description": "Type of connector",
+          "title": "Connector"
+        },
+        "object": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PickleReader"
+            },
+            {
+              "$ref": "#/$defs/JoblibReader"
+            }
+          ],
+          "description": "Options for reading a file (header, file path, separator,\n        delimiter, ...).",
+          "title": "Parameters to write a file."
+        },
+        "type": {
+          "const": "model",
+          "default": "model",
+          "description": "Type of object model.",
+          "title": "model type",
+          "type": "string"
+        }
+      },
+      "required": ["connector", "object"],
+      "title": "LoadModelParams",
+      "type": "object"
+    },
+    "LocalConnector": {
+      "description": "Connect to a local folder.\n\nAttributes\n----------\ntype : ConnectorType\n    Local type of connector.\n_prefix : str\n    Prefix to access the folder (default: empty string).",
+      "properties": {
+        "type": {
+          "const": "local",
+          "default": "local",
+          "description": "Connection to a local folder.",
+          "title": "Local connector",
+          "type": "string"
+        }
+      },
+      "title": "LocalConnector",
+      "type": "object"
+    },
+    "MaxParams": {
+      "properties": {
+        "columns": {
+          "description": "Column(s) to compute the maximum.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Maximum column(s)",
+          "type": "array"
+        },
+        "type": {
+          "const": "max",
+          "default": "max",
+          "description": "Maximum aggregation.",
+          "title": "Aggregation type",
+          "type": "string"
+        }
+      },
+      "required": ["columns"],
+      "title": "MaxParams",
+      "type": "object"
+    },
+    "MeanParams": {
+      "properties": {
+        "columns": {
+          "description": "Column(s) to compute the mean.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Mean column(s)",
+          "type": "array"
+        },
+        "type": {
+          "const": "mean",
+          "default": "mean",
+          "description": "Mean aggregation.",
+          "title": "Aggregation type",
+          "type": "string"
+        }
+      },
+      "required": ["columns"],
+      "title": "MeanParams",
+      "type": "object"
+    },
+    "MilvusConnector": {
+      "properties": {
+        "options": {
+          "$ref": "#/$defs/DatastoreConnectorOptions"
+        },
+        "type": {
+          "const": "milvus",
+          "default": "milvus",
+          "description": "Milvus vector store (REST v2).",
+          "title": "Milvus",
+          "type": "string"
+        }
+      },
+      "required": ["options"],
+      "title": "MilvusConnector",
+      "type": "object"
+    },
+    "MilvusIndex": {
+      "enum": ["AUTOINDEX", "HNSW"],
+      "title": "MilvusIndex",
+      "type": "string"
+    },
+    "MilvusMetric": {
+      "enum": ["COSINE", "L2", "IP"],
+      "title": "MilvusMetric",
+      "type": "string"
+    },
+    "MilvusReadParams": {
+      "properties": {
+        "connector": {
+          "$ref": "#/$defs/MilvusConnector"
+        },
+        "object": {
+          "$ref": "#/$defs/MilvusReader"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Structure"
+        },
+        "type": {
+          "const": "milvus",
+          "default": "milvus",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["connector", "object"],
+      "title": "MilvusReadParams",
+      "type": "object"
+    },
+    "MilvusReader": {
+      "additionalProperties": false,
+      "description": "`POST /v2/vectordb/entities/query`, paginé par `offset` ; `offset + limit` ≤ 16 384\n(fenêtre de requête de Milvus).",
+      "properties": {
+        "collection": {
+          "title": "Collection",
+          "type": "string"
+        },
+        "filter": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "and": "#/$defs/AndFilter",
+                  "between": "#/$defs/BetweenFilter",
+                  "equal": "#/$defs/EqualFilter",
+                  "greater": "#/$defs/GreaterThanFilter",
+                  "greater_or_equal": "#/$defs/GreaterOrEqualThanFilter",
+                  "in": "#/$defs/InFilter",
+                  "less": "#/$defs/LessThanFilter",
+                  "less_or_equal": "#/$defs/LessOrEqualThanFilter",
+                  "like": "#/$defs/LikeFilter",
+                  "not": "#/$defs/NotFilter",
+                  "not_equal": "#/$defs/NotEqualFilter",
+                  "not_null": "#/$defs/NotNullFilter",
+                  "or": "#/$defs/OrFilter"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/GreaterOrEqualThanFilter"
+                },
+                {
+                  "$ref": "#/$defs/LessOrEqualThanFilter"
+                },
+                {
+                  "$ref": "#/$defs/GreaterThanFilter"
+                },
+                {
+                  "$ref": "#/$defs/NotEqualFilter"
+                },
+                {
+                  "$ref": "#/$defs/LessThanFilter"
+                },
+                {
+                  "$ref": "#/$defs/NotNullFilter"
+                },
+                {
+                  "$ref": "#/$defs/BetweenFilter"
+                },
+                {
+                  "$ref": "#/$defs/EqualFilter"
+                },
+                {
+                  "$ref": "#/$defs/LikeFilter"
+                },
+                {
+                  "$ref": "#/$defs/InFilter"
+                },
+                {
+                  "$ref": "#/$defs/NotFilter"
+                },
+                {
+                  "$ref": "#/$defs/OrFilter"
+                },
+                {
+                  "$ref": "#/$defs/AndFilter"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Filter tree, turned into an escaped Milvus expression at run time.",
+          "title": "Filter"
+        },
+        "limit": {
+          "default": 10000,
+          "maximum": 16384,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "output_fields": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fields read (default: all, '*').",
+          "title": "Output Fields"
+        },
+        "type": {
+          "const": "milvus",
+          "default": "milvus",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["collection"],
+      "title": "MilvusReader",
+      "type": "object"
+    },
+    "MilvusWriteMode": {
+      "enum": ["upsert", "insert", "overwrite"],
+      "title": "MilvusWriteMode",
+      "type": "string"
+    },
+    "MilvusWriteParams": {
+      "properties": {
+        "connector": {
+          "$ref": "#/$defs/MilvusConnector"
+        },
+        "object": {
+          "$ref": "#/$defs/MilvusWriter"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Structure"
+        },
+        "type": {
+          "const": "milvus",
+          "default": "milvus",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["connector", "object"],
+      "title": "MilvusWriteParams",
+      "type": "object"
+    },
+    "MilvusWriter": {
+      "additionalProperties": false,
+      "description": "Collection créée si absente : clé primaire `id_column` (Int64 si les ids sont entiers,\nVarChar sinon), vecteur `vector_column` (FloatVector de `dimension`), champ dynamique pour les\nautres colonnes, index `index` en métrique `metric`, puis chargée.",
+      "properties": {
+        "batch_size": {
+          "default": 500,
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "collection": {
+          "title": "Collection",
+          "type": "string"
+        },
+        "dimension": {
+          "maximum": 32768,
+          "minimum": 1,
+          "title": "Dimension",
+          "type": "integer"
+        },
+        "id_column": {
+          "title": "Id Column",
+          "type": "string"
+        },
+        "index": {
+          "$ref": "#/$defs/MilvusIndex",
+          "default": "AUTOINDEX"
+        },
+        "metric": {
+          "$ref": "#/$defs/MilvusMetric",
+          "default": "COSINE"
+        },
+        "mode": {
+          "$ref": "#/$defs/MilvusWriteMode",
+          "default": "upsert"
+        },
+        "type": {
+          "const": "milvus",
+          "default": "milvus",
+          "title": "Type",
+          "type": "string"
+        },
+        "vector_column": {
+          "title": "Vector Column",
+          "type": "string"
+        }
+      },
+      "required": ["collection", "id_column", "vector_column", "dimension"],
+      "title": "MilvusWriter",
+      "type": "object"
+    },
+    "MinParams": {
+      "properties": {
+        "columns": {
+          "description": "Column(s) to compute the minimum.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Minimum column(s)",
+          "type": "array"
+        },
+        "type": {
+          "const": "min",
+          "default": "min",
+          "description": "Minimum aggregation.",
+          "title": "Aggregation type",
+          "type": "string"
+        }
+      },
+      "required": ["columns"],
+      "title": "MinParams",
+      "type": "object"
+    },
+    "Neo4jConnector": {
+      "properties": {
+        "options": {
+          "$ref": "#/$defs/DatastoreConnectorOptions"
+        },
+        "type": {
+          "const": "neo4j",
+          "default": "neo4j",
+          "description": "Neo4j graph (Query API).",
+          "title": "Neo4j",
+          "type": "string"
+        }
+      },
+      "required": ["options"],
+      "title": "Neo4jConnector",
+      "type": "object"
+    },
+    "Neo4jMode": {
+      "description": "Ce qu'une tâche Neo4j lit ou écrit : des nœuds d'un label, ou des relations d'un type.",
+      "enum": ["nodes", "relationships"],
+      "title": "Neo4jMode",
+      "type": "string"
+    },
+    "Neo4jReadParams": {
+      "properties": {
+        "connector": {
+          "$ref": "#/$defs/Neo4jConnector"
+        },
+        "object": {
+          "$ref": "#/$defs/Neo4jReader"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Structure"
+        },
+        "type": {
+          "const": "neo4j",
+          "default": "neo4j",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["connector", "object"],
+      "title": "Neo4jReadParams",
+      "type": "object"
+    },
+    "Neo4jReader": {
+      "additionalProperties": false,
+      "description": "Mode `nodes` : `MATCH (n:Label)` ; mode `relationships` :\n`MATCH (a:From)-[r:TYPE]->(b:To)`, colonnes `source` (= `a.from_key`), `target` (= `b.to_key`)\npuis les propriétés de la relation.",
+      "properties": {
+        "database": {
+          "default": "neo4j",
+          "description": "Database (default 'neo4j').",
+          "title": "Database",
+          "type": "string"
+        },
+        "from_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Property identifying the start node.",
+          "title": "From Key"
+        },
+        "from_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From Label"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Node label (mode nodes).",
+          "title": "Label"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "maximum": 100000000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        },
+        "mode": {
+          "$ref": "#/$defs/Neo4jMode",
+          "default": "nodes"
+        },
+        "properties": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Properties read or written (default: all).",
+          "title": "Properties"
+        },
+        "relationship": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Relationship type (mode relationships).",
+          "title": "Relationship"
+        },
+        "to_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Property identifying the end node.",
+          "title": "To Key"
+        },
+        "to_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Label"
+        },
+        "type": {
+          "const": "neo4j",
+          "default": "neo4j",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "Neo4jReader",
+      "type": "object"
+    },
+    "Neo4jWriteParams": {
+      "properties": {
+        "connector": {
+          "$ref": "#/$defs/Neo4jConnector"
+        },
+        "object": {
+          "$ref": "#/$defs/Neo4jWriter"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Structure"
+        },
+        "type": {
+          "const": "neo4j",
+          "default": "neo4j",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["connector", "object"],
+      "title": "Neo4jWriteParams",
+      "type": "object"
+    },
+    "Neo4jWriter": {
+      "additionalProperties": false,
+      "description": "Mode `nodes` : `UNWIND $rows AS r MERGE (n:Label {key: r.key}) SET n += r.props` ;\nmode `relationships` : `MATCH` des deux extrémités (par `from_key` = colonne\n`source_column`, `to_key` = colonne `target_column`), puis `MERGE` de la relation. Paramétré :\nles valeurs ne sont jamais dans le Cypher.",
+      "properties": {
+        "batch_size": {
+          "default": 1000,
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "create_constraint": {
+          "default": false,
+          "description": "Create the uniqueness constraint(s) on the merge key(s) if missing.",
+          "title": "Create Constraint",
+          "type": "boolean"
+        },
+        "database": {
+          "default": "neo4j",
+          "description": "Database (default 'neo4j').",
+          "title": "Database",
+          "type": "string"
+        },
+        "from_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Property identifying the start node.",
+          "title": "From Key"
+        },
+        "from_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From Label"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Merge key (property and column), mode nodes.",
+          "title": "Key"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Node label (mode nodes).",
+          "title": "Label"
+        },
+        "mode": {
+          "$ref": "#/$defs/Neo4jMode",
+          "default": "nodes"
+        },
+        "properties": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Properties read or written (default: all).",
+          "title": "Properties"
+        },
+        "relationship": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Relationship type (mode relationships).",
+          "title": "Relationship"
+        },
+        "source_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Column of the start node key (default 'source').",
+          "title": "Source Column"
+        },
+        "target_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Column of the end node key (default 'target').",
+          "title": "Target Column"
+        },
+        "to_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Property identifying the end node.",
+          "title": "To Key"
+        },
+        "to_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To Label"
+        },
+        "type": {
+          "const": "neo4j",
+          "default": "neo4j",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "Neo4jWriter",
+      "type": "object"
+    },
+    "NoPagination": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "none",
+          "default": "none",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "NoPagination",
+      "type": "object"
+    },
+    "NotEqualFilter": {
+      "description": "Filter values that are not equal to a given value.\n\nAttributes\n----------\ntype : RelationalOperatorType\n    Type of the filter.",
+      "properties": {
+        "left": {
+          "description": "Left operator for filter.",
+          "title": "Left operator",
+          "type": "string"
+        },
+        "right": {
+          "description": "Right operator for filter.",
+          "title": "Right operator",
+          "type": "string"
+        },
+        "type": {
+          "const": "not_equal",
+          "default": "not_equal",
+          "description": "Operator for NOT EQUAL filter.",
+          "title": "NOT EQUAL filter",
+          "type": "string"
+        }
+      },
+      "required": ["left", "right"],
+      "title": "NotEqualFilter",
+      "type": "object"
+    },
+    "NotFilter": {
+      "description": "Filter values that are not equal to a given value.\n\nAttributes\n----------\ntype : RelationalOperatorType\n    Type of the filter.\ncondition : union_filter\n    Union of all relational filters.",
+      "properties": {
+        "condition": {
+          "description": "Condition for NOT filter.",
+          "discriminator": {
+            "mapping": {
+              "and": "#/$defs/AndFilter",
+              "between": "#/$defs/BetweenFilter",
+              "equal": "#/$defs/EqualFilter",
+              "greater": "#/$defs/GreaterThanFilter",
+              "greater_or_equal": "#/$defs/GreaterOrEqualThanFilter",
+              "in": "#/$defs/InFilter",
+              "less": "#/$defs/LessThanFilter",
+              "less_or_equal": "#/$defs/LessOrEqualThanFilter",
+              "like": "#/$defs/LikeFilter",
+              "not": "#/$defs/NotFilter",
+              "not_equal": "#/$defs/NotEqualFilter",
+              "not_null": "#/$defs/NotNullFilter",
+              "or": "#/$defs/OrFilter"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/GreaterOrEqualThanFilter"
+            },
+            {
+              "$ref": "#/$defs/LessOrEqualThanFilter"
+            },
+            {
+              "$ref": "#/$defs/GreaterThanFilter"
+            },
+            {
+              "$ref": "#/$defs/NotEqualFilter"
+            },
+            {
+              "$ref": "#/$defs/LessThanFilter"
+            },
+            {
+              "$ref": "#/$defs/NotNullFilter"
+            },
+            {
+              "$ref": "#/$defs/BetweenFilter"
+            },
+            {
+              "$ref": "#/$defs/EqualFilter"
+            },
+            {
+              "$ref": "#/$defs/LikeFilter"
+            },
+            {
+              "$ref": "#/$defs/InFilter"
+            },
+            {
+              "$ref": "#/$defs/NotFilter"
+            },
+            {
+              "$ref": "#/$defs/OrFilter"
+            },
+            {
+              "$ref": "#/$defs/AndFilter"
+            }
+          ],
+          "title": "NOT condition"
+        },
+        "type": {
+          "const": "not",
+          "default": "not",
+          "description": "Operator for NOT filter.",
+          "title": "NOT filter",
+          "type": "string"
+        }
+      },
+      "required": ["condition"],
+      "title": "NotFilter",
+      "type": "object"
+    },
+    "NotNullCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "const": "not_null",
+          "default": "not_null",
+          "title": "Check",
+          "type": "string"
+        },
+        "column": {
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/CheckSeverity",
+          "default": "error"
+        }
+      },
+      "required": ["column"],
+      "title": "NotNullCheck",
+      "type": "object"
+    },
+    "NotNullFilter": {
+      "description": "Filter values that are not null.\n\nAttributes\n----------\ntype : RelationalOperatorType\n    Type of the filter.\nright : str\n    Optional value for right side of the filter.",
+      "properties": {
+        "left": {
+          "description": "Left operator for filter.",
+          "title": "Left operator",
+          "type": "string"
+        },
+        "right": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Right"
+        },
+        "type": {
+          "const": "not_null",
+          "default": "not_null",
+          "description": "Operator for NOT NULL filter.",
+          "title": "NOT NULL filter",
+          "type": "string"
+        }
+      },
+      "required": ["left"],
+      "title": "NotNullFilter",
+      "type": "object"
+    },
+    "NullHandling": {
+      "description": "`drop_null` : supprimer la ligne si UNE colonne est nulle, ou si TOUTES le sont.",
+      "enum": ["any", "all"],
+      "title": "NullHandling",
+      "type": "string"
+    },
+    "OffsetPagination": {
+      "additionalProperties": false,
+      "description": "`?<param>=0&<limit_param>=<limit>`, puis `<param>=limit`… Arrêt sur page vide.",
+      "properties": {
+        "limit": {
+          "maximum": 100000,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "limit_param": {
+          "title": "Limit Param",
+          "type": "string"
+        },
+        "param": {
+          "title": "Param",
+          "type": "string"
+        },
+        "type": {
+          "const": "offset",
+          "default": "offset",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["param", "limit_param", "limit"],
+      "title": "OffsetPagination",
+      "type": "object"
+    },
+    "OpenSearchConnector": {
+      "properties": {
+        "options": {
+          "$ref": "#/$defs/DatastoreConnectorOptions"
+        },
+        "type": {
+          "const": "opensearch",
+          "default": "opensearch",
+          "description": "OpenSearch search engine.",
+          "title": "OpenSearch",
+          "type": "string"
+        }
+      },
+      "required": ["options"],
+      "title": "OpenSearchConnector",
+      "type": "object"
+    },
+    "OpenSearchReadParams": {
+      "properties": {
+        "connector": {
+          "$ref": "#/$defs/OpenSearchConnector"
+        },
+        "object": {
+          "$ref": "#/$defs/OpenSearchReader"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Structure"
+        },
+        "type": {
+          "const": "opensearch",
+          "default": "opensearch",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["connector", "object"],
+      "title": "OpenSearchReadParams",
+      "type": "object"
+    },
+    "OpenSearchReader": {
+      "additionalProperties": false,
+      "description": "`POST /{index}/_search`, tri `_id`, pages enchaînées par `search_after`. Filtre traduit en\nrequête `bool` (égalité = `term` : exacte, voir l'écriture).",
+      "properties": {
+        "fields": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Source fields read (default: all).",
+          "title": "Fields"
+        },
+        "filter": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "and": "#/$defs/AndFilter",
+                  "between": "#/$defs/BetweenFilter",
+                  "equal": "#/$defs/EqualFilter",
+                  "greater": "#/$defs/GreaterThanFilter",
+                  "greater_or_equal": "#/$defs/GreaterOrEqualThanFilter",
+                  "in": "#/$defs/InFilter",
+                  "less": "#/$defs/LessThanFilter",
+                  "less_or_equal": "#/$defs/LessOrEqualThanFilter",
+                  "like": "#/$defs/LikeFilter",
+                  "not": "#/$defs/NotFilter",
+                  "not_equal": "#/$defs/NotEqualFilter",
+                  "not_null": "#/$defs/NotNullFilter",
+                  "or": "#/$defs/OrFilter"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/GreaterOrEqualThanFilter"
+                },
+                {
+                  "$ref": "#/$defs/LessOrEqualThanFilter"
+                },
+                {
+                  "$ref": "#/$defs/GreaterThanFilter"
+                },
+                {
+                  "$ref": "#/$defs/NotEqualFilter"
+                },
+                {
+                  "$ref": "#/$defs/LessThanFilter"
+                },
+                {
+                  "$ref": "#/$defs/NotNullFilter"
+                },
+                {
+                  "$ref": "#/$defs/BetweenFilter"
+                },
+                {
+                  "$ref": "#/$defs/EqualFilter"
+                },
+                {
+                  "$ref": "#/$defs/LikeFilter"
+                },
+                {
+                  "$ref": "#/$defs/InFilter"
+                },
+                {
+                  "$ref": "#/$defs/NotFilter"
+                },
+                {
+                  "$ref": "#/$defs/OrFilter"
+                },
+                {
+                  "$ref": "#/$defs/AndFilter"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Filter"
+        },
+        "id_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Column receiving the document '_id' (optional).",
+          "title": "Id Column"
+        },
+        "index": {
+          "title": "Index",
+          "type": "string"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "maximum": 100000000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        },
+        "type": {
+          "const": "opensearch",
+          "default": "opensearch",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["index"],
+      "title": "OpenSearchReader",
+      "type": "object"
+    },
+    "OpenSearchWriteMode": {
+      "description": "Action `_bulk` : `index` (remplace le document), `create` (échoue s'il existe),\n`upsert` (`update` + `doc_as_upsert`, `id_column` obligatoire).",
+      "enum": ["index", "create", "upsert"],
+      "title": "OpenSearchWriteMode",
+      "type": "string"
+    },
+    "OpenSearchWriteParams": {
+      "properties": {
+        "connector": {
+          "$ref": "#/$defs/OpenSearchConnector"
+        },
+        "object": {
+          "$ref": "#/$defs/OpenSearchWriter"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Structure"
+        },
+        "type": {
+          "const": "opensearch",
+          "default": "opensearch",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["connector", "object"],
+      "title": "OpenSearchWriteParams",
+      "type": "object"
+    },
+    "OpenSearchWriter": {
+      "additionalProperties": false,
+      "description": "`POST /_bulk` par lots, puis `_refresh`. Index créé si absent : chaînes en `keyword`\n(sous-champ `<champ>.text` en `text`), et `knn_vector` de `dimension` sur `vector_column`.",
+      "properties": {
+        "batch_size": {
+          "default": 500,
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "dimension": {
+          "anyOf": [
+            {
+              "maximum": 16000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dimension"
+        },
+        "id_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Column giving the document '_id' (optional).",
+          "title": "Id Column"
+        },
+        "index": {
+          "title": "Index",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/OpenSearchWriteMode",
+          "default": "index"
+        },
+        "type": {
+          "const": "opensearch",
+          "default": "opensearch",
+          "title": "Type",
+          "type": "string"
+        },
+        "vector_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Vector column mapped as knn_vector (optional).",
+          "title": "Vector Column"
+        }
+      },
+      "required": ["index"],
+      "title": "OpenSearchWriter",
+      "type": "object"
+    },
+    "OrFilter": {
+      "description": "Filter values that verify at least one condition.\n\nAttributes\n----------\ntype : RelationalOperatorType\n    Type of the filter.\nconditions : union_filter\n    Union of all relational filters.",
+      "properties": {
+        "conditions": {
+          "description": "Condition for OR filter.",
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "and": "#/$defs/AndFilter",
+                "between": "#/$defs/BetweenFilter",
+                "equal": "#/$defs/EqualFilter",
+                "greater": "#/$defs/GreaterThanFilter",
+                "greater_or_equal": "#/$defs/GreaterOrEqualThanFilter",
+                "in": "#/$defs/InFilter",
+                "less": "#/$defs/LessThanFilter",
+                "less_or_equal": "#/$defs/LessOrEqualThanFilter",
+                "like": "#/$defs/LikeFilter",
+                "not": "#/$defs/NotFilter",
+                "not_equal": "#/$defs/NotEqualFilter",
+                "not_null": "#/$defs/NotNullFilter",
+                "or": "#/$defs/OrFilter"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/GreaterOrEqualThanFilter"
+              },
+              {
+                "$ref": "#/$defs/LessOrEqualThanFilter"
+              },
+              {
+                "$ref": "#/$defs/GreaterThanFilter"
+              },
+              {
+                "$ref": "#/$defs/NotEqualFilter"
+              },
+              {
+                "$ref": "#/$defs/LessThanFilter"
+              },
+              {
+                "$ref": "#/$defs/NotNullFilter"
+              },
+              {
+                "$ref": "#/$defs/BetweenFilter"
+              },
+              {
+                "$ref": "#/$defs/EqualFilter"
+              },
+              {
+                "$ref": "#/$defs/LikeFilter"
+              },
+              {
+                "$ref": "#/$defs/InFilter"
+              },
+              {
+                "$ref": "#/$defs/NotFilter"
+              },
+              {
+                "$ref": "#/$defs/OrFilter"
+              },
+              {
+                "$ref": "#/$defs/AndFilter"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "OR condition",
+          "type": "array"
+        },
+        "type": {
+          "const": "or",
+          "default": "or",
+          "description": "Operator for OR filter.",
+          "title": "OR filter",
+          "type": "string"
+        }
+      },
+      "required": ["conditions"],
+      "title": "OrFilter",
+      "type": "object"
+    },
+    "OrderParams": {
+      "properties": {
+        "columns": {
+          "description": "List of dictionary. For each element the 'name'\n        corresponds to the columns to order and\n        the 'direction' the direction for sorting (asc or desc).",
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "title": "Option to order a dataset",
+          "type": "array"
+        }
+      },
+      "required": ["columns"],
+      "title": "OrderParams",
+      "type": "object"
+    },
+    "OrderTask": {
+      "properties": {
+        "dependency": {
+          "description": "List of all dependencies of the task.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/OrderParams",
+          "description": "Parameters of the order task.",
+          "title": "Order task parameters"
+        },
+        "type": {
+          "const": "order",
+          "default": "order",
+          "description": "Type of the order task.",
+          "title": "Order task type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "OrderTask",
+      "type": "object"
+    },
+    "PagePagination": {
+      "additionalProperties": false,
+      "description": "`?<param>=<start>`, `<start+1>`… ; `size_param=size` si donné. Arrêt sur page vide.",
+      "properties": {
+        "param": {
+          "title": "Param",
+          "type": "string"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size"
+        },
+        "size_param": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Size Param"
+        },
+        "start": {
+          "default": 1,
+          "maximum": 1000000000,
+          "minimum": 0,
+          "title": "Start",
+          "type": "integer"
+        },
+        "type": {
+          "const": "page",
+          "default": "page",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["param"],
+      "title": "PagePagination",
+      "type": "object"
+    },
+    "ParquetReader": {
+      "properties": {
+        "path": {
+          "description": "Path to PARQUET file.",
+          "title": "File path",
+          "type": "string"
+        },
+        "type": {
+          "const": "parquet",
+          "default": "parquet",
+          "description": "Define file type for PARQUET.",
+          "title": "File type",
+          "type": "string"
+        }
+      },
+      "required": ["path"],
+      "title": "ParquetReader",
+      "type": "object"
+    },
+    "ParquetWriter": {
+      "properties": {
+        "compression": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Type of on-the-fly compression to use.",
+          "title": "Type of file compression."
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SaveMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How to write the file (append, overwrite)",
+          "title": "Write mode"
+        },
+        "partition_by": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How to partition the dataset.",
+          "title": "Column partitioning"
+        },
+        "path": {
+          "description": "Path to PARQUET file.",
+          "title": "File path",
+          "type": "string"
+        },
+        "type": {
+          "const": "parquet",
+          "default": "parquet",
+          "description": "Define file type for PARQUET.",
+          "title": "File type",
+          "type": "string"
+        }
+      },
+      "required": ["path"],
+      "title": "ParquetWriter",
+      "type": "object"
+    },
+    "PickleReader": {
+      "properties": {
+        "path": {
+          "description": "Name of the path.",
+          "title": "Model path",
+          "type": "string"
+        },
+        "type": {
+          "const": "pickle",
+          "default": "pickle",
+          "description": "Define file type for Pickle.",
+          "title": "File type",
+          "type": "string"
+        }
+      },
+      "required": ["path"],
+      "title": "PickleReader",
+      "type": "object"
+    },
+    "PickleWriter": {
+      "properties": {
+        "path": {
+          "description": "Name of the path.",
+          "title": "Model path",
+          "type": "string"
+        },
+        "type": {
+          "const": "pickle",
+          "default": "pickle",
+          "description": "Define file type for Pickle.",
+          "title": "File type",
+          "type": "string"
+        }
+      },
+      "required": ["path"],
+      "title": "PickleWriter",
+      "type": "object"
+    },
+    "PivotAggregation": {
+      "description": "Agrégation d'un pivot (une seule par pivot).",
+      "enum": ["sum", "mean", "min", "max", "count"],
+      "title": "PivotAggregation",
+      "type": "string"
+    },
+    "PivotParams": {
+      "properties": {
+        "aggregation": {
+          "$ref": "#/$defs/PivotAggregation",
+          "default": "sum"
+        },
+        "index": {
+          "description": "Colonnes gardées en lignes.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Index",
+          "type": "array"
+        },
+        "pivot_column": {
+          "description": "Colonne (texte) dont les valeurs deviennent des colonnes.",
+          "title": "Pivot Column",
+          "type": "string"
+        },
+        "pivot_values": {
+          "description": "Valeurs de `pivot_column` qui deviennent des colonnes. Explicites : le schéma de sortie doit être connu avant l'exécution.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Pivot Values",
+          "type": "array"
+        },
+        "value_column": {
+          "description": "Colonne agrégée.",
+          "title": "Value Column",
+          "type": "string"
+        }
+      },
+      "required": ["index", "pivot_column", "value_column", "pivot_values"],
+      "title": "PivotParams",
+      "type": "object"
+    },
+    "PivotTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/PivotParams",
+          "description": "Paramètres de la tâche « pivot ».",
+          "title": "PivotTask parameters"
+        },
+        "type": {
+          "const": "pivot",
+          "default": "pivot",
+          "description": "Type de la tâche « pivot ».",
+          "title": "PivotTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "PivotTask",
+      "type": "object"
+    },
+    "PostgresCdcConnector": {
+      "properties": {
+        "options": {
+          "$ref": "#/$defs/PostgresCdcConnectorOptions"
+        },
+        "type": {
+          "const": "postgresql_cdc",
+          "default": "postgresql_cdc",
+          "description": "PostgreSQL logical replication (pgoutput).",
+          "title": "PostgreSQL CDC",
+          "type": "string"
+        }
+      },
+      "required": ["options"],
+      "title": "PostgresCdcConnector",
+      "type": "object"
+    },
+    "PostgresCdcConnectorOptions": {
+      "additionalProperties": false,
+      "description": "Lecture BORNÉE du flux de réplication logique d'UNE table (micro-lot).",
+      "properties": {
+        "create": {
+          "default": true,
+          "description": "Create the publication and the slot if missing.",
+          "title": "Create",
+          "type": "boolean"
+        },
+        "db": {
+          "title": "Db",
+          "type": "string"
+        },
+        "password": {
+          "description": "Reference '${secret:<id>}' to the password.",
+          "title": "Password",
+          "type": "string"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Port (default 5432).",
+          "title": "Port"
+        },
+        "publication": {
+          "description": "Publication (identifier).",
+          "title": "Publication",
+          "type": "string"
+        },
+        "slot": {
+          "description": "Logical replication slot (identifier).",
+          "title": "Slot",
+          "type": "string"
+        },
+        "table": {
+          "description": "'schema.table' or 'table' (schema public).",
+          "title": "Table",
+          "type": "string"
+        },
+        "url": {
+          "description": "'postgresql://<host>' only.",
+          "title": "Url",
+          "type": "string"
+        },
+        "user": {
+          "title": "User",
+          "type": "string"
+        }
+      },
+      "required": ["url", "db", "user", "password", "slot", "publication", "table"],
+      "title": "PostgresCdcConnectorOptions",
+      "type": "object"
+    },
+    "PredictModelParams": {
+      "properties": {},
+      "title": "PredictModelParams",
+      "type": "object"
+    },
+    "PredictModelTask": {
+      "properties": {
+        "dependency": {
+          "description": "List of all dependencies of the task.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/PredictModelParams",
+          "description": "Parameters for the model prediction.",
+          "title": "Model prediction parameters"
+        },
+        "type": {
+          "const": "predict_model",
+          "default": "predict_model",
+          "description": "Type of the predict model task.",
+          "title": "Predict model task type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "PredictModelTask",
+      "type": "object"
+    },
+    "PreviewParams": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 100,
+          "maximum": 500,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        }
+      },
+      "title": "PreviewParams",
+      "type": "object"
+    },
+    "PreviewTask": {
+      "description": "Aperçu des premières lignes de l'entrée (ligne `GRAAL_PREVIEW`) : passe-plat.",
+      "properties": {
+        "dependency": {
+          "description": "La tâche dont on veut l'aperçu.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/PreviewParams",
+          "description": "Nombre de lignes (1 à 500, défaut 100).",
+          "title": "PreviewTask parameters"
+        },
+        "type": {
+          "const": "preview",
+          "default": "preview",
+          "description": "Type de la tâche « aperçu ».",
+          "title": "PreviewTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "dependency"],
+      "title": "PreviewTask",
+      "type": "object"
+    },
+    "PrintParams": {
+      "properties": {
+        "number_of_lines": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Number of lines to show.",
+          "title": "Number of lines to show."
+        }
+      },
+      "title": "PrintParams",
+      "type": "object"
+    },
+    "PrintTask": {
+      "properties": {
+        "dependency": {
+          "description": "List of all dependencies of the task.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PrintParams"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Parameters of the print task.",
+          "title": "Print task parameters"
+        },
+        "type": {
+          "const": "print",
+          "default": "print",
+          "description": "Type of the printtask.",
+          "title": "Print task type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "dependency"],
+      "title": "PrintTask",
+      "type": "object"
+    },
+    "QdrantConnector": {
+      "properties": {
+        "options": {
+          "$ref": "#/$defs/DatastoreConnectorOptions"
+        },
+        "type": {
+          "const": "qdrant",
+          "default": "qdrant",
+          "description": "Qdrant vector store.",
+          "title": "Qdrant",
+          "type": "string"
+        }
+      },
+      "required": ["options"],
+      "title": "QdrantConnector",
+      "type": "object"
+    },
+    "QdrantDistance": {
+      "enum": ["Cosine", "Euclid", "Dot"],
+      "title": "QdrantDistance",
+      "type": "string"
+    },
+    "QdrantReadParams": {
+      "properties": {
+        "connector": {
+          "$ref": "#/$defs/QdrantConnector"
+        },
+        "object": {
+          "$ref": "#/$defs/QdrantReader"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Structure"
+        },
+        "type": {
+          "const": "qdrant",
+          "default": "qdrant",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["connector", "object"],
+      "title": "QdrantReadParams",
+      "type": "object"
+    },
+    "QdrantReader": {
+      "additionalProperties": false,
+      "description": "`POST /collections/{collection}/points/scroll`, page après page (`next_page_offset`).",
+      "properties": {
+        "collection": {
+          "title": "Collection",
+          "type": "string"
+        },
+        "fields": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Payload fields read (default: all).",
+          "title": "Fields"
+        },
+        "filter": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "and": "#/$defs/AndFilter",
+                  "between": "#/$defs/BetweenFilter",
+                  "equal": "#/$defs/EqualFilter",
+                  "greater": "#/$defs/GreaterThanFilter",
+                  "greater_or_equal": "#/$defs/GreaterOrEqualThanFilter",
+                  "in": "#/$defs/InFilter",
+                  "less": "#/$defs/LessThanFilter",
+                  "less_or_equal": "#/$defs/LessOrEqualThanFilter",
+                  "like": "#/$defs/LikeFilter",
+                  "not": "#/$defs/NotFilter",
+                  "not_equal": "#/$defs/NotEqualFilter",
+                  "not_null": "#/$defs/NotNullFilter",
+                  "or": "#/$defs/OrFilter"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/GreaterOrEqualThanFilter"
+                },
+                {
+                  "$ref": "#/$defs/LessOrEqualThanFilter"
+                },
+                {
+                  "$ref": "#/$defs/GreaterThanFilter"
+                },
+                {
+                  "$ref": "#/$defs/NotEqualFilter"
+                },
+                {
+                  "$ref": "#/$defs/LessThanFilter"
+                },
+                {
+                  "$ref": "#/$defs/NotNullFilter"
+                },
+                {
+                  "$ref": "#/$defs/BetweenFilter"
+                },
+                {
+                  "$ref": "#/$defs/EqualFilter"
+                },
+                {
+                  "$ref": "#/$defs/LikeFilter"
+                },
+                {
+                  "$ref": "#/$defs/InFilter"
+                },
+                {
+                  "$ref": "#/$defs/NotFilter"
+                },
+                {
+                  "$ref": "#/$defs/OrFilter"
+                },
+                {
+                  "$ref": "#/$defs/AndFilter"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Filter tree (the engine's operators).",
+          "title": "Filter"
+        },
+        "id_column": {
+          "default": "id",
+          "description": "Column receiving the point id.",
+          "title": "Id Column",
+          "type": "string"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "maximum": 100000000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        },
+        "type": {
+          "const": "qdrant",
+          "default": "qdrant",
+          "title": "Type",
+          "type": "string"
+        },
+        "vector_column": {
+          "default": "vector",
+          "description": "Column receiving the vector (with_vectors).",
+          "title": "Vector Column",
+          "type": "string"
+        },
+        "with_vectors": {
+          "default": false,
+          "title": "With Vectors",
+          "type": "boolean"
+        }
+      },
+      "required": ["collection"],
+      "title": "QdrantReader",
+      "type": "object"
+    },
+    "QdrantWriteMode": {
+      "description": "`upsert` (défaut) : collection créée si absente ; `overwrite` : supprimée puis recréée.",
+      "enum": ["upsert", "overwrite"],
+      "title": "QdrantWriteMode",
+      "type": "string"
+    },
+    "QdrantWriteParams": {
+      "properties": {
+        "connector": {
+          "$ref": "#/$defs/QdrantConnector"
+        },
+        "object": {
+          "$ref": "#/$defs/QdrantWriter"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Structure"
+        },
+        "type": {
+          "const": "qdrant",
+          "default": "qdrant",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["connector", "object"],
+      "title": "QdrantWriteParams",
+      "type": "object"
+    },
+    "QdrantWriter": {
+      "additionalProperties": false,
+      "description": "Collection créée si absente (`vectors.size` = `dimension`, `distance`) ; points écrits par\nlots `PUT /collections/{collection}/points?wait=true`. Clé d'API : en-tête `api-key`.",
+      "properties": {
+        "batch_size": {
+          "default": 256,
+          "maximum": 10000,
+          "minimum": 1,
+          "title": "Batch Size",
+          "type": "integer"
+        },
+        "collection": {
+          "title": "Collection",
+          "type": "string"
+        },
+        "dimension": {
+          "maximum": 65536,
+          "minimum": 1,
+          "title": "Dimension",
+          "type": "integer"
+        },
+        "distance": {
+          "$ref": "#/$defs/QdrantDistance",
+          "default": "Cosine"
+        },
+        "id_column": {
+          "description": "Point id column: unsigned integer or UUID.",
+          "title": "Id Column",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/QdrantWriteMode",
+          "default": "upsert"
+        },
+        "payload": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Columns stored as payload (default: all others).",
+          "title": "Payload"
+        },
+        "replication_factor": {
+          "anyOf": [
+            {
+              "maximum": 16,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Copies of each shard at creation (default: the store's).",
+          "title": "Replication Factor"
+        },
+        "type": {
+          "const": "qdrant",
+          "default": "qdrant",
+          "title": "Type",
+          "type": "string"
+        },
+        "vector_column": {
+          "description": "Vector column (type 'vector').",
+          "title": "Vector Column",
+          "type": "string"
+        }
+      },
+      "required": ["collection", "id_column", "vector_column", "dimension"],
+      "title": "QdrantWriter",
+      "type": "object"
+    },
+    "RandomForest": {
+      "properties": {
+        "features_column": {
+          "description": "The features columns .",
+          "items": {
+            "type": "string"
+          },
+          "title": "Features columns",
+          "type": "array"
+        },
+        "max_depth": {
+          "description": "The maximum depth of the tree.",
+          "title": "maximum depth",
+          "type": "integer"
+        },
+        "model": {
+          "const": "random_forest",
+          "default": "random_forest",
+          "description": "Random Forest model.",
+          "title": "model type",
+          "type": "string"
+        },
+        "number_trees": {
+          "description": "The number of trees in the forest.",
+          "title": "Number of trees",
+          "type": "integer"
+        },
+        "predict_column": {
+          "description": "The column of the dataset to predict.",
+          "title": "Column predict",
+          "type": "string"
+        },
+        "seed": {
+          "default": 42,
+          "description": "Seed to set in order to have reproducible results.",
+          "title": "Model random state",
+          "type": "integer"
+        },
+        "test_size": {
+          "description": "Represent the proportion of the dataset to include in the test split. [0, 1.0]",
+          "title": "The test size",
+          "type": "number"
+        }
+      },
+      "required": ["test_size", "predict_column", "features_column", "number_trees", "max_depth"],
+      "title": "RandomForest",
+      "type": "object"
+    },
+    "ReadFileParams": {
+      "properties": {
+        "connector": {
+          "description": "Type of connector (local, S3, Azure, SFTP, HDFS).",
+          "discriminator": {
+            "mapping": {
+              "azure": "#/$defs/AzureConnector",
+              "hdfs": "#/$defs/HdfsConnector",
+              "local": "#/$defs/LocalConnector",
+              "s3": "#/$defs/S3Connector",
+              "sftp": "#/$defs/SftpConnector"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/S3Connector"
+            },
+            {
+              "$ref": "#/$defs/AzureConnector"
+            },
+            {
+              "$ref": "#/$defs/LocalConnector"
+            },
+            {
+              "$ref": "#/$defs/SftpConnector"
+            },
+            {
+              "$ref": "#/$defs/HdfsConnector"
+            }
+          ],
+          "title": "Connector"
+        },
+        "object": {
+          "description": "Options for reading a file (header, file path, separator,\n        delimiter, ...).",
+          "discriminator": {
+            "mapping": {
+              "csv": "#/$defs/CsvReader",
+              "json": "#/$defs/JsonReader",
+              "parquet": "#/$defs/ParquetReader",
+              "sas7bdat": "#/$defs/Sas7bdatReader"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CsvReader"
+            },
+            {
+              "$ref": "#/$defs/ParquetReader"
+            },
+            {
+              "$ref": "#/$defs/Sas7bdatReader"
+            },
+            {
+              "$ref": "#/$defs/JsonReader"
+            }
+          ],
+          "title": "Parameters to write a file."
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of dictionaries representing the columns\n        (name and type). For each dictionnary the 'name' represents the column\n        name and the 'type' their corresponding type.\n        ",
+          "title": "File structure"
+        },
+        "type": {
+          "const": "file",
+          "default": "file",
+          "description": "Type of object file.",
+          "title": "File type",
+          "type": "string"
+        }
+      },
+      "required": ["connector", "object"],
+      "title": "ReadFileParams",
+      "type": "object"
+    },
+    "ReadIcebergParams": {
+      "properties": {
+        "connector": {
+          "$ref": "#/$defs/IcebergConnector"
+        },
+        "object": {
+          "$ref": "#/$defs/IcebergReader"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Structure"
+        },
+        "type": {
+          "const": "iceberg",
+          "default": "iceberg",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["connector"],
+      "title": "ReadIcebergParams",
+      "type": "object"
+    },
+    "ReadSQLParams": {
+      "properties": {
+        "connector": {
+          "description": "Type of connector (SQL or database connector)",
+          "discriminator": {
+            "mapping": {
+              "DB": "#/$defs/DBConnector",
+              "sql": "#/$defs/SQLConnector"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SQLConnector"
+            },
+            {
+              "$ref": "#/$defs/DBConnector"
+            }
+          ],
+          "title": "Database connector"
+        },
+        "object": {
+          "$ref": "#/$defs/SQLDataReader",
+          "description": "Define parameters to read from a SQL server (URL,\n                database, table, port, user, password).",
+          "title": "Read SQL parameters"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of dictionaries representing the columns (name and type). For each dictionnary the\n        'name' represents the column name and the 'type' their corresponding type.\n        ",
+          "title": "File structure"
+        },
+        "type": {
+          "const": "sql",
+          "default": "sql",
+          "description": "Type SQL server.",
+          "title": "Object type",
+          "type": "string"
+        }
+      },
+      "required": ["object", "connector"],
+      "title": "ReadSQLParams",
+      "type": "object"
+    },
+    "ReadTask": {
+      "properties": {
+        "dependency": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": [],
+          "description": "List of all dependencies of the task (optional).",
+          "title": "Dependency list"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "params": {
+          "description": "Parameters of the read task.",
+          "discriminator": {
+            "mapping": {
+              "cdc": "#/$defs/CdcParams",
+              "file": "#/$defs/ReadFileParams",
+              "http": "#/$defs/HttpParams",
+              "iceberg": "#/$defs/ReadIcebergParams",
+              "milvus": "#/$defs/MilvusReadParams",
+              "model": "#/$defs/LoadModelParams",
+              "neo4j": "#/$defs/Neo4jReadParams",
+              "opensearch": "#/$defs/OpenSearchReadParams",
+              "qdrant": "#/$defs/QdrantReadParams",
+              "sql": "#/$defs/ReadSQLParams"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ReadFileParams"
+            },
+            {
+              "$ref": "#/$defs/ReadSQLParams"
+            },
+            {
+              "$ref": "#/$defs/LoadModelParams"
+            },
+            {
+              "$ref": "#/$defs/HttpParams"
+            },
+            {
+              "$ref": "#/$defs/ReadIcebergParams"
+            },
+            {
+              "$ref": "#/$defs/CdcParams"
+            },
+            {
+              "$ref": "#/$defs/Neo4jReadParams"
+            },
+            {
+              "$ref": "#/$defs/QdrantReadParams"
+            },
+            {
+              "$ref": "#/$defs/MilvusReadParams"
+            },
+            {
+              "$ref": "#/$defs/OpenSearchReadParams"
+            }
+          ],
+          "title": "Read task parameters"
+        },
+        "type": {
+          "const": "read",
+          "default": "read",
+          "description": "Type of the read task.",
+          "title": "Read task type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params"],
+      "title": "ReadTask",
+      "type": "object"
+    },
+    "RegexCheck": {
+      "additionalProperties": false,
+      "description": "La valeur ENTIÈRE doit correspondre au motif (nulls ignorés : voir `not_null`).",
+      "properties": {
+        "check": {
+          "const": "regex",
+          "default": "regex",
+          "title": "Check",
+          "type": "string"
+        },
+        "column": {
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "pattern": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Pattern",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/CheckSeverity",
+          "default": "error"
+        }
+      },
+      "required": ["column", "pattern"],
+      "title": "RegexCheck",
+      "type": "object"
+    },
+    "RegexOperation": {
+      "description": "`extract` : le groupe demandé de la PREMIÈRE correspondance (null sinon) ;\n`replace` : toutes les correspondances remplacées par un texte LITTÉRAL.",
+      "enum": ["extract", "replace"],
+      "title": "RegexOperation",
+      "type": "string"
+    },
+    "RegexParams": {
+      "description": "Expression régulière sur une colonne texte : sous-ensemble PORTABLE\n(`etl.dag.portable`), recherche (pas correspondance entière), sensible à la casse.",
+      "properties": {
+        "column": {
+          "minLength": 1,
+          "title": "Column",
+          "type": "string"
+        },
+        "group": {
+          "default": 1,
+          "description": "`extract` : groupe rendu (0 : toute la correspondance).",
+          "maximum": 9,
+          "minimum": 0,
+          "title": "Group",
+          "type": "integer"
+        },
+        "operation": {
+          "$ref": "#/$defs/RegexOperation"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Colonne produite (défaut : la colonne elle-même).",
+          "title": "Output"
+        },
+        "pattern": {
+          "maxLength": 256,
+          "minLength": 1,
+          "title": "Pattern",
+          "type": "string"
+        },
+        "replacement": {
+          "default": "",
+          "description": "`replace` : texte LITTÉRAL, sans antislash ni dollar.",
+          "maxLength": 256,
+          "title": "Replacement",
+          "type": "string"
+        }
+      },
+      "required": ["column", "operation", "pattern"],
+      "title": "RegexParams",
+      "type": "object"
+    },
+    "RegexTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RegexParams",
+          "description": "Paramètres de la tâche « expression régulière ».",
+          "title": "RegexTask parameters"
+        },
+        "type": {
+          "const": "regex",
+          "default": "regex",
+          "description": "Type de la tâche « expression régulière ».",
+          "title": "RegexTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "RegexTask",
+      "type": "object"
+    },
+    "RenameParams": {
+      "properties": {
+        "new_name": {
+          "description": "Replacement name for the column.",
+          "title": "New column name",
+          "type": "string"
+        },
+        "old_name": {
+          "description": "Name of the column to rename.",
+          "title": "Old column name",
+          "type": "string"
+        }
+      },
+      "required": ["old_name", "new_name"],
+      "title": "RenameParams",
+      "type": "object"
+    },
+    "RenameTask": {
+      "properties": {
+        "dependency": {
+          "description": "List of all dependencies of the task.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RenameParams",
+          "description": "Parameters of the rename task.",
+          "title": "Rename task parameters"
+        },
+        "type": {
+          "const": "rename",
+          "default": "rename",
+          "description": "Type of the rename task.",
+          "title": "Rename task type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "RenameTask",
+      "type": "object"
+    },
+    "RowCountCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "const": "row_count",
+          "default": "row_count",
+          "title": "Check",
+          "type": "string"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min"
+        },
+        "severity": {
+          "$ref": "#/$defs/CheckSeverity",
+          "default": "error"
+        }
+      },
+      "title": "RowCountCheck",
+      "type": "object"
+    },
+    "S3Connector": {
+      "description": "Connect to a S3 bucket.\n\nAttributes\n----------\ntype : ConnectorType\n    S3 connector type.\noptions : S3ConnectorOptions\n    Options to connect to a S3 bucket (i.e. credentials references).\n_prefix : str\n    Prefix of the S3 bucket.",
+      "properties": {
+        "options": {
+          "$ref": "#/$defs/S3ConnectorOptions",
+          "description": "Options to connect to a S3 bucket (credentials references).",
+          "title": "S3 connector options"
+        },
+        "type": {
+          "const": "s3",
+          "default": "s3",
+          "description": "Connection to a S3 bucket.",
+          "title": "S3 connector",
+          "type": "string"
+        }
+      },
+      "required": ["options"],
+      "title": "S3Connector",
+      "type": "object"
+    },
+    "S3ConnectorOptions": {
+      "additionalProperties": false,
+      "description": "Options to connect to a S3 bucket.\n\nLes identifiants ne sont PAS des clés : ce sont des références d'environnement aux\nnoms fixes (`${AWS_ACCESS_KEY_ID}`, `${AWS_SECRET_ACCESS_KEY}`, et\n`${AWS_SESSION_TOKEN}` s'il y a un jeton). Le code généré lit ces variables par\n`os.environ` (`System.getenv` en Java) ; c'est graal-api qui les pose dans le pod,\ndepuis le secret du bucket, par le Secret du run (ADR 0025). Une clé littérale est\nrefusée (422) : elle finirait dans le code, l'archive, le pod et la base\n(correctif du 2026-09-29, `fix/lowcode-definition`).\n\nAttributes\n----------\nbucket : str\n    Bucket name.\naccess_key : str\n    Référence `${AWS_ACCESS_KEY_ID}` (défaut).\nsecret_key : str\n    Référence `${AWS_SECRET_ACCESS_KEY}` (défaut).\nsession_token : str\n    Référence `${AWS_SESSION_TOKEN}`, facultative.\nendpoint : str\n    Absent, ou la seule référence `${AWS_ENDPOINT_URL}` : l'endpoint vient du\n    BUCKET, pas du DAG. Un endpoint littéral est refusé (422) — revue de sécurité\n    du 2026-09-30 : le DAG pouvait lire le bucket sur le vrai endpoint puis écrire\n    (ou lire un pickle) sur un endpoint que contrôle l'auteur, avec les clés.",
+      "properties": {
+        "access_key": {
+          "default": "${AWS_ACCESS_KEY_ID}",
+          "description": "Environment reference to the S3 access key: only '${AWS_ACCESS_KEY_ID}' is accepted, never a literal key.",
+          "title": "Access key",
+          "type": "string"
+        },
+        "bucket": {
+          "description": "The bucket to be connected to.",
+          "title": "Bucket name",
+          "type": "string"
+        },
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Absent, or '${AWS_ENDPOINT_URL}': the endpoint comes from the bucket.",
+          "title": "Endpoint"
+        },
+        "region_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The region of the endpoint.",
+          "title": "Region Name"
+        },
+        "secret_key": {
+          "default": "${AWS_SECRET_ACCESS_KEY}",
+          "description": "Environment reference to the S3 secret key: only '${AWS_SECRET_ACCESS_KEY}' is accepted, never a literal key.",
+          "title": "Secret key",
+          "type": "string"
+        },
+        "session_token": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Environment reference to a S3 session token: only '${AWS_SESSION_TOKEN}' is accepted.",
+          "title": "Session token"
+        }
+      },
+      "required": ["bucket"],
+      "title": "S3ConnectorOptions",
+      "type": "object"
+    },
+    "SQLConnector": {
+      "description": "Connect to a SQL server.\n\nAttributes\n----------\ntype : ConnectorType\n    SQL connector type.\noptions : SQLConnectorOptions\n    Options to connect to a SQL server.",
+      "properties": {
+        "options": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SQLConnectorOptions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Options to connect to the S3 bucket.",
+          "title": "S3 connector options"
+        },
+        "type": {
+          "const": "sql",
+          "default": "sql",
+          "description": "Connection to a SQL server.",
+          "title": "SQL connector",
+          "type": "string"
+        }
+      },
+      "title": "SQLConnector",
+      "type": "object"
+    },
+    "SQLConnectorOptions": {
+      "description": "Options to connect to a SQL server.",
+      "properties": {},
+      "title": "SQLConnectorOptions",
+      "type": "object"
+    },
+    "SQLDataReader": {
+      "properties": {
+        "db": {
+          "description": "Name of the database (Oracle: the service name).",
+          "title": "Database",
+          "type": "string"
+        },
+        "password": {
+          "description": "Reference '${secret:<id>}' to a platform secret holding the password: never a literal (dette 34).",
+          "title": "Password",
+          "type": "string"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Port of the SQL server (default: 5432, 3306, 3306, 1433, 1521).",
+          "title": "SQL server port"
+        },
+        "schema_db": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Schema qualifying the table (absent: the session's default schema).",
+          "title": "Logical structure of the database"
+        },
+        "ssl_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SslMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "TLS: disable | require | verify (absent: the driver's default).",
+          "title": "TLS mode"
+        },
+        "table": {
+          "description": "Name of the table in the database.",
+          "title": "Table name",
+          "type": "string"
+        },
+        "type": {
+          "const": "jdbc",
+          "default": "jdbc",
+          "description": "Type of database connection",
+          "title": "Database connection type",
+          "type": "string"
+        },
+        "url": {
+          "description": "`<postgresql|mysql|mariadb|sqlserver|oracle>://<host>` only.",
+          "title": "SQL server URL",
+          "type": "string"
+        },
+        "user": {
+          "description": "Username to connect to the SQL server.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": ["url", "db", "table", "user", "password"],
+      "title": "SQLDataReader",
+      "type": "object"
+    },
+    "SQLDataWriter": {
+      "properties": {
+        "db": {
+          "description": "Name of the database (Oracle: the service name).",
+          "title": "Database",
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/SaveMode",
+          "default": "overwrite",
+          "description": "overwrite (default: the table is replaced) or append.",
+          "title": "Write mode"
+        },
+        "password": {
+          "description": "Reference '${secret:<id>}' to a platform secret holding the password: never a literal (dette 34).",
+          "title": "Password",
+          "type": "string"
+        },
+        "port": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Port of the SQL server (default: 5432, 3306, 3306, 1433, 1521).",
+          "title": "SQL server port"
+        },
+        "schema_db": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Schema qualifying the table (absent: the session's default schema).",
+          "title": "Logical structure of the database"
+        },
+        "ssl_mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SslMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "TLS: disable | require | verify (absent: the driver's default).",
+          "title": "TLS mode"
+        },
+        "table": {
+          "description": "Name of the table in the database.",
+          "title": "Table name",
+          "type": "string"
+        },
+        "type": {
+          "const": "jdbc",
+          "default": "jdbc",
+          "description": "Type of database connection",
+          "title": "Database connection type",
+          "type": "string"
+        },
+        "url": {
+          "description": "`<postgresql|mysql|mariadb|sqlserver|oracle>://<host>` only.",
+          "title": "SQL server URL",
+          "type": "string"
+        },
+        "user": {
+          "description": "Username to connect to the SQL server.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": ["url", "db", "table", "user", "password"],
+      "title": "SQLDataWriter",
+      "type": "object"
+    },
+    "SampleParams": {
+      "properties": {
+        "fraction": {
+          "description": "Part des lignes gardées (tirage de Bernoulli), dans ]0, 1].",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Fraction",
+          "type": "number"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Graine du tirage.",
+          "title": "Seed"
+        }
+      },
+      "required": ["fraction"],
+      "title": "SampleParams",
+      "type": "object"
+    },
+    "SampleTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/SampleParams",
+          "description": "Paramètres de la tâche « échantillon ».",
+          "title": "SampleTask parameters"
+        },
+        "type": {
+          "const": "sample",
+          "default": "sample",
+          "description": "Type de la tâche « échantillon ».",
+          "title": "SampleTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "SampleTask",
+      "type": "object"
+    },
+    "Sas7bdatReader": {
+      "additionalProperties": false,
+      "description": "Fichier SAS `.sas7bdat` (lecture seulement, lot L07 §4).",
+      "properties": {
+        "encoding": {
+          "$ref": "#/$defs/SasEncoding",
+          "default": "infer",
+          "description": "infer (default), utf-8, latin-1 or cp1252."
+        },
+        "path": {
+          "description": "Path to the sas7bdat file (without extension).",
+          "title": "Path",
+          "type": "string"
+        },
+        "type": {
+          "const": "sas7bdat",
+          "default": "sas7bdat",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["path"],
+      "title": "Sas7bdatReader",
+      "type": "object"
+    },
+    "SasEncoding": {
+      "description": "Encodages acceptés pour un fichier sas7bdat.",
+      "enum": ["infer", "utf-8", "latin-1", "cp1252"],
+      "title": "SasEncoding",
+      "type": "string"
+    },
+    "SaveMode": {
+      "description": "Map the SaveMode object to a string object.",
+      "enum": ["overwrite", "append"],
+      "title": "SaveMode",
+      "type": "string"
+    },
+    "SaveModelParams": {
+      "properties": {
+        "connector": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/S3Connector"
+            },
+            {
+              "$ref": "#/$defs/LocalConnector"
+            }
+          ],
+          "description": "Type of connector",
+          "title": "Connector"
+        },
+        "object": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PickleWriter"
+            },
+            {
+              "$ref": "#/$defs/JoblibWriter"
+            }
+          ],
+          "description": "Options for reading a file (header, file path, separator,\n        delimiter, ...).",
+          "title": "Parameters to write a file."
+        },
+        "type": {
+          "const": "model",
+          "default": "model",
+          "description": "Type of object model.",
+          "title": "model type",
+          "type": "string"
+        }
+      },
+      "required": ["connector", "object"],
+      "title": "SaveModelParams",
+      "type": "object"
+    },
+    "SelectParams": {
+      "properties": {
+        "columns": {
+          "description": "Colonnes gardées, dans cet ordre.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        }
+      },
+      "required": ["columns"],
+      "title": "SelectParams",
+      "type": "object"
+    },
+    "SelectTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/SelectParams",
+          "description": "Paramètres de la tâche « sélection de colonnes ».",
+          "title": "SelectTask parameters"
+        },
+        "type": {
+          "const": "select",
+          "default": "select",
+          "description": "Type de la tâche « sélection de colonnes ».",
+          "title": "SelectTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "SelectTask",
+      "type": "object"
+    },
+    "SftpConnector": {
+      "properties": {
+        "options": {
+          "$ref": "#/$defs/SftpConnectorOptions"
+        },
+        "type": {
+          "const": "sftp",
+          "default": "sftp",
+          "description": "SFTP server.",
+          "title": "SFTP connector",
+          "type": "string"
+        }
+      },
+      "required": ["options"],
+      "title": "SftpConnector",
+      "type": "object"
+    },
+    "SftpConnectorOptions": {
+      "additionalProperties": false,
+      "description": "Serveur SFTP. L'empreinte de la clé d'hôte est OBLIGATOIRE : le code généré la compare\nAVANT toute authentification (jamais `AutoAddPolicy`). Mot de passe OU clé privée, exactement\nun des deux, en référence `${secret:<id>}`.",
+      "properties": {
+        "host": {
+          "description": "Host name or IPv4 address.",
+          "title": "Host",
+          "type": "string"
+        },
+        "host_key": {
+          "description": "OpenSSH fingerprint of the host key: 'SHA256:<43 base64 chars>'.",
+          "title": "Host key fingerprint",
+          "type": "string"
+        },
+        "password": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Reference '${secret:<id>}' to the password (or private_key).",
+          "title": "Password"
+        },
+        "port": {
+          "default": 22,
+          "description": "SSH port.",
+          "title": "Port",
+          "type": "integer"
+        },
+        "private_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Reference '${secret:<id>}' to a PEM private key (or password).",
+          "title": "Private key"
+        },
+        "username": {
+          "description": "SSH user.",
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": ["host", "username", "host_key"],
+      "title": "SftpConnectorOptions",
+      "type": "object"
+    },
+    "SslMode": {
+      "description": "TLS d'une connexion SQL (§1 du lot L07). Absent : le défaut du pilote.\n\nTraduit par pilote en options FIXES (jamais une option libre) : voir\n`etl.dag.sql_dialects`.",
+      "enum": ["disable", "require", "verify"],
+      "title": "SslMode",
+      "type": "string"
+    },
+    "StringOperation": {
+      "description": "Opérations sur une colonne texte. `trim` retire les ESPACES (comme SQL TRIM).",
+      "enum": ["upper", "lower", "trim"],
+      "title": "StringOperation",
+      "type": "string"
+    },
+    "StringParams": {
+      "properties": {
+        "column": {
+          "title": "Column",
+          "type": "string"
+        },
+        "operation": {
+          "$ref": "#/$defs/StringOperation"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Colonne produite (défaut : la colonne elle-même).",
+          "title": "Output"
+        }
+      },
+      "required": ["column", "operation"],
+      "title": "StringParams",
+      "type": "object"
+    },
+    "StringTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/StringParams",
+          "description": "Paramètres de la tâche « opération sur le texte ».",
+          "title": "StringTask parameters"
+        },
+        "type": {
+          "const": "string",
+          "default": "string",
+          "description": "Type de la tâche « opération sur le texte ».",
+          "title": "StringTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "StringTask",
+      "type": "object"
+    },
+    "SumParams": {
+      "properties": {
+        "columns": {
+          "description": "Columns to sum.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Sum column(s)",
+          "type": "array"
+        },
+        "type": {
+          "const": "sum",
+          "default": "sum",
+          "description": "Sum aggregation.",
+          "title": "Aggregation type",
+          "type": "string"
+        }
+      },
+      "required": ["columns"],
+      "title": "SumParams",
+      "type": "object"
+    },
+    "TrainModelTask": {
+      "properties": {
+        "dependency": {
+          "description": "List of all dependencies of the task.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/RandomForest",
+          "description": "List of model to compute.",
+          "title": "Models"
+        },
+        "type": {
+          "const": "train_model",
+          "default": "train_model",
+          "description": "Type of the train model task.",
+          "title": "Train model task type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "TrainModelTask",
+      "type": "object"
+    },
+    "UnionParams": {
+      "properties": {
+        "distinct": {
+          "default": false,
+          "description": "Retirer les doublons après l'union (UNION plutôt que UNION ALL).",
+          "title": "Distinct",
+          "type": "boolean"
+        }
+      },
+      "title": "UnionParams",
+      "type": "object"
+    },
+    "UnionTask": {
+      "properties": {
+        "dependency": {
+          "description": "Tables réunies, par nom de colonne (2 à 16).",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "minItems": 2,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/UnionParams",
+          "description": "Paramètres de la tâche « union ».",
+          "title": "UnionTask parameters"
+        },
+        "type": {
+          "const": "union",
+          "default": "union",
+          "description": "Type de la tâche « union ».",
+          "title": "UnionTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "UnionTask",
+      "type": "object"
+    },
+    "UniqueCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "const": "unique",
+          "default": "unique",
+          "title": "Check",
+          "type": "string"
+        },
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "severity": {
+          "$ref": "#/$defs/CheckSeverity",
+          "default": "error"
+        }
+      },
+      "required": ["columns"],
+      "title": "UniqueCheck",
+      "type": "object"
+    },
+    "UnpivotParams": {
+      "properties": {
+        "id_columns": {
+          "description": "Colonnes gardées telles quelles.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Id Columns",
+          "type": "array"
+        },
+        "value_column": {
+          "default": "value",
+          "minLength": 1,
+          "title": "Value Column",
+          "type": "string"
+        },
+        "value_columns": {
+          "description": "Colonnes dépivotées : chacune devient une ligne.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Value Columns",
+          "type": "array"
+        },
+        "variable_column": {
+          "default": "variable",
+          "minLength": 1,
+          "title": "Variable Column",
+          "type": "string"
+        }
+      },
+      "required": ["value_columns"],
+      "title": "UnpivotParams",
+      "type": "object"
+    },
+    "UnpivotTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/UnpivotParams",
+          "description": "Paramètres de la tâche « dépivot ».",
+          "title": "UnpivotTask parameters"
+        },
+        "type": {
+          "const": "unpivot",
+          "default": "unpivot",
+          "description": "Type de la tâche « dépivot ».",
+          "title": "UnpivotTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "UnpivotTask",
+      "type": "object"
+    },
+    "WindowFunction": {
+      "description": "Fonctions de fenêtre.",
+      "enum": [
+        "row_number",
+        "rank",
+        "dense_rank",
+        "cumulative_sum",
+        "lag",
+        "lead",
+        "rolling_sum",
+        "rolling_mean"
+      ],
+      "title": "WindowFunction",
+      "type": "string"
+    },
+    "WindowParams": {
+      "properties": {
+        "column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Colonne lue (`cumulative_sum`, `lag`, `lead`, `rolling_sum`, `rolling_mean`).",
+          "title": "Column"
+        },
+        "function": {
+          "$ref": "#/$defs/WindowFunction"
+        },
+        "offset": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Décalage en lignes de `lag`/`lead` (défaut 1).",
+          "title": "Offset"
+        },
+        "order_by": {
+          "description": "Tri dans la partition : `[{name, direction}]`.",
+          "items": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "minItems": 1,
+          "title": "Order By",
+          "type": "array"
+        },
+        "output": {
+          "description": "Colonne produite.",
+          "minLength": 1,
+          "title": "Output",
+          "type": "string"
+        },
+        "partition_by": {
+          "description": "Colonnes de partition (vide : tout le jeu).",
+          "items": {
+            "type": "string"
+          },
+          "title": "Partition By",
+          "type": "array"
+        },
+        "size": {
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Cadre glissant de `rolling_*`, en lignes : la ligne courante et les `size - 1` précédentes de la partition (cadre partiel en tête).",
+          "title": "Size"
+        }
+      },
+      "required": ["function", "order_by", "output"],
+      "title": "WindowParams",
+      "type": "object"
+    },
+    "WindowTask": {
+      "properties": {
+        "dependency": {
+          "description": "La tâche d'entrée.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 1,
+          "minItems": 1,
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "description": "Identifier of the task.",
+          "title": "Task identifier",
+          "type": "string"
+        },
+        "params": {
+          "$ref": "#/$defs/WindowParams",
+          "description": "Paramètres de la tâche « fenêtre ».",
+          "title": "WindowTask parameters"
+        },
+        "type": {
+          "const": "window",
+          "default": "window",
+          "description": "Type de la tâche « fenêtre ».",
+          "title": "WindowTask type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "WindowTask",
+      "type": "object"
+    },
+    "WriteFileParams": {
+      "properties": {
+        "connector": {
+          "description": "Type of connector (local, S3, Azure, SFTP, HDFS).",
+          "discriminator": {
+            "mapping": {
+              "azure": "#/$defs/AzureConnector",
+              "hdfs": "#/$defs/HdfsConnector",
+              "local": "#/$defs/LocalConnector",
+              "s3": "#/$defs/S3Connector",
+              "sftp": "#/$defs/SftpConnector"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/S3Connector"
+            },
+            {
+              "$ref": "#/$defs/AzureConnector"
+            },
+            {
+              "$ref": "#/$defs/LocalConnector"
+            },
+            {
+              "$ref": "#/$defs/SftpConnector"
+            },
+            {
+              "$ref": "#/$defs/HdfsConnector"
+            }
+          ],
+          "title": "Connector"
+        },
+        "object": {
+          "description": "Options for writing a file (header, file path, separator,\n        delimiter, ...).",
+          "discriminator": {
+            "mapping": {
+              "csv": "#/$defs/CsvWriter",
+              "json": "#/$defs/JsonWriter",
+              "parquet": "#/$defs/ParquetWriter"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/CsvWriter"
+            },
+            {
+              "$ref": "#/$defs/ParquetWriter"
+            },
+            {
+              "$ref": "#/$defs/JsonWriter"
+            }
+          ],
+          "title": "Parameters to write a file."
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of dictionaries representing the columns\n        (name and type). For each dictionnary the 'name' represents the column\n        name and the 'type' their corresponding type.\n        ",
+          "title": "File structure"
+        },
+        "type": {
+          "const": "file",
+          "default": "file",
+          "description": "Type of object file.",
+          "title": "File type",
+          "type": "string"
+        }
+      },
+      "required": ["connector", "object"],
+      "title": "WriteFileParams",
+      "type": "object"
+    },
+    "WriteIcebergParams": {
+      "properties": {
+        "connector": {
+          "$ref": "#/$defs/IcebergConnector"
+        },
+        "object": {
+          "$ref": "#/$defs/IcebergWriter"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Structure"
+        },
+        "type": {
+          "const": "iceberg",
+          "default": "iceberg",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": ["connector"],
+      "title": "WriteIcebergParams",
+      "type": "object"
+    },
+    "WriteSQLParams": {
+      "properties": {
+        "connector": {
+          "description": "Type of connector (SQL or database connector)",
+          "discriminator": {
+            "mapping": {
+              "DB": "#/$defs/DBConnector",
+              "sql": "#/$defs/SQLConnector"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SQLConnector"
+            },
+            {
+              "$ref": "#/$defs/DBConnector"
+            }
+          ],
+          "title": "Database connector"
+        },
+        "object": {
+          "$ref": "#/$defs/SQLDataWriter",
+          "description": "Define parameters to write to a SQL server (URL,\n                database, table, port, user, password).",
+          "title": "Write SQL parameters"
+        },
+        "structure": {
+          "anyOf": [
+            {
+              "items": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "List of dictionaries representing the columns (name and type). For each dictionnary the\n        'name' represents the column name and the 'type' their corresponding type.\n        ",
+          "title": "File structure"
+        },
+        "type": {
+          "const": "sql",
+          "default": "sql",
+          "description": "Type SQL server.",
+          "title": "Object type",
+          "type": "string"
+        }
+      },
+      "required": ["object", "connector"],
+      "title": "WriteSQLParams",
+      "type": "object"
+    },
+    "WriteTask": {
+      "properties": {
+        "dependency": {
+          "description": "List of all dependencies of the task.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Dependency list",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "params": {
+          "description": "Parameters of the write task.",
+          "discriminator": {
+            "mapping": {
+              "file": "#/$defs/WriteFileParams",
+              "iceberg": "#/$defs/WriteIcebergParams",
+              "milvus": "#/$defs/MilvusWriteParams",
+              "model": "#/$defs/SaveModelParams",
+              "neo4j": "#/$defs/Neo4jWriteParams",
+              "opensearch": "#/$defs/OpenSearchWriteParams",
+              "qdrant": "#/$defs/QdrantWriteParams",
+              "sql": "#/$defs/WriteSQLParams"
+            },
+            "propertyName": "type"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/$defs/WriteFileParams"
+            },
+            {
+              "$ref": "#/$defs/WriteSQLParams"
+            },
+            {
+              "$ref": "#/$defs/SaveModelParams"
+            },
+            {
+              "$ref": "#/$defs/WriteIcebergParams"
+            },
+            {
+              "$ref": "#/$defs/Neo4jWriteParams"
+            },
+            {
+              "$ref": "#/$defs/QdrantWriteParams"
+            },
+            {
+              "$ref": "#/$defs/MilvusWriteParams"
+            },
+            {
+              "$ref": "#/$defs/OpenSearchWriteParams"
+            }
+          ],
+          "title": "Write task parameters"
+        },
+        "type": {
+          "const": "write",
+          "default": "write",
+          "description": "Type of the write task.",
+          "title": "Write task type",
+          "type": "string"
+        }
+      },
+      "required": ["id", "params", "dependency"],
+      "title": "WriteTask",
+      "type": "object"
+    }
+  },
+  "description": "Creates a DAG (Directed Acyclic Graph) from a JSON file.\n\nAttributes\n----------\nid : str\n    Identifier of the DAG.\ntasks : ListIntVisited\n    Tasks that make up the DAG.\n\nMethods\n-------\ncheck_dependencies(tasks)\n    Checks if the tasks dependencies are valid.\ncheck_circle(tasks)\n    Checks that there are no circular dependencies in the DAG.\nget_zipped_code(language: LanguageType)\n    Returns the requirements and code in a zipped folder.\nget_nodes(tasks)\n    Returns all the information of the DAG as a list of tasks.\nget_edges(tasks)\n    Get all two-by-two dependencies between tasks.\nto_graph(tasks)\n    Create a graph from the DAG with the edges and nodes.",
+  "properties": {
+    "id": {
+      "description": "Identifier of the Directed Acyclic Graph (DAG).",
+      "title": "DAG Identifier",
+      "type": "string"
+    },
+    "tasks": {
+      "description": "List of tasks that compose the DAG.",
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "aggregation": "#/$defs/AggTask",
+            "bin": "#/$defs/BinTask",
+            "cast": "#/$defs/CastTask",
+            "compute": "#/$defs/ComputeTask",
+            "date_parse": "#/$defs/DateParseTask",
+            "date_part": "#/$defs/DatePartTask",
+            "deduplicate": "#/$defs/DeduplicateTask",
+            "distinct": "#/$defs/DistinctTask",
+            "drop": "#/$defs/DropTask",
+            "drop_null": "#/$defs/DropNullTask",
+            "expect": "#/$defs/ExpectTask",
+            "explode": "#/$defs/ExplodeTask",
+            "fill_null": "#/$defs/FillNullTask",
+            "filter": "#/$defs/FilterTask",
+            "join": "#/$defs/JoinTask",
+            "limit": "#/$defs/LimitTask",
+            "order": "#/$defs/OrderTask",
+            "pivot": "#/$defs/PivotTask",
+            "predict_model": "#/$defs/PredictModelTask",
+            "preview": "#/$defs/PreviewTask",
+            "print": "#/$defs/PrintTask",
+            "read": "#/$defs/ReadTask",
+            "regex": "#/$defs/RegexTask",
+            "rename": "#/$defs/RenameTask",
+            "sample": "#/$defs/SampleTask",
+            "select": "#/$defs/SelectTask",
+            "string": "#/$defs/StringTask",
+            "train_model": "#/$defs/TrainModelTask",
+            "union": "#/$defs/UnionTask",
+            "unpivot": "#/$defs/UnpivotTask",
+            "window": "#/$defs/WindowTask",
+            "write": "#/$defs/WriteTask"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/AggTask"
+          },
+          {
+            "$ref": "#/$defs/DistinctTask"
+          },
+          {
+            "$ref": "#/$defs/DropTask"
+          },
+          {
+            "$ref": "#/$defs/FilterTask"
+          },
+          {
+            "$ref": "#/$defs/JoinTask"
+          },
+          {
+            "$ref": "#/$defs/OrderTask"
+          },
+          {
+            "$ref": "#/$defs/ReadTask"
+          },
+          {
+            "$ref": "#/$defs/RenameTask"
+          },
+          {
+            "$ref": "#/$defs/TrainModelTask"
+          },
+          {
+            "$ref": "#/$defs/WriteTask"
+          },
+          {
+            "$ref": "#/$defs/PredictModelTask"
+          },
+          {
+            "$ref": "#/$defs/PrintTask"
+          },
+          {
+            "$ref": "#/$defs/SelectTask"
+          },
+          {
+            "$ref": "#/$defs/UnionTask"
+          },
+          {
+            "$ref": "#/$defs/LimitTask"
+          },
+          {
+            "$ref": "#/$defs/SampleTask"
+          },
+          {
+            "$ref": "#/$defs/ComputeTask"
+          },
+          {
+            "$ref": "#/$defs/CastTask"
+          },
+          {
+            "$ref": "#/$defs/FillNullTask"
+          },
+          {
+            "$ref": "#/$defs/DropNullTask"
+          },
+          {
+            "$ref": "#/$defs/PivotTask"
+          },
+          {
+            "$ref": "#/$defs/UnpivotTask"
+          },
+          {
+            "$ref": "#/$defs/WindowTask"
+          },
+          {
+            "$ref": "#/$defs/ExplodeTask"
+          },
+          {
+            "$ref": "#/$defs/StringTask"
+          },
+          {
+            "$ref": "#/$defs/DatePartTask"
+          },
+          {
+            "$ref": "#/$defs/ExpectTask"
+          },
+          {
+            "$ref": "#/$defs/PreviewTask"
+          },
+          {
+            "$ref": "#/$defs/DeduplicateTask"
+          },
+          {
+            "$ref": "#/$defs/RegexTask"
+          },
+          {
+            "$ref": "#/$defs/DateParseTask"
+          },
+          {
+            "$ref": "#/$defs/BinTask"
+          }
+        ]
+      },
+      "title": "Task list.",
+      "type": "array"
+    }
+  },
+  "required": ["id", "tasks"],
+  "title": "DagUnverified",
+  "type": "object"
+}

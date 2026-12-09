@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  Réglages Maven GLOBAUX de l'image jvm-builder (copiés en /usr/share/maven/conf/settings.xml).
+
+  1. Hors ligne : `offline` = true. L'egress de graal-run est fermé ; tout vient du dépôt embarqué.
+  2. Dépôt embarqué en LECTURE SEULE : /opt/graal/maven-repo est la « queue » du dépôt local
+     (`maven.repo.local.tail`, Maven >= 3.9.0 ; la propriété du resolver 2
+     `aether.chainedLocalRepository.paths` est ignorée par Maven 3.9, vérifié). Elle est lue dans
+     le profil actif ci-dessous. Rien n'y est écrit : compatible readOnlyRootFilesystem.
+     Le dépôt local inscriptible reste ${user.home}/.m2/repository (HOME = emptyDir) et ne reçoit
+     que ce que le build installe lui-même.
+  3. Versions : le pom.xml que génère lowcode en mode flink fixe flink.version=1.17.0,
+     jdbc.version=3.1.0-1.17, postgresql.version=42.6.0. Les propriétés d'un
+     profil actif des settings l'emportent sur celles du POM : on compile donc contre le Flink de
+     l'image `flink` (1.20.5) sans toucher au générateur. Garder ces valeurs alignées sur
+     runtime-images/flink. (hadoop.version a disparu le 2026-10-15 avec hadoop-client et hadoop-aws
+     du gabarit lowcode.) Effet de bord assumé : tout POM compilé ici qui
+     déclare ces mêmes propriétés les voit remplacées.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+    <localRepository>${user.home}/.m2/repository</localRepository>
+    <offline>true</offline>
+    <profiles>
+        <profile>
+            <id>graal</id>
+            <properties>
+                <maven.repo.local.tail>/opt/graal/maven-repo</maven.repo.local.tail>
+                <flink.version>1.20.5</flink.version>
+                <jdbc.version>3.4.0-1.20</jdbc.version>
+                <postgresql.version>42.7.13</postgresql.version>
+            </properties>
+        </profile>
+    </profiles>
+    <activeProfiles>
+        <activeProfile>graal</activeProfile>
+    </activeProfiles>
+</settings>

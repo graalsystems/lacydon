@@ -1,0 +1,75 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-run-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  run.sh: |-
+    #!/bin/bash
+    export HOME=/tmp/graal-home
+    mkdir -p "$HOME" /tmp/graal-tmp
+    cd /workspace
+    if [ -f /workspace/secrets/unseal.properties ]; then
+      COUNT=0
+      while IFS= read -r LINE || [ -n "$LINE" ]; do
+        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
+        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+        case "$LINE" in *=*) ;; *) continue ;; esac
+        NAME=${LINE%%=*}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        export "$NAME=${LINE#*=}"
+        COUNT=$((COUNT + 1))
+      done < /workspace/secrets/unseal.properties
+      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+    fi
+    if [ -d /var/run/graal-connection-tokens ]; then
+      for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
+        [ -f "$GRAAL_TOKEN_FILE" ] || continue
+        NAME=${GRAAL_TOKEN_FILE##*/}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        IFS= read -r VALUE < "$GRAAL_TOKEN_FILE" || [ -n "$VALUE" ] || continue
+        export "$NAME=$VALUE"
+      done
+      unset GRAAL_TOKEN_FILE VALUE
+    fi
+    CP='/workspace/app/main.jar'
+    CP="$CP:"'/workspace/lib/extra.jar'
+    CP="$CP:/opt/beam/lib/*"
+    FLINK_REST='http://fjm-runkey:8081'
+    echo "Cluster Flink du run : $FLINK_REST, 2 TaskManager(s) attendu(s)"
+    flink_ready() {
+      curl -sf "$FLINK_REST/overview" -o /tmp/graal-tmp/flink-overview.json || return 1
+      local overview
+      overview=$(< /tmp/graal-tmp/flink-overview.json)
+      [[ $overview =~ \"taskmanagers\":([0-9]+) ]] && [ "${BASH_REMATCH[1]}" -ge 2 ]
+    }
+    DEADLINE=$((SECONDS + 600))
+    until flink_ready; do
+      if [ $SECONDS -ge $DEADLINE ]; then
+        echo "Cluster Flink injoignable ou incomplet après 600 s" >&2
+        exit 4
+      fi
+      sleep 3
+    done
+    echo "Cluster Flink prêt : $(< /tmp/graal-tmp/flink-overview.json)"
+    echo "Running ("'beam'", 2 CPU, heap 5734m)..."
+    java -Xmx5734m -XX:ActiveProcessorCount=2 -Djava.io.tmpdir=/tmp/graal-tmp \
+      '-Dfile.encoding=UTF-8' \
+      '-Dspring.profiles.active=prod' \
+      -cp "$CP" 'fr.example.Main' \
+      '--runner=FlinkRunner' \
+      '--flinkMaster=fjm-runkey:8081' \
+      --parallelism=8 \
+      'arg0' \
+      'arg1' \
+      'run-arg0' \
+      ;
+    EXIT_CODE=$?
+    echo "Exit with status $EXIT_CODE"
+    exit $EXIT_CODE

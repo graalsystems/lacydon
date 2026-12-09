@@ -1,0 +1,46 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-flink-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  jobmanager.sh: |-
+    #!/bin/bash
+    export HOME=/tmp/graal-home
+    mkdir -p "$HOME" /tmp/flink-conf /tmp/flink-log /tmp/flink-tmp
+    cp -r /opt/flink/conf/. /tmp/flink-conf/
+    export FLINK_CONF_DIR=/tmp/flink-conf FLINK_LOG_DIR=/tmp/flink-log
+    echo "JobManager du run run-id (7372m, service fjm-runkey)"
+    exec /opt/flink/bin/jobmanager.sh start-foreground \
+      -D jobmanager.rpc.address=fjm-runkey \
+      -D jobmanager.rpc.port=6123 \
+      -D blob.server.port=6124 \
+      -D rest.port=8081 \
+      -D jobmanager.memory.process.size=7372m \
+      -D io.tmp.dirs=/tmp/flink-tmp \
+      -D parallelism.default=8 \
+      -D 'pipeline.name=comptage' \
+      -D 'state.backend.type=hashmap' \
+      -D web.submit.enable=true
+  taskmanager.sh: |-
+    #!/bin/bash
+    export HOME=/tmp/graal-home
+    mkdir -p "$HOME" /tmp/flink-conf /tmp/flink-log /tmp/flink-tmp
+    cp -r /opt/flink/conf/. /tmp/flink-conf/
+    export FLINK_CONF_DIR=/tmp/flink-conf FLINK_LOG_DIR=/tmp/flink-log
+    echo "TaskManager du run run-id (4 slot(s), 14745m)"
+    exec /opt/flink/bin/taskmanager.sh start-foreground \
+      -D jobmanager.rpc.address=fjm-runkey \
+      -D jobmanager.rpc.port=6123 \
+      -D taskmanager.host=$POD_IP \
+      -D taskmanager.numberOfTaskSlots=4 \
+      -D taskmanager.memory.process.size=14745m \
+      -D 'pipeline.name=comptage' \
+      -D 'state.backend.type=hashmap' \
+      -D io.tmp.dirs=/tmp/flink-tmp

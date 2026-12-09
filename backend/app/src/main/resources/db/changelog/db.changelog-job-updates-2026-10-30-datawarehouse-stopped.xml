@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-30-datawarehouse-stopped.xml">
+
+    <!-- 2026-10-30 (ADR 0100 §4) : les pods d'un entrepôt GÉRÉ (postgresql, mysql, mariadb, Trino dédié, Starburst)
+         comptent dans runs.cpu.max / runs.memory.max comme un espace de travail en marche. Comme
+         `s_system.workspace.stopped`, l'état VOULU est noté par graal-api : `true` après un arrêt réussi
+         (POST …/stop), `false` à la création et avant une reprise (POST …/start). Les lignes existantes sont
+         toutes déployées en marche (aucun arrêt n'était noté) : `false` par défaut, elles comptent dès la mise à jour.
+         Colonne ADDITIVE, jamais lue d'un corps de requête ni rendue par le contrat ; rollback : la supprimer. -->
+    <changeSet author="graal" id="2026-10-30-datawarehouse-stopped-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="datawarehouse" columnName="stopped"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="datawarehouse">
+            <column name="stopped" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="datawarehouse" columnName="stopped"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

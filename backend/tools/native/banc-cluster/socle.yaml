@@ -1,0 +1,95 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: relais-kc, namespace: graal}
+data:
+  relais.py: |
+    import asyncio, os
+    CIBLE, PORT = os.environ["CIBLE_HOTE"], int(os.environ["CIBLE_PORT"])
+    async def pipe(r, w):
+        try:
+            while (d := await r.read(65536)):
+                w.write(d); await w.drain()
+        finally:
+            w.close()
+    async def servir(r, w):
+        r2, w2 = await asyncio.open_connection(CIBLE, PORT)
+        await asyncio.gather(pipe(r, w2), pipe(r2, w))
+    async def main():
+        s = await asyncio.start_server(servir, "0.0.0.0", 8080)
+        async with s: await s.serve_forever()
+    asyncio.run(main())
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: graal-keycloak-http, namespace: graal}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: graal-keycloak-http}}
+  template:
+    metadata: {labels: {app: graal-keycloak-http}}
+    spec:
+      containers:
+        - name: relais
+          image: registry.example.com/graal-runtime/python:3.11
+          imagePullPolicy: Never
+          command: ["python3", "-I", "/r/relais.py"]
+          env: [{name: CIBLE_HOTE, value: host.docker.internal}, {name: CIBLE_PORT, value: "18089"}]
+          ports: [{containerPort: 8080}]
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}, seccompProfile: {type: RuntimeDefault}}
+          volumeMounts: [{name: r, mountPath: /r}]
+      volumes: [{name: r, configMap: {name: relais-kc}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: graal-keycloak-http, namespace: graal}
+spec: {selector: {app: graal-keycloak-http}, ports: [{port: 80, targetPort: 8080}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: graal-mlflow, namespace: graal}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: graal-mlflow}}
+  template:
+    metadata: {labels: {app: graal-mlflow}}
+    spec:
+      containers:
+        - name: mlflow
+          image: graal-rt-test/mlflow:3.16.1
+          imagePullPolicy: Never
+          envFrom: [{secretRef: {name: graal-mlflow-env}}]
+          ports: [{containerPort: 5000}]
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}, seccompProfile: {type: RuntimeDefault}}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: graal-mlflow, namespace: graal}
+spec: {selector: {app: graal-mlflow}, ports: [{port: 80, targetPort: 5000}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: graal-api, namespace: graal}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: graal-api}}
+  template:
+    metadata: {labels: {app: graal-api}}
+    spec:
+      serviceAccountName: graal-api
+      containers:
+        - name: api
+          image: graal-api:natif-banc
+          imagePullPolicy: Never
+          envFrom: [{secretRef: {name: graal-api-env}}]
+          ports: [{containerPort: 8080}, {containerPort: 8081}]
+          readinessProbe: {httpGet: {path: /actuator/health/readiness, port: 8081}, periodSeconds: 3}
+          securityContext: {runAsNonRoot: true, runAsUser: 10001, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: ["ALL"]}, seccompProfile: {type: RuntimeDefault}}
+          volumeMounts: [{name: tmp, mountPath: /tmp}]
+      volumes: [{name: tmp, emptyDir: {}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: graal-api-svc, namespace: graal}
+spec: {selector: {app: graal-api}, ports: [{name: http, port: 80, targetPort: 8080}, {name: gestion, port: 8081, targetPort: 8081}]}

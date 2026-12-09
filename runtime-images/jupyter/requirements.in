@@ -1,0 +1,33 @@
+# Ajouts Python de l'image jupyter (le reste vient du socle scipy-notebook) : client MLflow
+# complet (même version que le client mlflow-skinny de l'image python), client Trino officiel,
+# boto3 (S3), duckdb.
+#
+# Verrou : requirements.lock, SEULEMENT les paquets absents du socle (versions ET sha256),
+# installé en --no-deps --require-hashes --only-binary=:all: puis `pip check`. La résolution
+# est contrainte par base-installed.txt (le socle au digest du FROM) : aucun paquet du socle
+# n'est remplacé. Régénérer (bash, depuis ce dossier) :
+#   o=(--generate-hashes --only-binary :all: --python-version 3.13 \
+#      --python-platform x86_64-manylinux_2_39 --index-url https://pypi.org/simple)
+#   uv pip compile requirements.in -c base-installed.txt "${o[@]}" -o /tmp/full.lock
+#   x=(); for n in $(grep -oE '^[a-z0-9][a-z0-9-]*' /tmp/full.lock); do
+#     grep -qx "$n==$(grep -oE "^$n==[^ ]+" /tmp/full.lock | cut -d= -f3)" base-installed.txt \
+#       && x+=(--no-emit-package "$n"); done
+#   uv pip compile requirements.in -c base-installed.txt "${o[@]}" \
+#     "${x[@]}" -o requirements.lock
+mlflow==3.18.0
+trino==0.340.0
+boto3==1.43.101
+duckdb==1.5.5
+
+# 2026-11-07 : le socle 2026-11-02 livre lui-même certifi 2026.10.23, pillow 13.0.0 et pip 26.2.2
+# (corrigés) : les remontées du 2026-10-22 (certifi, pillow, pip) sont retirées.
+# Le même socle livre python-dateutil 4.0.0 ; botocore (boto3) exige < 3 : ramené en 2.9.0.post0, retiré
+# de base-installed.txt. `pip check` au build prouve qu'aucun paquet du socle n'exige la 4.
+python-dateutil==2.9.0.post0
+
+# Ajout du 2026-10-19 (lot 0 du catalogue, volet moteurs) : pyiceberg, pour les jobs NOTEBOOK (image
+# jupyter, F3.4) — `graal.read_table("t")` et `load_catalog()` lisent le catalogue Iceberg `graal` du
+# locataire par le nom (jeton du run, signature S3 déportée). Même version que les images python,
+# spark-py, dask et ray, même correctif de la signature distante (patch_pyiceberg_signer.py, au build).
+# s3fs suit le fsspec du socle.
+pyiceberg[pyarrow,s3fs]==0.12.0

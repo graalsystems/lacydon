@@ -1,0 +1,4 @@
+NAME$,TYPE,LENGTH,LABEL$,FORMAT$
+d,1,8,,DATE
+m,1,8,Montant,COMMA
+region,2,12,,

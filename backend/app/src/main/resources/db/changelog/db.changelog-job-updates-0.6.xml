@@ -1,0 +1,413 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-0.6.xml">
+
+    <!--
+    table and field naming convention: singular, hungarian case (lower case separated by '_'. ex: table 'roles', column 'userid' or 'detailed_message'
+    id are generated from:
+    - Sequence: <<sequence>>-0-sequence
+    - Table: <<table>>-1-table
+    - Index: <<table>>-2-index-<<index number>>
+    - Constraint: <<table>>-3-constraint-<<constraint number>>
+    - Foreign key: <<table>>-4-fk-<<foreign key number>>
+
+    More on: http://www.sqlstyle.guide/
+     -->
+
+    <!-- Data Warehouse -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-datawarehouse-1-table">
+        <createTable tableName="datawarehouse">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_datawarehouse_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="infrastructure_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="instance_type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="labels" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Model -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-model-1-table">
+        <createTable tableName="model">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_model_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="labels" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Model version -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-modelversion-1-table">
+        <createTable tableName="modelversion">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_modelversion_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Endpoint -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-endpoint-1-table">
+        <createTable tableName="endpoint">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_endpoint_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="infrastructure_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="device_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="instance_type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="uri" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="labels" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Add identity_id for datawarehouse -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-datawarehouse-2-table-identity_id">
+        <addColumn tableName="datawarehouse">
+            <column name="identity_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addNotNullConstraint tableName="datawarehouse" columnName="identity_id" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <!-- Add password for datawarehouse -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-datawarehouse-2-table-password">
+        <addColumn tableName="datawarehouse">
+            <column name="password" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addNotNullConstraint tableName="datawarehouse" columnName="password" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <!-- Graph -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-graph-1-table">
+        <createTable tableName="graph">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_graph_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Remove columns for bucket -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-bucket-1-table">
+        <dropColumn tableName="bucket" columnName="max_size" />
+        <dropColumn tableName="bucket" columnName="max_object" />
+        <dropColumn tableName="bucket" columnName="infrastructure_id" />
+    </changeSet>
+
+    <!-- Add columns for bucket -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-bucket-2">
+        <addColumn tableName="bucket">
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="bucket">
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="bucket">
+            <column name="uri" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- Add column for bucket -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-bucket-3">
+        <addColumn tableName="bucket">
+            <column name="labels" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-quota-5-fix-key">
+        <update tableName="quota">
+            <column name="key" value="buckets.max"/>
+            <where>key='bucket.max'</where>
+        </update>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-datawarehouse-5-type-and-options">
+        <addColumn tableName="datawarehouse">
+            <column name="options" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="datawarehouse">
+            <column name="options" valueComputed="concat('{&quot;type&quot;:&quot;',type,'&quot;,&quot;instance_type&quot;:&quot;',instance_type,'&quot;,&quot;number_workers&quot;:1}')"/>
+        </update>
+        <addNotNullConstraint tableName="datawarehouse" columnName="options" columnDataType="TEXT"/>
+        <dropColumn tableName="datawarehouse" columnName="type" />
+        <dropColumn tableName="datawarehouse" columnName="instance_type" />
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-datawarehouse-5-password">
+        <dropColumn tableName="datawarehouse" columnName="password" />
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-datawarehouse-5-password-rollback">
+        <addColumn tableName="datawarehouse">
+            <column name="password" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="datawarehouse">
+            <column name="password" value="unknown"/>
+        </update>
+        <addNotNullConstraint tableName="datawarehouse" columnName="password" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <!-- Add type for graph -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-graph-2-table-type">
+        <addColumn tableName="graph">
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="graph">
+            <column name="type" value="job"/>
+        </update>
+        <addNotNullConstraint tableName="graph" columnName="type" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-datawarehouse-5-type">
+        <addColumn tableName="datawarehouse">
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="datawarehouse">
+            <column name="type" value="managed"/>
+        </update>
+        <addNotNullConstraint tableName="datawarehouse" columnName="type" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-datawarehouse-5-username">
+        <addColumn tableName="datawarehouse">
+            <column name="username" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="datawarehouse">
+            <column name="username" value="admin"/>
+        </update>
+        <addNotNullConstraint tableName="datawarehouse" columnName="username" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <!-- Change -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.6-change-1-table">
+        <createTable tableName="change">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_change_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="datawarehouse_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="author" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="filename" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="executed" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="order" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="hash" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="comments" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="tag" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Stream -->
+<!--    <changeSet author="Vincent DEVILLERS" id="updates-0.6-stream-1-table">-->
+<!--        <createTable tableName="stream">-->
+<!--            <column name="id" type="VARCHAR(255)">-->
+<!--                <constraints primaryKey="true" primaryKeyName="pk_stream_id"/>-->
+<!--            </column>-->
+<!--            <column name="tenant_id" type="VARCHAR(255)">-->
+<!--                <constraints nullable="false"/>-->
+<!--            </column>-->
+<!--            <column name="name" type="VARCHAR(255)">-->
+<!--                <constraints nullable="false"/>-->
+<!--            </column>-->
+<!--            <column name="description" type="TEXT">-->
+<!--                <constraints nullable="true"/>-->
+<!--            </column>-->
+<!--            <column name="created" type="${timestamp.type}">-->
+<!--                <constraints nullable="false"/>-->
+<!--            </column>-->
+<!--            <column name="updated" type="${timestamp.type}">-->
+<!--                <constraints nullable="false"/>-->
+<!--            </column>-->
+<!--            <column name="labels" type="TEXT">-->
+<!--                <constraints nullable="true"/>-->
+<!--            </column>-->
+<!--            <column name="metadata" type="TEXT">-->
+<!--                <constraints nullable="true"/>-->
+<!--            </column>-->
+<!--        </createTable>-->
+<!--    </changeSet>-->
+
+</databaseChangeLog>

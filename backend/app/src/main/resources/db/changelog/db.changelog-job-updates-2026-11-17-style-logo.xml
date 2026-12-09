@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-17-style-logo.xml">
+
+    <!-- 2026-11-17 (F9.11, marque blanche avant connexion) : le logo TELEVERSE d'un locataire. Il est servi par
+         l'origine de la console (GET /api/v1/brand/{tenant}/logo), car la CSP `img-src 'self'` refuse un logo
+         heberge ailleurs. Une ligne par locataire (cle = id du locataire, comme `style`), octets valides par
+         l'application (PNG ou SVG inerte, 256 Kio au plus). Table ADDITIVE ; rollback : la supprimer. -->
+    <changeSet author="graal" id="2026-11-17-style-logo-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="style_logo"/>
+            </not>
+        </preConditions>
+        <createTable tableName="style_logo">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_style_logo_id" nullable="false"/>
+            </column>
+            <column name="content_type" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="content" type="BYTEA">
+                <constraints nullable="false"/>
+            </column>
+            <column name="sha256" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <rollback>
+            <dropTable tableName="style_logo"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

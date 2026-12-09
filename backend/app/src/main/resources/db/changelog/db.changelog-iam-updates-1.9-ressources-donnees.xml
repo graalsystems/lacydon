@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.9-ressources-donnees.xml">
+
+    <!-- 2026-10-27 (ADR 0096, décision de Vincent : « une logique et une cohérence avec les
+         warehouses/lakehouse que l'on peut instancier dans l'app »). Mesuré dans le code : claire
+         (Tenant Privileged d'energie-demo) avait /datawarehouse/* et /catalog/* sur le locataire, mais
+         NI /stream/* NI aucun droit de bucket — créer un flux lui était refusé, et créer un bucket
+         exigeait /bucket/edit sur le locataire (= écrire dans tous ses buckets), que seul le Tenant
+         Administrator portait.
+         Un même vocabulaire pour les ressources de données instanciables : /<r>/create sur le
+         LOCATAIRE (gérée ou externe), ou sur le PROJET pour une ressource externe qui lui est rattachée
+         (label graal.systems/project, + /project/edit) ; le créateur en devient Owner.
+         - Data Engineer (0052, nouveau) : /stream/create, /datawarehouse/create, /bucket/create,
+           /catalog/create — instancier et déclarer, sans lire les ressources des autres.
+         - Tenant Privileged : /stream/* et /bucket/*, comme il a déjà /datawarehouse/* et /catalog/*.
+         - Project Owner et Project Contributor : /stream/create, /datawarehouse/create, /bucket/create
+           (déclarer une ressource EXTERNE rattachée à leur projet ; une ressource gérée exige le droit
+           sur le locataire).
+         Identifiants dans une plage propre (0000-0000-0090-*) : loadUpdateData est clé sur `id`.
+         Contexte graal, additif. -->
+    <changeSet author="graal" id="update-1.9-ressources-donnees-data-role" context="graal">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/update-1.9-data-role.csv"
+                quotchar="'"
+                separator=";"
+                tableName="role">
+            <column name="tenant_id" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="type" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <changeSet author="graal" id="update-1.9-ressources-donnees-data-permission" context="graal">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/update-1.9-ressources-donnees-data-permission.csv"
+                quotchar="'"
+                separator=";"
+                tableName="permission">
+            <column name="role_id" type="STRING"/>
+            <column name="permission" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- La création d'un bucket passe de /bucket/edit (sur le locataire) à /bucket/create. Migration
+         SANS PERTE, tous contextes, rôles de locataire compris (custom) : chaque rôle qui porte
+         exactement /bucket/edit reçoit /bucket/create — une affectation de ce rôle sur le LOCATAIRE
+         garde ainsi la création ; affecté sur un bucket, /bucket/create n'y ouvre rien (la création se
+         vérifie sur le locataire ou le projet). /* et /bucket/* le couvrent déjà. Identifiant dérivé du
+         rôle (rejouable) ; la contrainte (role_id, permission) rend l'insertion muette si la paire
+         existe. -->
+    <changeSet author="graal" id="update-1.9-bucket-create-depuis-bucket-edit">
+        <sql>
+            INSERT INTO permission (id, role_id, permission)
+            SELECT 'bucket-create-' || md5(p.role_id), p.role_id, '/bucket/create'
+            FROM permission p
+            WHERE p.permission = '/bucket/edit'
+            ON CONFLICT DO NOTHING;
+        </sql>
+    </changeSet>
+</databaseChangeLog>

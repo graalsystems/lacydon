@@ -1,0 +1,8 @@
+fmtname,type,start,end,label,hlo,sexcl,eexcl
+CLASTEMP,N,,0,1 Grand froid (< 0 °C),L,N,Y
+CLASTEMP,N,0,5,2 Froid (0 à 5 °C),,N,Y
+CLASTEMP,N,5,12,3 Frais (5 à 12 °C),,N,Y
+CLASTEMP,N,12,18,4 Doux (12 à 18 °C),,N,Y
+CLASTEMP,N,18,25,5 Chaud (18 à 25 °C),,N,Y
+CLASTEMP,N,25,,6 Très chaud (≥ 25 °C),H,N,N
+CLASTEMP,N,,,Inconnue,O,N,N

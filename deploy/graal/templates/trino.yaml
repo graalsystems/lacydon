@@ -1,0 +1,516 @@
+{{- if .Values.trino.enabled }}
+{{- /*
+  Trino, moteur SQL de la PLATEFORME (ADR 0020 §3, ADR 0021 D-O12).
+
+  Un seul Trino par installation, dans le namespace `graal`. Un entrepôt de type
+  `trino` n'est plus un déploiement par locataire dans `graal-run` (trois Secrets,
+  un Ingress, une image Docker Hub, aucun securityContext : l'ancien
+  KubernetesDataWarehouseSchedulerAdapter) : c'est un SCHÉMA du catalogue Iceberg,
+  `iceberg.t_<locataire>`, que graal-api crée et dont il garde l'isolation
+  (docs/handoff/sql-trino-iceberg.md).
+
+  Aucun Secret n'est rendu ici (règle 4) : les valeurs viennent de
+  `graal-app-secrets` (Infisical /app, posé par la plateforme hôte), du Secret que
+  l'opérateur Zalando génère pour le rôle `trino` (ADR 0003), et du Secret TLS que
+  cert-manager émet pour le Certificate ci-dessous.
+*/ -}}
+{{- $fullname := include "graal.fullname" . }}
+{{- $t := .Values.trino }}
+{{- $svc := printf "%s-trino" $fullname }}
+{{- $sslMode := $t.catalog.postgresSslMode | default .Values.wiring.postgresSslMode }}
+{{- $s3Endpoint := $t.catalog.s3Endpoint | default .Values.api.s3.endpointInternal }}
+{{- $pgSecret := printf "%s.%s.credentials.postgresql.acid.zalan.do" $t.catalog.postgresUser .Values.wiring.postgresCluster }}
+{{- $pgJar := "/usr/lib/trino/plugin/iceberg/org.postgresql_postgresql-42.7.13.jar" }}
+{{- $jdbcUrl := printf "jdbc:postgresql://%s:%v/%s?sslmode=%s" .Values.wiring.postgresCluster .Values.wiring.postgresPort $t.catalog.postgresDatabase $sslMode }}
+{{- /* ADR 0084 §5 : `jdbc` (ADR 0020) ou `rest` (Polaris, ADR 0087). `restShadow` : étape 3, second catalogue en lecture. */ -}}
+{{- if not (has $t.catalog.type (list "jdbc" "rest")) }}
+{{- fail (printf "graal: trino.catalog.type vaut %q — attendu `jdbc` ou `rest` (ADR 0084 §5)." $t.catalog.type) }}
+{{- end }}
+{{- $rest := eq $t.catalog.type "rest" }}
+{{- $shadow := and (not $rest) $t.catalog.restShadow }}
+{{- if and (or $rest $shadow) (not .Values.polaris.enabled) }}
+{{- fail "graal: trino.catalog.type=rest (ou trino.catalog.restShadow) exige polaris.enabled — le catalogue REST est Polaris (ADR 0087)." }}
+{{- end }}
+{{- $keys := ternary $t.restRequiredSecretKeys $t.requiredSecretKeys $rest }}
+{{- if $shadow }}{{ $keys = concat $keys (list "POLARIS_TRINO_CLIENT_SECRET") }}{{ end }}
+---
+# ┌─ POURQUOI TLS, ET POURQUOI PAS SEULEMENT UN JWT ─────────────────────────────┐
+# │ Trino n'AUTHENTIFIE QUE sur HTTPS. En HTTP, il fait confiance à l'en-tête    │
+# │ `X-Trino-User` : mesuré sur k3d le 2026-09-30 avec l'authentification JWT    │
+# │ active et `allow-insecure-over-http=true`, une requête SANS jeton a rendu    │
+# │ `SELECT 1` → [[1]]. N'importe quel pod joignant le Service aurait pu se dire │
+# │ `graal-api`. D'où : HTTPS sur le port client, HTTP refusé aux clients        │
+# │ (`allow-insecure-over-http=false`), et un certificat émis par cert-manager   │
+# │ dont graal-api vérifie la chaîne ET le nom (SSLVerification=FULL).           │
+# └──────────────────────────────────────────────────────────────────────────────┘
+# Issuer NAMESPACÉ auto-signé : aucun ClusterIssuer (refusé par Kyverno aux
+# locataires, `no-platform-clusterissuer`), aucune zone DNS publique, aucun pouvoir
+# d'émission hors de ce namespace.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ $svc }}-selfsigned
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "trino") | nindent 4 }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $svc }}-tls
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "trino") | nindent 4 }}
+spec:
+  secretName: {{ $svc }}-tls
+  commonName: {{ $svc }}.{{ .Release.Namespace }}.svc
+  dnsNames:
+    - {{ $svc }}
+    - {{ $svc }}.{{ .Release.Namespace }}
+    - {{ $svc }}.{{ .Release.Namespace }}.svc
+    - {{ $svc }}.{{ .Release.Namespace }}.svc.cluster.local
+    {{- range $t.tls.extraDnsNames }}
+    - {{ . }}
+    {{- end }}
+  duration: {{ $t.tls.duration }}
+  renewBefore: {{ $t.tls.renewBefore }}
+  privateKey:
+    algorithm: RSA
+    size: 2048
+    rotationPolicy: Always
+  usages:
+    - server auth
+  issuerRef:
+    name: {{ $svc }}-selfsigned
+    kind: Issuer
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-trino-config
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "trino") | nindent 4 }}
+data:
+  # `${ENV:…}` est résolu par Trino au démarrage : les secrets ne sont JAMAIS dans
+  # ce ConfigMap, seulement le nom de la variable qui les porte.
+  config.properties: |
+    coordinator=true
+    node-scheduler.include-coordinator={{ eq (int $t.workers) 0 }}
+    # HTTP : les échanges INTERNES (découverte, coordinateur ↔ workers), signés par le
+    # secret partagé. Les clients n'y sont pas admis (`allow-insecure-over-http=false`).
+    http-server.http.port={{ $t.port }}
+    discovery.uri=http://localhost:{{ $t.port }}
+    http-server.https.enabled=true
+    http-server.https.port={{ $t.httpsPort }}
+    http-server.https.keystore.path=/etc/trino-tls/keystore.pem
+    query.max-memory={{ $t.queryMaxMemory }}
+    query.max-memory-per-node={{ $t.queryMaxMemoryPerNode }}
+    query.max-run-time={{ $t.queryMaxRunTime }}
+    internal-communication.shared-secret=${ENV:TRINO_SHARED_SECRET}
+    # Seul graal-api signe des jetons acceptés (clé TRINO_JWT_KEY). Un appelant sans
+    # jeton, ou avec un jeton d'un autre émetteur (Keycloak d'un locataire), est refusé.
+    http-server.authentication.type=JWT
+    http-server.authentication.jwt.key-file=/etc/trino-secrets/jwt.key
+    http-server.authentication.jwt.required-issuer={{ $t.jwt.issuer }}
+    http-server.authentication.jwt.required-audience={{ $t.jwt.audience }}
+    http-server.authentication.allow-insecure-over-http=false
+    # Pas d'interface web : aucun hôte public, et rien à y faire.
+    web-ui.enabled=false
+  config-worker.properties: |
+    coordinator=false
+    http-server.http.port={{ $t.port }}
+    discovery.uri=http://{{ $svc }}:{{ $t.port }}
+    query.max-memory={{ $t.queryMaxMemory }}
+    query.max-memory-per-node={{ $t.queryMaxMemoryPerNode }}
+    internal-communication.shared-secret=${ENV:TRINO_SHARED_SECRET}
+  node.properties: |
+    node.environment={{ $t.environment }}
+    node.data-dir=/data/trino
+  # Le heap suit la LIMITE du conteneur (même règle que graal-api, deploy/CLAUDE.md
+  # « règles que rien n'applique » n° 2). `-XX:-UsePerfData` : rootfs figé, la JVM
+  # écrirait hsperfdata sous /tmp avant de lire java.io.tmpdir (backend/CLAUDE.md).
+  jvm.config: |
+    -server
+    -agentpath:/usr/lib/trino/bin/libjvmkill.so
+    -XX:InitialRAMPercentage=70
+    -XX:MaxRAMPercentage=70
+    -XX:G1HeapRegionSize=32M
+    -XX:+ExplicitGCInvokesConcurrent
+    -XX:+ExitOnOutOfMemoryError
+    -XX:-OmitStackTraceInFastThrow
+    -XX:ReservedCodeCacheSize=256M
+    -XX:PerMethodRecompilationCutoff=10000
+    -XX:PerBytecodeRecompilationCutoff=10000
+    -XX:-UsePerfData
+    -Djava.io.tmpdir=/tmp
+    -Djdk.attach.allowAttachSelf=true
+    -Djdk.nio.maxCachedBufferSize=2000000
+  # Journal sur stdout seulement (deploy/CLAUDE.md, règle 3).
+  log.properties: |
+    io.trino=INFO
+  # ┌─ LE MÊME CONTRÔLE D'ACCÈS EN `jdbc` ET EN `rest` (ADR 0087 §5) ───────────────────────────────┐
+  # │ Polaris n'a pas de pont OPA pour Trino : en mode `rest`, les règles de fichier ci-dessous     │
+  # │ s'appliquent telles quelles (graal-query lit, graal-api administre), et l'isolation ENTRE     │
+  # │ locataires reste le contrôle `EXPLAIN` de graal-api jusqu'à l'étape 5 — ensuite graal-api    │
+  # │ servira lui-même le protocole OPA de Trino. Le principal `trino` de Polaris, lui, ne peut     │
+  # │ pas sortir des emplacements de ses tables (mesure 6 de l'ADR 0087).                          │
+  # └───────────────────────────────────────────────────────────────────────────────────────────────┘
+  access-control.properties: |
+    access-control.name=file
+    security.config-file=/etc/trino/rules.json
+  # ┌─ QUI PEUT QUOI ─────────────────────────────────────────────────────────────┐
+  # │ `graal-api` (l'utilisateur authentifié par le JWT) administre : il crée le   │
+  # │ schéma d'un locataire, et c'est tout ce qu'il fait sous son nom.             │
+  # │ `graal-query` est l'utilisateur de SESSION des requêtes des locataires       │
+  # │ (impersonation, propriété JDBC `sessionUser`) : LECTURE SEULE sur le         │
+  # │ catalogue Iceberg, rien ailleurs. Une écriture qui échapperait au filtre de  │
+  # │ graal-api est donc refusée par le moteur lui-même.                           │
+  # │ L'isolation ENTRE locataires (le schéma lu) est tenue par graal-api, qui     │
+  # │ fait analyser chaque requête par Trino (`EXPLAIN (TYPE IO)`) et refuse toute │
+  # │ table hors du schéma de l'entrepôt : les règles de fichier ne savent pas     │
+  # │ lier un utilisateur à « son » schéma (pas de référence arrière dans les      │
+  # │ règles de schéma, documentation Trino 483).                                  │
+  # └──────────────────────────────────────────────────────────────────────────────┘
+  rules.json: |
+    {
+      "impersonation": [
+        {"original_user": "graal-api", "new_user": "graal-query", "allow": true}
+      ],
+      "catalogs": [
+        {"user": "graal-api", "catalog": ".*", "allow": "all"},
+        {"user": "graal-query", "catalog": "{{ $t.catalog.name }}{{ if $shadow }}|iceberg_rest{{ end }}", "allow": "read-only"},
+        {"catalog": ".*", "allow": "none"}
+      ],
+      "schemas": [
+        {"user": "graal-api", "owner": true},
+        {"owner": false}
+      ],
+      "tables": [
+        {"user": "graal-api", "privileges": ["SELECT", "INSERT", "DELETE", "UPDATE", "OWNERSHIP", "GRANT_SELECT"]},
+        {"user": "graal-query", "catalog": "{{ $t.catalog.name }}{{ if $shadow }}|iceberg_rest{{ end }}", "privileges": ["SELECT"]},
+        {"privileges": []}
+      ],
+      "system_information": [
+        {"user": "graal-api", "allow": ["read"]}
+      ]
+    }
+  {{- if $rest }}
+  # Catalogue Iceberg REST : Polaris (ADR 0087). Le client `trino-catalog` (secret
+  # POLARIS_TRINO_CLIENT_SECRET) obtient son jeton de graal-api ; les identifiants S3 sont VENDUS
+  # par table (STS), il n'y a plus de clé S3 dans ce pod. Mesuré sur Trino 483 contre Polaris 1.8.0.
+  catalog.properties: |
+{{ include "graal.trinoRestCatalog" . | indent 4 }}
+  {{- else }}
+  # Catalogue Iceberg JDBC (ADR 0020 §2). Le pilote PostgreSQL est livré par le
+  # greffon iceberg de l'image (mesuré sur trinodb/trino:483 : postgresql-42.7.13).
+  catalog.properties: |
+    connector.name=iceberg
+    iceberg.catalog.type=jdbc
+    iceberg.jdbc-catalog.catalog-name={{ $t.catalog.jdbcCatalogName }}
+    iceberg.jdbc-catalog.driver-class=org.postgresql.Driver
+    iceberg.jdbc-catalog.connection-url={{ $jdbcUrl }}
+    iceberg.jdbc-catalog.connection-user=${ENV:ICEBERG_JDBC_USER}
+    iceberg.jdbc-catalog.connection-password=${ENV:ICEBERG_JDBC_PASSWORD}
+    iceberg.jdbc-catalog.default-warehouse-dir={{ $t.catalog.warehouse }}
+    fs.s3.enabled=true
+    s3.endpoint={{ required "graal: trino.catalog.s3Endpoint (ou api.s3.endpointInternal) est requis — le RGW qui porte les tables Iceberg." $s3Endpoint }}
+    s3.region={{ $t.catalog.s3Region }}
+    s3.path-style-access={{ $t.catalog.s3PathStyleAccess }}
+    s3.aws-access-key=${ENV:ICEBERG_S3_ACCESS_KEY}
+    s3.aws-secret-key=${ENV:ICEBERG_S3_SECRET_KEY}
+  {{- end }}
+  {{- if $shadow }}
+  # Étape 3 (ADR 0084 §5) : le MÊME entrepôt vu par Polaris, en lecture (règles de fichier
+  # ci-dessus), pour comparer les résultats au catalogue JDBC avant la bascule.
+  iceberg_rest.properties: |
+{{ include "graal.trinoRestCatalog" . | indent 4 }}
+  {{- end }}
+  # ┌─ LES TABLES DU CATALOGUE, ET POURQUOI C'EST ICI ────────────────────────────┐
+  # │ « The JDBC catalog requires the metadata tables to already exist » (doc de   │
+  # │ Trino 483) : sans elles, toute requête sur le catalogue rend                 │
+  # │ `Cannot check and eventually update SQL schema` — mesuré sur k3d le         │
+  # │ 2026-09-30 (`relation "iceberg_tables" does not exist`). Le DDL est celui de │
+  # │ `org.apache.iceberg.jdbc.JdbcUtil` (schéma V1, colonne `iceberg_type`).      │
+  # │ Idempotent, exécuté par l'init-container `iceberg-catalog` avec le JDK et le │
+  # │ pilote de l'image Trino : aucune image de plus, aucun accès de graal-api à   │
+  # │ la base `iceberg` (ADR 0021 D-O1 : seuls graal-api et Trino la lisent, et    │
+  # │ graal-api pas encore).                                                       │
+  # └──────────────────────────────────────────────────────────────────────────────┘
+  InitIcebergCatalog.java: |
+    import java.sql.Connection;
+    import java.sql.DriverManager;
+    import java.sql.Statement;
+
+    public class InitIcebergCatalog {
+        public static void main(String[] args) throws Exception {
+            String url = args[0];
+            try (Connection c = DriverManager.getConnection(url, System.getenv("ICEBERG_JDBC_USER"), System.getenv("ICEBERG_JDBC_PASSWORD"));
+                 Statement s = c.createStatement()) {
+                s.execute("CREATE TABLE IF NOT EXISTS iceberg_tables(catalog_name VARCHAR(255) NOT NULL, "
+                        + "table_namespace VARCHAR(255) NOT NULL, table_name VARCHAR(255) NOT NULL, "
+                        + "metadata_location VARCHAR(1000), previous_metadata_location VARCHAR(1000), "
+                        + "iceberg_type VARCHAR(5), PRIMARY KEY (catalog_name, table_namespace, table_name))");
+                s.execute("ALTER TABLE iceberg_tables ADD COLUMN IF NOT EXISTS iceberg_type VARCHAR(5)");
+                s.execute("CREATE TABLE IF NOT EXISTS iceberg_namespace_properties(catalog_name VARCHAR(255) NOT NULL, "
+                        + "namespace VARCHAR(255) NOT NULL, property_key VARCHAR(255), property_value VARCHAR(1000), "
+                        + "PRIMARY KEY (catalog_name, namespace, property_key))");
+                System.out.println("iceberg-catalog : tables du catalogue JDBC presentes (schema V1).");
+            }
+        }
+    }
+{{- range $role := (ternary (list "coordinator") (list "coordinator" "worker") (eq (int $t.workers) 0)) }}
+{{- $res := ternary $t.coordinator.resources $t.worker.resources (eq $role "coordinator") }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}-trino-{{ $role }}
+  namespace: {{ $.Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" $ "component" (printf "trino-%s" $role)) | nindent 4 }}
+  annotations:
+    {{- include "graal.secretAutoReload" $ | nindent 4 }}
+spec:
+  # Coordinateur : UN (Trino n'en connaît qu'un). Workers : `trino.workers`.
+  replicas: {{ ternary 1 (int $t.workers) (eq $role "coordinator") }}
+  revisionHistoryLimit: {{ $.Values.revisionHistoryLimit }}
+  # `Recreate` pour le coordinateur : deux coordinateurs le temps d'un rollout se
+  # partageraient les workers.
+  strategy:
+    type: {{ ternary "Recreate" "RollingUpdate" (eq $role "coordinator") }}
+  selector:
+    matchLabels:
+      {{- include "graal.selectorLabels" (dict "ctx" $ "component" (printf "trino-%s" $role)) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "graal.labels" (dict "ctx" $ "component" (printf "trino-%s" $role)) | nindent 8 }}
+      annotations:
+        {{- /* Empreinte des valeurs de Trino, image RÉSOLUE (registre compris, DP-1) : le dépôt relatif de
+             values.yaml ne change pas l'empreinte tant que l'image rendue est la même. */}}
+        {{- $empreinte := deepCopy $.Values.trino }}
+        {{- $_ := set $empreinte.image "repository" (include "graal.registry" (dict "ctx" $ "ref" $.Values.trino.image.repository)) }}
+        checksum/config: {{ toYaml $empreinte | sha256sum | trunc 16 }}
+    spec:
+      # Jeton NON monté : Trino n'a rien à demander à l'API Kubernetes.
+      serviceAccountName: {{ $.Values.wiring.workloadServiceAccount }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        {{- include "graal.podSecurityContext" (dict "ctx" $ "uid" $t.runAsUser) | nindent 8 }}
+      initContainers:
+        {{- include "graal.secretPreflightFor" (dict "ctx" $ "keys" $keys "resources" $t.preflight.resources "img" $t.image "imgName" "trino") | nindent 8 }}
+        {{- if eq $role "coordinator" }}
+        # Trino lit un keystore PEM en UN fichier (clé + chaîne) ; cert-manager en rend
+        # deux (`tls.key`, `tls.crt`). Concaténés dans un emptyDir, à chaque démarrage.
+        - name: tls-keystore
+          image: {{ include "graal.image" (dict "ctx" $ "img" $t.image "name" "trino") }}
+          imagePullPolicy: {{ $t.image.pullPolicy }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" $ | nindent 12 }}
+          command: ["/bin/bash", "-c", "set -euo pipefail; cat /tls/tls.key /tls/tls.crt > /keystore/keystore.pem; chmod 0400 /keystore/keystore.pem; echo 'tls-keystore : keystore PEM compose.'"]
+          volumeMounts:
+            - { name: tls, mountPath: /tls, readOnly: true }
+            - { name: keystore, mountPath: /keystore }
+          resources:
+            {{- toYaml $t.preflight.resources | nindent 12 }}
+        {{- if not $rest }}
+        - name: iceberg-catalog
+          image: {{ include "graal.image" (dict "ctx" $ "img" $t.image "name" "trino") }}
+          imagePullPolicy: {{ $t.image.pullPolicy }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" $ | nindent 12 }}
+          command:
+            - java
+            - -XX:-UsePerfData
+            - -Djava.io.tmpdir=/tmp
+            - -cp
+            - {{ $pgJar }}
+            - /etc/trino-init/InitIcebergCatalog.java
+            - {{ $jdbcUrl }}
+          env:
+            - name: ICEBERG_JDBC_USER
+              valueFrom:
+                secretKeyRef: { name: {{ $pgSecret }}, key: username }
+            - name: ICEBERG_JDBC_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ $pgSecret }}, key: password }
+          volumeMounts:
+            - name: config
+              mountPath: /etc/trino-init
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 384Mi }
+        {{- end }}
+        {{- end }}
+      containers:
+        - name: trino
+          image: {{ include "graal.image" (dict "ctx" $ "img" $t.image "name" "trino") }}
+          imagePullPolicy: {{ $t.image.pullPolicy }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" $ | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ $t.port }}
+              protocol: TCP
+            {{- if eq $role "coordinator" }}
+            - name: https
+              containerPort: {{ $t.httpsPort }}
+              protocol: TCP
+            {{- end }}
+          {{- if $.Values.probes.enabled }}
+          # `/v1/info` répond sans authentification. Le démarrage (greffons, catalogue)
+          # prend 30 à 60 s : c'est la startupProbe qui porte l'attente.
+          # ⚠️ `/v1/info` rend 200 DÈS que le serveur HTTP écoute, avec `"starting":true`, et
+          # `/v1/info/state` dit déjà ACTIVE : un httpGet déclarait le pod prêt ~15 s avant
+          # SERVER STARTED, et graal-api recevait « Trino server is still initializing »
+          # (mesuré sur dev le 2026-10-05). On attend donc `"starting":false`.
+          startupProbe:
+            exec:
+              command: ["sh", "-c", "curl -sf http://localhost:{{ $t.port }}/v1/info | grep -q '\"starting\":false'"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "curl -sf http://localhost:{{ $t.port }}/v1/info | grep -q '\"starting\":false'"]
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /v1/info, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          {{- end }}
+          env:
+            - name: TRINO_SHARED_SECRET
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" $ }}, key: TRINO_SHARED_SECRET }
+            {{- if not $rest }}
+            - name: ICEBERG_S3_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" $ }}, key: TRINO_S3_ACCESS_KEY_ID }
+            - name: ICEBERG_S3_SECRET_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" $ }}, key: TRINO_S3_SECRET_ACCESS_KEY }
+            # Rôle `trino` de deploy/postgres : Secret GÉNÉRÉ par l'opérateur (ADR 0003).
+            - name: ICEBERG_JDBC_USER
+              valueFrom:
+                secretKeyRef: { name: {{ $pgSecret }}, key: username }
+            - name: ICEBERG_JDBC_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ $pgSecret }}, key: password }
+            {{- end }}
+            {{- if or $rest $shadow }}
+            # Le client `trino-catalog` de graal-api (ADR 0084 §2) : `iceberg.rest-catalog.oauth2.credential`
+            # veut `<client>:<secret>`, composé ici par l'expansion `$(VAR)` du kubelet — le secret
+            # n'est écrit nulle part ailleurs qu'en mémoire du pod.
+            - name: POLARIS_TRINO_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" $ }}, key: POLARIS_TRINO_CLIENT_SECRET }
+            - name: TRINO_CATALOG_CREDENTIAL
+              value: "trino-catalog:$(POLARIS_TRINO_CLIENT_SECRET)"
+            {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/trino
+              readOnly: true
+            - name: jwt
+              mountPath: /etc/trino-secrets
+              readOnly: true
+            {{- if eq $role "coordinator" }}
+            - name: keystore
+              mountPath: /etc/trino-tls
+              readOnly: true
+            {{- end }}
+            - name: data
+              mountPath: /data/trino
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            {{- toYaml $res | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $fullname }}-trino-config
+            items:
+              - { key: {{ ternary "config.properties" "config-worker.properties" (eq $role "coordinator") }}, path: config.properties }
+              - { key: node.properties, path: node.properties }
+              - { key: jvm.config, path: jvm.config }
+              - { key: log.properties, path: log.properties }
+              {{- if eq $role "coordinator" }}
+              - { key: access-control.properties, path: access-control.properties }
+              - { key: rules.json, path: rules.json }
+              {{- if not $rest }}
+              - { key: InitIcebergCatalog.java, path: InitIcebergCatalog.java }
+              {{- end }}
+              {{- end }}
+              - { key: catalog.properties, path: catalog/{{ $t.catalog.name }}.properties }
+              {{- if $shadow }}
+              - { key: iceberg_rest.properties, path: catalog/iceberg_rest.properties }
+              {{- end }}
+        # UNE clé du Secret de la plateforme, montée en fichier : Trino lit sa clé de
+        # vérification JWT dans un fichier. Aucun Secret créé par ce chart.
+        - name: jwt
+          secret:
+            secretName: {{ include "graal.appSecretsName" $ }}
+            defaultMode: 0440
+            items:
+              - { key: TRINO_JWT_KEY, path: jwt.key }
+        {{- if eq $role "coordinator" }}
+        # Émis par cert-manager (Certificate `{{ $svc }}-tls`), jamais par ce chart.
+        - name: tls
+          secret:
+            secretName: {{ $svc }}-tls
+            defaultMode: 0440
+            items:
+              - { key: tls.key, path: tls.key }
+              - { key: tls.crt, path: tls.crt }
+        - name: keystore
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        {{- end }}
+        - name: data
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}
+---
+# INTERNE. Aucun VirtualServer, aucun Ingress (ADR 0020 §3) : le seul client est
+# graal-api, dans le même namespace, en HTTPS. Le port HTTP ne sert qu'aux échanges
+# internes des nœuds Trino (un client HTTP y est refusé).
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $svc }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "trino-coordinator") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ $t.httpsPort }}
+      targetPort: https
+      protocol: TCP
+      name: https
+    - port: {{ $t.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "graal.selectorLabels" (dict "ctx" . "component" "trino-coordinator") | nindent 4 }}
+{{- end }}

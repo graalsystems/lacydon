@@ -1,0 +1,361 @@
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        reason:
+          type: string
+        hint:
+          type: string
+        # S3 — arbitrage 1. Jusqu'ici une erreur etait globale : aucune reponse ne pouvait dire
+        # QUEL champ d'un formulaire etait fautif, et la console avait du inventer sa propre
+        # convention (un `mapServerError` par ecran). Addition retro-compatible : le tableau est
+        # omis quand il est vide, et les quatre champs ci-dessus ne bougent pas.
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+        # 2026-10-19 (obs/journaux-structures). Addition retro-compatible, omise quand elle est vide :
+        # la reference de la requete en erreur, la meme que l'en-tete de reponse `X-Request-Id`.
+        traceId:
+          type: string
+          description: |
+            Reference de la requete, egale a l'en-tete de reponse `X-Request-Id` : le traceId
+            OpenTelemetry (32 caracteres hexadecimaux), ou l'identifiant de requete du serveur sans
+            trace active. Presente sur les erreurs du serveur (`UNKNOWN` en 500, `DATABASE_BUSY` en
+            503, `DATABASE_TIMEOUT` en 504), absente ailleurs. C'est ce qu'un utilisateur cite au
+            support : elle designe la trace, les lignes de journal et la ligne d'audit de la requete.
+
+    FieldError:
+      description: |
+        Une erreur rattachee a un champ precis de la requete. `field` est un JSON Pointer
+        (RFC 6901) relatif au corps de la requete pour un champ de corps — `/name`,
+        `/options/instanceType` — ou le nom nu du parametre pour un parametre de requete
+        ou de chemin.
+      type: object
+      properties:
+        field:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+
+    # https://williamdurand.fr/2014/02/14/please-do-not-patch-like-an-idiot/
+    # https://datatracker.ietf.org/doc/html/rfc7396
+    Patch:
+      type: object
+      properties:
+        op:
+          type: string
+          enum:
+            - add
+            - copy
+            - move
+            - remove
+            - replace
+            - test
+        from:
+          type: string
+        path:
+          type: string
+        value:
+          type: object
+
+    Pageable:
+      description: minimal Pageable query parameters
+      type: object
+      properties:
+        page:
+          type: integer
+        size:
+          type: integer
+        offset:
+          type: integer
+        sort:
+          $ref: '#/components/schemas/Sort'
+
+    Sort:
+      description: Sort option for queries
+      type: object
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+
+    Order:
+      type: object
+      properties:
+        property:
+          type: string
+        direction:
+          type: string
+          enum:
+            - ASC
+            - DESC
+
+    Page:
+      description: minimal Page response without content property
+      type: object
+      properties:
+        number:
+          description: Returns the number of the current page
+          type: integer
+        size:
+          description: Returns the size of the page
+          type: integer
+        total:
+          description: Returns the total amount of elements
+          type: integer
+        first:
+          description: Returns whether the current page is the first one.
+          type: boolean
+        last:
+          description: Returns whether the current page is the last one.
+          type: boolean
+        pages:
+          description: Returns the number of total pages.
+          type: integer
+        query:
+          $ref: '#/components/schemas/Pageable'
+
+# https://docs.openapiprocessor.io/spring/1.0.0.M14/howto/pageable-page-mapping.html
+# https://thepracticaldeveloper.com/full-reactive-stack-2-backend-webflux/
+    StringPage:
+      description: typed Page
+      type: object
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            content:
+              type: array
+              items:
+                type: string
+
+    Transaction:
+      type: object
+      properties:
+        id:
+          type: string
+        tenant_id:
+          type: string
+        type:
+          type: string
+        total:
+          $ref: "common-v100.yaml#/components/schemas/Amount"
+        invoice_id:
+          type: string
+        provider:
+          type: string
+        status:
+          type: string
+        remote_transaction_id:
+          type: string
+        payment_method_id:
+          type: string
+        payment_reference:
+          type: string
+          description: >-
+            Reference to quote on the bank transfer (the invoice number), or the SEPA mandate
+            reference for a direct debit, with the manual payment provider
+        initiator:
+          type: string
+        metadata:
+          type: object
+          additionalProperties:
+            type: object
+        created:
+          type: string
+          format: "date-time"
+        updated:
+          type: string
+          format: "date-time"
+
+    PaymentMethod:
+      type: object
+      properties:
+        id:
+          type: string
+        details:
+          $ref: "#/components/schemas/Details"
+        provider:
+          type: string
+        status:
+          type: string
+        remote_payment_method_id:
+          type: string
+        favorite:
+          type: boolean
+        metadata:
+          type: object
+          additionalProperties:
+            type: object
+        created:
+          type: string
+          format: "date-time"
+        updated:
+          type: string
+          format: "date-time"
+
+    Details:
+      type: object
+      discriminator:
+        propertyName: type
+        mapping:
+          trial: "#/components/schemas/TrialDetails"
+          credit_card: "#/components/schemas/CreditCardDetails"
+          paypal: "#/components/schemas/PaypalDetails"
+          sepa: "#/components/schemas/SepaDetails"
+          in_person: "#/components/schemas/InPersonDetails"
+      properties:
+        type:
+          type: string
+
+    InPersonDetails:
+      allOf:
+        - $ref: '#/components/schemas/Details'
+        - type: object
+          properties:
+            type:
+              type: string
+              default: "in_person"
+
+    TrialDetails:
+      allOf:
+        - $ref: '#/components/schemas/Details'
+        - type: object
+          properties:
+            type:
+              type: string
+              default: "trial"
+            expire:
+              type: string
+              format: "date-time"
+              description: End of the trial; absent for an unlimited trial
+            total:
+              $ref: "common-v100.yaml#/components/schemas/Amount"
+            amount:
+              description: >-
+                Cap of the trial (the tenant's total costs above it make the trial `failed`; 30 days and 200 EUR
+                by default); absent for an unlimited trial. This is the field the server emits (`total` is never
+                written).
+              $ref: "common-v100.yaml#/components/schemas/Amount"
+            unlimited:
+              type: boolean
+              description: >-
+                2026-11-06: a trial without end nor cap, always `succeeded`. Created, changed and removed by the
+                PLATFORM administrator only (403 UNAUTHORIZED for anyone else, a tenant administrator included);
+                the platform administrator may also set his own `expire` and `amount`. Absent when false.
+
+    CreditCardDetails:
+      allOf:
+        - $ref: '#/components/schemas/Details'
+        - type: object
+          properties:
+            type:
+              type: string
+              default: "credit_card"
+            number:
+              type: string
+            expiration_month:
+              type: string
+            expiration_year:
+              type: string
+
+    SepaDetails:
+      allOf:
+        - $ref: '#/components/schemas/Details'
+        - type: object
+          properties:
+            type:
+              type: string
+              default: "sepa"
+            iban:
+              type: string
+            bank_code:
+              type: string
+            country:
+              type: string
+            branch_code:
+              type: string
+            holder_name:
+              type: string
+              description: Account holder (the debtor named on the SEPA mandate)
+            mandate_reference:
+              type: string
+              description: Unique mandate reference (RUM), manual payment provider
+            mandate_signed_at:
+              type: string
+              format: "date-time"
+
+    PaypalDetails:
+      allOf:
+        - $ref: '#/components/schemas/Details'
+        - type: object
+          properties:
+            type:
+              type: string
+              default: "paypal"
+            payer_email:
+              type: string
+            payer_id:
+              type: string
+
+    Company:
+      properties:
+        name:
+          type: string
+        address:
+          type: string
+        city:
+          type: number
+        country:
+          type: string
+        postal_code:
+          type: string
+        vat:
+          type: string
+
+    Contact:
+      properties:
+        first_name:
+          type: string
+        last_name:
+          type: string
+        email:
+          type: string
+        password:
+          type: string
+        phone:
+          type: string
+        country:
+          type: string
+
+    BlobMetadata:
+      type: object
+      properties:
+        key:
+          type: string
+        size:
+          type: string
+        filename:
+          type: string
+        last_modified:
+          type: string
+          format: "date-time"
+        content_type:
+          type: string
+
+    Amount:
+      type: object
+      properties:
+        amount:
+          type: string
+        currency:
+          type: string

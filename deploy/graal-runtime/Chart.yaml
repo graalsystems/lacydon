@@ -1,0 +1,12 @@
+apiVersion: v2
+name: graal-runtime
+description: >-
+  Le droit, pour graal-api, de lancer et de piloter ses charges dans le
+  namespace `graal-run` — et rien d'autre. Chart GENERIQUE (source unique,
+  ici) ; une plateforme hote qui interdit Role et RoleBinding a ses locataires le
+  vendore et le pose. Meme Role dans un namespace de demonstration, lie a un compte
+  dedie en mode kubeconfig ; et dans un namespace d'infrastructure du locataire, plus
+  les entrepots geres (`managedDatabases`).
+type: application
+version: 0.3.0
+appVersion: "1"

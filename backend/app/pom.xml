@@ -1,0 +1,1427 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>graal.systems</groupId>
+        <artifactId>graal-backend</artifactId>
+        <version>1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>app</artifactId>
+
+    <!--
+      Le module `app` du plan : UNE application Spring Boot qui monte les neuf anciens services
+      dans un seul contexte. Il remplace les dix `Platform*Application` des modules `*/server`,
+      supprimes par le chantier C3 du 2026-09-27 (ils n'etaient plus montes nulle part).
+
+      C'est ici que vivent :
+        - le tableau des drapeaux, sous forme de @Import explicites par module (graal.systems.app.modules) ;
+        - le CoreBeans unique ;
+        - les bouchons 501 feature_disabled des ports sans adaptateur (graal.systems.app.disabled) ;
+        - le codec Instant et son registrar.
+    -->
+
+    <properties>
+        <imagio.version>3.9.4</imagio.version>
+        <hadoop.version>3.4.3</hadoop.version>
+        <!-- = la version embarquée par Trino 483 (ADR 0029) : catalogue JDBC partagé, même schéma V1. -->
+        <iceberg.version>1.11.0</iceberg.version>
+        <!-- azure-storage-blob 12.36.0, azure-core 1.60.0 (BOM publié le 2026-10-12). -->
+        <azure-sdk-bom.version>1.3.9</azure-sdk-bom.version>
+    </properties>
+
+    <!-- C8 : BOM importes par les modules fusionnes -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>bom</artifactId>
+                <version>${aws.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- C8-MEDIATION:debut — en aplatissant 70 modules dans app, la mediation Maven (le plus
+                 proche gagne) change de chemin et donc de version. Chaque entree ci-dessous fige
+                 la version que graal-api.jar embarquait AVANT la fusion (BOOT-INF/lib compare a la
+                 base par tools/c8/check.sh). Monter une version ici est un chantier d'hygiene, pas C8. -->
+            <dependency>
+                <!-- R3.1 (2026-09-30) : 1.19 -> 1.28.0. 1.19 venait de hadoop-common 3.2.2 (4 CVE
+                     hautes : boucles infinies et OOM sur archive forgee) ; hadoop 3.4.3 demande 1.26.1,
+                     minio 8.5.9 1.26.0. Personne n'importe org.apache.commons.compress dans graal. -->
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-compress</artifactId>
+                <version>1.28.0</version>
+            </dependency>
+            <dependency>
+                <!-- R3.1 (2026-09-30) : 2.1.1 (hadoop-common 3.2.2, CVE-2020-1953 critique : YAML
+                     arbitraire) puis 2.10.1 (hadoop 3.4.3, GHSA-337m-mw94-2v6g) -> 2.15.1. Seul
+                     hadoop-common s'en sert (metrics2), jamais sur le chemin des jetons. -->
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-configuration2</artifactId>
+                <version>2.15.1</version>
+            </dependency>
+            <!-- etape system : mediation par opencsv 5.3 et les modules de system -->
+            <dependency>
+                <groupId>javax.xml.bind</groupId>
+                <artifactId>jaxb-api</artifactId>
+                <version>2.3.1</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-collections4</artifactId>
+                <version>4.5.0</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.commons</groupId>
+                <artifactId>commons-text</artifactId>
+                <version>1.15.0</version>
+            </dependency>
+            <!-- C8-MEDIATION:fin -->
+            <dependency>
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>bom</artifactId>
+                <version>${aws.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- 2026-10-27 (feat/buckets-azure) : les buckets Azure Blob ; et le coffre Azure Key Vault d'un
+                 locataire (ADR 0095). Le BOM du SDK Azure ne gère que
+                 com.azure (relevé dans azure-sdk-bom-1.3.9.pom) : Netty, Reactor et Jackson restent ceux
+                 du BOM Boot. -->
+            <dependency>
+                <groupId>com.azure</groupId>
+                <artifactId>azure-sdk-bom</artifactId>
+                <version>${azure-sdk-bom.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <!-- Inspection des flux Kafka (2026-11-05) : un consommateur sans groupe (assign/seek), en lecture seule. -->
+        <dependency>
+            <groupId>org.apache.kafka</groupId>
+            <artifactId>kafka-clients</artifactId>
+        </dependency>
+
+        <!-- Necessaires a la compilation du codec Instant deplace ici (etape 4) et de ses tests. -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>r2dbc-postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.r2dbc</groupId>
+            <artifactId>r2dbc-spi</artifactId>
+        </dependency>
+        <!-- F9.8 : TestObservationRegistry, pour éprouver les spans métier (noms, attributs faible et forte
+             cardinalité) sans exportateur. Version gérée par le BOM Micrometer de Boot ; tire junit-jupiter
+             et mockito, pas JUnit 4. -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-observation-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Apache Kerby (KDC en mémoire des tests de la sonde SPNEGO/SASL, lot H1) : retiré au lot K4 de l'ADR 0114
+             (2026-11-25) avec KerberosSpnego — graal-api ne parle plus Kerberos (NoKerberosInGraalApiTest). -->
+        <!-- ADR 0110 (2026-11-05) : le validateur JSON Schema 2020-12 de networknt (Apache-2.0, Jackson 3), en TEST
+             seulement : DltLineageTest valide les événements OpenLineage d'un run dlt contre le schéma 2-0-2 et ses
+             facettes (copiés sous src/test/resources/lineage/, aucun accès réseau). Absent de l'arbre avant lui.
+             snakeyaml-engine exclu : par jackson-dataformat-yaml, il arrivait plus près que celui de l'application
+             et remplaçait sa version (3.1.1) par la 3.0.1 jusque dans le classpath de compilation. -->
+        <dependency>
+            <groupId>com.networknt</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>3.0.0</version>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.snakeyaml</groupId>
+                    <artifactId>snakeyaml-engine</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- L01 vague 2 (2026-10-11, ADR 0038) : le validateur Factur-X / ZUGFeRD de Mustang (Apache-2.0 ;
+             veraPDF pour PDF/A, XSD et Schematron EN 16931 pour le XML), en TEST seulement : il prouve que la
+             facture produite est conforme, il n'entre pas dans graal-api. -->
+        <dependency>
+            <groupId>org.mustangproject</groupId>
+            <artifactId>validator</artifactId>
+            <version>2.26.0</version>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- D3 (2026-09-30) : l'ancienne facade `wrapper-mlflow` (jamais montee) est retiree, avec
+             sa dependance mlflow-client. MLflow OSS tourne a part (runtime-images/mlflow) ; graal-api
+             n'en porte que le proxy, graal.systems.system.api.mlflow. -->
+        <!-- S2 : le codec Instant et son registrar vivent maintenant ici (etape 4 de l'ordre
+             anti-casse) ; jdbc-core reste la dependance qui apporte R2dbcConfiguration. -->
+<dependency>
+            <groupId>graal.systems</groupId>
+            <artifactId>protocol</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+<dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+        </dependency>
+<dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcpkix-jdk18on</artifactId>
+        </dependency>
+<dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
+<dependency>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
+        </dependency>
+<dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>jcl-over-slf4j</artifactId>
+        </dependency>
+<dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>jul-to-slf4j</artifactId>
+        </dependency>
+<dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>log4j-over-slf4j</artifactId>
+        </dependency>
+<dependency>
+            <groupId>org.codehaus.janino</groupId>
+            <artifactId>janino</artifactId>
+        </dependency>
+<dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-context</artifactId>
+        </dependency>
+<dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-configuration-processor</artifactId>
+        </dependency>
+<dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+<dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-security</artifactId>
+        </dependency>
+<dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-health</artifactId>
+        </dependency>
+<dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-micrometer-metrics</artifactId>
+        </dependency>
+<!-- F9.8 (2026-10-10, ADR 0053) : traces OpenTelemetry de graal-api (Micrometer Tracing, pont OTel,
+     export OTLP). Export coupé tant qu'aucun collecteur n'est configuré (management.tracing.export). -->
+<!-- 2026-10-21 : l'exporteur OTLP tirait opentelemetry-exporter-sender-okhttp, donc OkHttp 5 (okhttp-jvm 5.3.2)
+     À CÔTÉ de l'OkHttp 4.12 épinglé pour MinIO (pom racine, S1) : deux copies de okhttp3.* dans le classpath, un
+     seul okio 3.6. Selon l'ordre de chargement, MinIO prenait la 5.x — NoSuchMethodError okio.Okio.socket, création
+     de locataire en 500 (mesuré sur l'image locale). L'exporteur passe sur le client HTTP du JDK ; garde :
+     DependencyHygieneTest#oneOkHttpOnTheClasspath. -->
+<dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-opentelemetry</artifactId>
+            <exclusions>
+                <!-- L'exporteur OTLP apporte okhttp-jvm 5.x, qui contient les MÊMES classes okhttp3.* que
+                     l'okhttp 4.12.0 épinglé pour minio (pom parent, S1), mais exige okio >= 3.16 : dans le
+                     jar, les classes 5.x passaient devant et POST /tenants/{id}/storage tombait en 500
+                     (NoSuchMethodError okio.Okio.socket ; banc e2e edge, 2026-10-19). L'export passe par
+                     le client HTTP du JDK. -->
+                <exclusion>
+                    <groupId>io.opentelemetry</groupId>
+                    <artifactId>opentelemetry-exporter-sender-okhttp</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+<dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-exporter-sender-jdk</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+<dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-api</artifactId>
+            <scope>test</scope>
+        </dependency>
+<dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter-engine</artifactId>
+            <scope>test</scope>
+        </dependency>
+<dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+<dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-webtestclient</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- C7 (revue 2026-09-27) : les gardes d'architecture et de contrat, AVANT la fusion des
+             poms. Toutes en scope test : rien de cela n'entre dans graal-api.jar.
+               - Testcontainers PostgreSQL : GraalApplicationContextTest demarre le VRAI contexte
+                 (main, migrations, chaine de securite) contre une base jetable ;
+               - le JWKS simule du Keycloak de ce contexte est servi par le serveur HTTP du JDK
+                 (com.sun.net.httpserver), PAS par okhttp3:mockwebserver : en 4.x il tire
+                 junit:junit, surefire detecte alors le moteur vintage et lit groups/excludedGroups
+                 comme des categories JUnit 4 — l'execution `gardes` (tag garde) ne trouvait plus
+                 aucun test ;
+               - Spring Modulith + ArchUnit : ModularityTest et HexagonalArchitectureTest. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+            <exclusions>
+                <!-- Via duct-tape, en 17.0.0 : la mediation Maven (le plus proche gagne) la faisait
+                     prevaloir sur la 13.0 que kotlin-stdlib apporte en compile, et graal-api.jar
+                     embarquait annotations-17.0.0 au lieu de 13.0 — une dependance de TEST qui
+                     change le jar livre. Mesure sur BOOT-INF/lib, corrige ici. -->
+                <exclusion>
+                    <groupId>org.jetbrains</groupId>
+                    <artifactId>annotations</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.jetbrains</groupId>
+                    <artifactId>annotations</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- Explorateur de donnees (2026-11-05) : un vrai Kafka (KRaft) et un vrai Pulsar (standalone) pour l'inspection des flux. -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-kafka</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-pulsar</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Lot L07 : une base reelle par SGBD des connexions externes (ExternalJdbcContainersTest). -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-mysql</artifactId>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.jetbrains</groupId>
+                    <artifactId>annotations</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-mariadb</artifactId>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.jetbrains</groupId>
+                    <artifactId>annotations</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-mssqlserver</artifactId>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.jetbrains</groupId>
+                    <artifactId>annotations</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-oracle-free</artifactId>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.jetbrains</groupId>
+                    <artifactId>annotations</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- 2026-10-27 (ADR 0094) : DB2 réel (icr.io/db2_community/db2) pour ExternalEnginesContainersTest. -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-db2</artifactId>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.jetbrains</groupId>
+                    <artifactId>annotations</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
+            <scope>test</scope>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.jetbrains</groupId>
+                    <artifactId>annotations</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.modulith</groupId>
+            <artifactId>spring-modulith-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <scope>test</scope>
+        </dependency>
+<dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-client</artifactId>
+        </dependency>
+        <!-- C8-DEPENDANCES:debut dependances externes directes des modules fusionnes (tools/c8/pom.py) -->
+        <!-- tenant -->
+        <dependency>
+            <groupId>com.cronutils</groupId>
+            <artifactId>cron-utils</artifactId>
+            <!-- R3.1 : 9.1.1 -> 9.2.1 (CVE-2021-41269, injection EL, critique ; corrigee en 9.1.6).
+                 Encore utilise par graal.systems.system.Cron/Crons : le chantier graal-20 (R2.3)
+                 reecrit le cron, c'est lui qui decidera de le retirer. -->
+            <version>9.2.1</version>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-annotations</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.google.guava</groupId>
+            <artifactId>guava</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ninja-squad</groupId>
+            <artifactId>DbSetup</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.twonote</groupId>
+            <artifactId>radosgw-admin4j</artifactId>
+            <version>2.0.9</version>
+        </dependency>
+        <dependency>
+            <groupId>io.minio</groupId>
+            <artifactId>minio</artifactId>
+            <version>8.5.9</version>
+        </dependency>
+        <dependency>
+            <groupId>io.minio</groupId>
+            <artifactId>minio-admin</artifactId>
+            <version>8.5.9</version>
+        </dependency>
+        <dependency>
+            <groupId>io.projectreactor</groupId>
+            <artifactId>reactor-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.projectreactor.addons</groupId>
+            <artifactId>reactor-extra</artifactId>
+            <version>3.6.1</version>
+        </dependency>
+        <dependency>
+            <groupId>io.swagger.core.v3</groupId>
+            <artifactId>swagger-annotations</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.annotation</groupId>
+            <artifactId>jakarta.annotation-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-lang3</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.keycloak</groupId>
+            <artifactId>keycloak-admin-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.liquibase</groupId>
+            <artifactId>liquibase-core</artifactId>
+            <version>${liquibase.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.liquibase.ext</groupId>
+            <artifactId>liquibase-nochangeloglock</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-beans</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-http-codec</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-jackson</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-r2dbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-freemarker</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+        <!-- ADR 0085 (lot E1) : l'edge événementiel parle AMQP 0.9.1 à RabbitMQ (amq.topic, plugin MQTT).
+             spring-rabbit SEUL, version gérée par le BOM de Boot 4.1 : pas de spring-boot-amqp, donc aucune
+             auto-configuration (ni fabrique de connexion vers localhost, ni indicateur de santé) — les beans
+             AMQP n'existent que sous graal.edge.enabled=true (EdgeAmqpConfiguration). -->
+        <dependency>
+            <groupId>org.springframework.amqp</groupId>
+            <artifactId>spring-rabbit</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webflux</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-webflux</artifactId>
+        </dependency>
+        <!-- KubeconfigPolicy (R0.4) : lecture sure (SafeConstructor) du kubeconfig d'une infrastructure. -->
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+        </dependency>
+        <!-- Dette 24, décision D3 (2026-10-27) : la documentation interactive du contrat, servie par
+             graal-api sur la même origine, SANS CDN. La distribution Swagger UI (Apache-2.0) entre dans le
+             jar ; seuls swagger-ui-bundle.js, swagger-ui.css et l'icône sont servis (ApiDocAssets), jamais
+             son index.html ni son swagger-initializer.js (qui pointent vers petstore.swagger.io). Version
+             publiée le 2026-10-12. -->
+        <dependency>
+            <groupId>org.webjars</groupId>
+            <artifactId>swagger-ui</artifactId>
+            <version>5.33.2</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.data</groupId>
+            <artifactId>spring-data-commons</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.data</groupId>
+            <artifactId>spring-data-relational</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>netty-nio-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+        </dependency>
+        <!-- Buckets Azure Blob (AzureBucketStorageAdapter), version du BOM azure-sdk-bom ci-dessus. Le
+             principal de service s'authentifie par AzureClientSecretCredential (azure-core, déjà tiré) :
+             pas d'azure-identity ni de MSAL. azure-core-http-netty tire BoringSSL pour cinq plateformes et
+             kqueue (macOS) : exclus, Netty fait alors son TLS par le JDK, comme le client S3 (relevé par
+             dependency:tree le 2026-10-27). -->
+        <dependency>
+            <groupId>com.azure</groupId>
+            <artifactId>azure-storage-blob</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>io.netty</groupId>
+                    <artifactId>netty-tcnative-boringssl-static</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>io.netty</groupId>
+                    <artifactId>netty-transport-native-kqueue</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- ADR 0029 (2026-10-02) : la façade REST Iceberg (/iceberg/<locataire>/v1/**) au-dessus du
+             catalogue JDBC que lit Trino. Même version d'Iceberg que Trino 483 (1.11.0, relevée dans
+             /usr/lib/trino/plugin/iceberg de l'image). iceberg-aws pour S3FileIO ; le client HTTP
+             SYNCHRONE url-connection (S3FileIO n'utilise pas le client netty asynchrone). -->
+        <dependency>
+            <groupId>org.apache.iceberg</groupId>
+            <artifactId>iceberg-core</artifactId>
+            <version>${iceberg.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.iceberg</groupId>
+            <artifactId>iceberg-aws</artifactId>
+            <version>${iceberg.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>url-connection-client</artifactId>
+        </dependency>
+        <!-- iceberg-aws charge des classes KMS (AwsProperties → EncryptionAlgorithmSpec) même sans
+             chiffrement : sans ce module, l'initialisation de S3FileIO échoue (ClassNotFoundException)
+             et la requête de la façade reste pendante (mesuré le 2026-10-02, run L5 bloqué 400 s). -->
+        <!-- Liste relevée au bytecode (javap) d'AwsProperties / AwsClientFactories / S3FileIO
+             d'iceberg-aws 1.11.0 : s3, kms, sts, glue, dynamodb. Les usines de clients les chargent
+             à l'initialisation même si on ne s'en sert pas (ClassNotFoundException sur kms puis sts,
+             2026-10-02). Versions tenues par la BOM AWS. -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>kms</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>sts</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>glue</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>dynamodb</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.projectreactor</groupId>
+            <artifactId>reactor-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.javacrumbs.json-unit</groupId>
+            <artifactId>json-unit-assertj</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-test-autoconfigure</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- iam -->
+        <dependency>
+            <groupId>io.fabric8</groupId>
+            <artifactId>kubernetes-server-mock</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- notification -->
+        <dependency>
+            <groupId>commons-validator</groupId>
+            <artifactId>commons-validator</artifactId>
+            <version>1.7</version>
+        </dependency>
+        <dependency>
+            <groupId>dnsjava</groupId>
+            <artifactId>dnsjava</artifactId>
+            <version>3.5.1</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-math3</artifactId>
+            <version>3.1.1</version>
+        </dependency>
+        <!-- billing -->
+        <!-- R3.1 (2026-09-30) : iText 8 (AGPLv3, 12 jars), mustangproject (ZUGFeRD, PDFBox),
+             flying-saucer et jsoup retires avec la generation PDF des factures, coupee en 501
+             feature_disabled (InvoiceManager). Ne pas remettre de com.itextpdf : licence AGPL. -->
+        <!-- L01 (2026-10-10) : la facture PDF revient, dessinee par Apache PDFBox 3 (Apache-2.0),
+             ADR 0037. commons-logging est banni par l'enforcer : jcl-over-slf4j fournit ses classes. -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.8</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.javamoney.moneta</groupId>
+            <artifactId>moneta-convert</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.javamoney.moneta</groupId>
+            <artifactId>moneta-convert-ecb</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.javamoney.moneta</groupId>
+            <artifactId>moneta-convert-imf</artifactId>
+        </dependency>
+        <!-- support -->
+        <dependency>
+            <groupId>io.projectreactor.netty</groupId>
+            <artifactId>reactor-netty-http</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-webflux</artifactId>
+        </dependency>
+        <!-- ai (ADR 0080) : le texte des PDF indexés par le RAG. Apache-2.0. -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.8</version>
+            <exclusions>
+                <!-- jcl-over-slf4j porte déjà l'API commons-logging -->
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- system -->
+        <dependency>
+            <groupId>com.microsoft.sqlserver</groupId>
+            <artifactId>mssql-jdbc</artifactId>
+            <version>13.4.0.jre11</version>
+        </dependency>
+        <!-- Lot L07 (2026-10-10, ADR 0070) : pilotes des entrepôts et connexions externes. MySQL ET
+             MariaDB par MariaDB Connector/J (LGPL-2.1, jar non modifié ; pas le Connector/J d'Oracle,
+             GPL avec exception FOSS) ; Oracle par ojdbc11 (Oracle Free Use Terms, redistribuable). -->
+        <!-- Lot L07 : inspection des connexions — SFTP (sshj, Apache-2.0), aperçu des fichiers SAS
+             (parso, Apache-2.0) et Parquet (parquet-hadoop, Apache-2.0, lu par LocalInputFile sans
+             système de fichiers Hadoop). -->
+        <dependency>
+            <groupId>com.hierynomus</groupId>
+            <artifactId>sshj</artifactId>
+            <version>0.41.1</version>
+        </dependency>
+        <dependency>
+            <groupId>com.epam</groupId>
+            <artifactId>parso</artifactId>
+            <version>2.0.14</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.parquet</groupId>
+            <artifactId>parquet-hadoop</artifactId>
+            <version>1.17.1</version>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.apache.hadoop</groupId>
+                    <artifactId>*</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.mariadb.jdbc</groupId>
+            <artifactId>mariadb-java-client</artifactId>
+            <version>3.5.10</version>
+        </dependency>
+        <dependency>
+            <groupId>com.oracle.database.jdbc</groupId>
+            <artifactId>ojdbc11</artifactId>
+            <version>23.26.3.0.0</version>
+        </dependency>
+        <!-- 2026-10-27 (ADR 0094) : Snowflake et DB2 entrepôts externes de plein droit.
+             Snowflake : pilote officiel (Apache-2.0, aucune dépendance obligatoire, ses bibliothèques
+             sont ombrées dans le jar — ~99 Mo). En `runtime` : aucune classe de graal-api n'importe
+             net.snowflake (DependencyHygieneTest), tout passe par java.sql. -->
+        <dependency>
+            <groupId>net.snowflake</groupId>
+            <artifactId>snowflake-jdbc</artifactId>
+            <version>4.4.0</version>
+            <scope>runtime</scope>
+        </dependency>
+        <!-- DB2 : le pilote d'IBM (com.ibm.db2:jcc) est sous « International Program License
+             Agreement » (IPLA) : la redistribution n'y est accordée qu'aux composants listés dans un
+             fichier REDIST qui accompagne le programme, et le jar de Maven Central n'en porte aucun.
+             Il n'entre donc PAS dans l'image (scope test, pour la preuve Testcontainers) : l'exploitant
+             le dépose dans GRAAL_DATAWAREHOUSE_DRIVERS_DIR (/opt/graal/drivers), ExternalDrivers le
+             charge ; absent, un entrepôt db2 répond 501 datawarehouse.driver.db2.
+             Garde : DependencyHygieneTest#ibmDriverIsNeverShipped. -->
+        <dependency>
+            <groupId>com.opencsv</groupId>
+            <artifactId>opencsv</artifactId>
+            <version>5.3</version>
+        </dependency>
+        <dependency>
+            <groupId>com.squareup.okhttp3</groupId>
+            <artifactId>okhttp</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-batik</artifactId>
+            <version>${imagio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-bmp</artifactId>
+            <version>${imagio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-hdr</artifactId>
+            <version>${imagio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-icns</artifactId>
+            <version>${imagio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-iff</artifactId>
+            <version>${imagio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-jpeg</artifactId>
+            <version>${imagio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-pcx</artifactId>
+            <version>${imagio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-pict</artifactId>
+            <version>${imagio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-pnm</artifactId>
+            <version>${imagio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-psd</artifactId>
+            <version>${imagio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-sgi</artifactId>
+            <version>${imagio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-tga</artifactId>
+            <version>${imagio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-webp</artifactId>
+            <version>${imagio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.twelvemonkeys.imageio</groupId>
+            <artifactId>imageio-xwd</artifactId>
+            <version>${imagio.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>commons-io</groupId>
+            <artifactId>commons-io</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.trino</groupId>
+            <artifactId>trino-jdbc</artifactId>
+            <version>436</version>
+        </dependency>
+        <!-- Dette 11 (2026-10-03) : snowflake-jdbc 3.28.0 (85 Mo, un tiers du jar) RETIRE. Un entrepot
+             externe Snowflake repond 501 datawarehouse.driver.snowflake, comme MySQL/Oracle/DB2
+             (JdbcDataWarehouseSqlAdapter#missingFeature teste la presence du pilote) ; la console v1
+             masque les moteurs externes. Le remettre = rajouter cette dependance, rien d'autre. -->
+        <dependency>
+            <groupId>org.apache.hadoop</groupId>
+            <artifactId>hadoop-common</artifactId>
+            <!-- R3.1 : 3.2.2 -> ${hadoop.version} (3 CVE critiques en 3.2.2). Seuls servent les jetons
+                 (Credentials, Token, Text, SecurityUtil : HadoopUtils, KubernetesJobSchedulerAdapter) ;
+                 HadoopTokensTest le verifie. -->
+            <version>${hadoop.version}</version>
+            <exclusions>
+                <!-- R3.1 : jsch 0.1.55 (JCraft, abandonne) ne sert qu'au fencing SSH de la HA HDFS. -->
+                <exclusion>
+                    <groupId>com.jcraft</groupId>
+                    <artifactId>jsch</artifactId>
+                </exclusion>
+                <!-- R3.1 : hors du chemin des jetons. reload4j/slf4j-reload4j : second binding SLF4J face a logback ; jersey 1, jettison, avro, curator, zookeeper : serveurs Hadoop, RPC, ZK -->
+                <exclusion>
+                    <groupId>ch.qos.reload4j</groupId>
+                    <artifactId>reload4j</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>slf4j-reload4j</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.sun.jersey</groupId>
+                    <artifactId>jersey-core</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.sun.jersey</groupId>
+                    <artifactId>jersey-server</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.github.pjfanning</groupId>
+                    <artifactId>jersey-json</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.codehaus.jettison</groupId>
+                    <artifactId>jettison</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.apache.avro</groupId>
+                    <artifactId>avro</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.apache.curator</groupId>
+                    <artifactId>curator-framework</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.apache.curator</groupId>
+                    <artifactId>curator-client</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.apache.curator</groupId>
+                    <artifactId>curator-recipes</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.apache.zookeeper</groupId>
+                    <artifactId>zookeeper</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>log4j</groupId>
+                    <artifactId>log4j</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>slf4j-log4j12</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>javax.ws.rs</groupId>
+                    <artifactId>jsr311-api</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>javax.servlet</groupId>
+                    <artifactId>javax.servlet-api</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.google.inject.extensions</groupId>
+                    <artifactId>guice-servlet</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.sun.jersey</groupId>
+                    <artifactId>jersey-servlet</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.eclipse.jetty</groupId>
+                    <artifactId>jetty-server</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.eclipse.jetty</groupId>
+                    <artifactId>jetty-servlet</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.eclipse.jetty</groupId>
+                    <artifactId>jetty-webapp</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>javax.servlet.jsp</groupId>
+                    <artifactId>jsp-api</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.nimbusds</groupId>
+                    <artifactId>nimbus-jose-jwt</artifactId>
+                </exclusion>
+                <!-- Dette 7 (2026-10-03) : HttpComponents 4.x n'est plus epingle ni utilise par notre code.
+                     Il reste TRANSITIF de keycloak-admin-client (resteasy-client 6.2 : moteur HTTP par
+                     defaut, 4.5.14). hadoop-common en tire une 4.5.13 (clients KMS/WebHDFS/SPNEGO, hors du
+                     chemin des jetons) qui, plus proche dans l'arbre, gagnerait la mediation : exclue ici. -->
+                <exclusion>
+                    <groupId>org.apache.httpcomponents</groupId>
+                    <artifactId>httpclient</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- Lot H0 (ADR 0105) : plus aucune classe de graal-api n'importe MapReduce, mais parquet-hadoop
+             (aperçu Parquet, FilePreviews) charge FileInputFormat à l'exécution : la dépendance reste, scope
+             runtime. Retirée, FilePreviewsTest#parquet sort en NoClassDefFoundError. -->
+        <dependency>
+            <groupId>org.apache.hadoop</groupId>
+            <artifactId>hadoop-mapreduce-client-core</artifactId>
+            <version>${hadoop.version}</version>
+            <scope>runtime</scope>
+            <exclusions>
+                <!-- R3.1 : jsch 0.1.55 (JCraft, abandonne) ne sert qu'au fencing SSH de la HA HDFS. -->
+                <exclusion>
+                    <groupId>com.jcraft</groupId>
+                    <artifactId>jsch</artifactId>
+                </exclusion>
+                <!-- R3.1 : TokenCache et JobToken* vivent dans mapreduce-client-core ; YARN, HDFS et netty-all (27 jars) n'y servent pas -->
+                <exclusion>
+                    <groupId>org.apache.hadoop</groupId>
+                    <artifactId>hadoop-yarn-client</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.apache.hadoop</groupId>
+                    <artifactId>hadoop-yarn-common</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.apache.hadoop</groupId>
+                    <artifactId>hadoop-hdfs-client</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>io.netty</groupId>
+                    <artifactId>netty-all</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>ch.qos.reload4j</groupId>
+                    <artifactId>reload4j</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>slf4j-reload4j</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>commons-logging</groupId>
+                    <artifactId>commons-logging</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>log4j</groupId>
+                    <artifactId>log4j</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.slf4j</groupId>
+                    <artifactId>slf4j-log4j12</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>javax.ws.rs</groupId>
+                    <artifactId>jsr311-api</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>javax.servlet</groupId>
+                    <artifactId>javax.servlet-api</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.google.inject.extensions</groupId>
+                    <artifactId>guice-servlet</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.sun.jersey</groupId>
+                    <artifactId>jersey-servlet</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.eclipse.jetty</groupId>
+                    <artifactId>jetty-server</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.eclipse.jetty</groupId>
+                    <artifactId>jetty-servlet</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>org.eclipse.jetty</groupId>
+                    <artifactId>jetty-webapp</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>javax.servlet.jsp</groupId>
+                    <artifactId>jsp-api</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>com.nimbusds</groupId>
+                    <artifactId>nimbus-jose-jwt</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.xmlgraphics</groupId>
+            <artifactId>batik-transcoder</artifactId>
+            <version>1.16</version>
+        </dependency>
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-jose</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-resource-server</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.junit.vintage</groupId>
+            <artifactId>junit-vintage-engine</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- shared -->
+        <!-- ADR 0095 (2026-10-27) : le coffre des secrets d'un locataire est enfichable. vault-java-driver
+             (com.bettercloud, abandonné, TLS non vérifié) est retiré avec le Vault hérité ; HashiCorp Vault KV v2
+             passe par le WebClient de Spring. Azure Key Vault : SDK officiel (versions du BOM azure-sdk-bom des
+             buckets Azure), client HTTP du JDK passé explicitement au client du coffre. AWS Secrets Manager : BOM
+             AWS déjà importée. -->
+        <dependency>
+            <groupId>com.azure</groupId>
+            <artifactId>azure-security-keyvault-secrets</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.azure</groupId>
+                    <artifactId>azure-core-http-netty</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.azure</groupId>
+            <artifactId>azure-identity</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>com.azure</groupId>
+                    <artifactId>azure-core-http-netty</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.azure</groupId>
+            <artifactId>azure-core-http-jdk-httpclient</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>secretsmanager</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.github.java-json-tools</groupId>
+            <artifactId>json-patch</artifactId>
+            <version>1.12</version>
+        </dependency>
+        <dependency>
+            <groupId>io.fabric8</groupId>
+            <artifactId>generator-annotations</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.fabric8</groupId>
+            <artifactId>kubernetes-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.fabric8</groupId>
+            <artifactId>kubernetes-httpclient-vertx-5</artifactId>
+            <version>${kubernetes.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.fabric8</groupId>
+            <artifactId>kubernetes-model-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>javax.money</groupId>
+            <artifactId>money-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>no.api.freemarker</groupId>
+            <artifactId>freemarker-java8</artifactId>
+            <version>2.1.0</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.commons</groupId>
+            <artifactId>commons-pool2</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.httpcomponents.client5</groupId>
+            <artifactId>httpclient5</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.javamoney.moneta</groupId>
+            <artifactId>moneta-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-context-support</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-jdbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-jdbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-liquibase</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-r2dbc</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-reactor-netty</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-config</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>tools.jackson.dataformat</groupId>
+            <artifactId>jackson-dataformat-csv</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>tools.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-javax-money</artifactId>
+        </dependency>
+        <!-- C8-DEPENDANCES:fin -->
+    </dependencies>
+
+    <build>
+        <finalName>graal-api</finalName>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+                <!-- Épinglée (2026-10-21) : sans version, Maven prenait la plus récente du dépôt local — une
+                     4.2.0-M2 téléchargée par un autre projet du poste — et `verify` cassait au repackage. -->
+                <version>${spring-boot.version}</version>
+                <configuration>
+                    <mainClass>graal.systems.app.GraalApplication</mainClass>
+                    <layers>
+                        <enabled>true</enabled>
+                    </layers>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>repackage</goal>
+                        </goals>
+                    </execution>
+                    <!-- /actuator/info : META-INF/build-info.properties (groupe, artefact, version, date du
+                         build), lu par ProjectInfoAutoConfiguration. Sans lui, info répondait `{}` (2026-10-19). -->
+                    <execution>
+                        <id>build-info</id>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <!-- git.properties pour /actuator/info (`management.info.git.mode: simple`). Le plugin et son
+                     `revision` sont déclarés dans le pom racine (git natif ou JGit, failOnNoGitDirectory=false :
+                     sans .git, pas de fichier et pas d'échec). Ici, SEUL `app` écrit le fichier, et il ne garde
+                     que trois clés : jamais le message de commit, ni l'auteur, ni l'adresse du dépôt, qui
+                     partiraient dans l'image et sur le port de gestion. -->
+                <groupId>io.github.git-commit-id</groupId>
+                <artifactId>git-commit-id-maven-plugin</artifactId>
+                <configuration>
+                    <generateGitPropertiesFile>true</generateGitPropertiesFile>
+                    <generateGitPropertiesFilename>${project.build.outputDirectory}/git.properties</generateGitPropertiesFilename>
+                    <failOnNoGitDirectory>false</failOnNoGitDirectory>
+                    <!-- Les remplacements du pom racine (échappement des guillemets) CRÉAIENT les clés
+                         git.commit.message.* même filtrées par includeOnlyProperties (valeur `\"`,
+                         relevé le 2026-10-19) : retirés ici, il n'y a plus de message à échapper. -->
+                    <replacementProperties combine.self="override"/>
+                    <includeOnlyProperties>
+                        <includeOnlyProperty>^git.commit.id.abbrev$</includeOnlyProperty>
+                        <includeOnlyProperty>^git.commit.time$</includeOnlyProperty>
+                        <includeOnlyProperty>^git.branch$</includeOnlyProperty>
+                    </includeOnlyProperties>
+                </configuration>
+            </plugin>
+            <plugin>
+                <!-- ┌─ LES GARDES C7 SONT BLOQUANTES, LE RESTE DE LA SUITE PAS ENCORE ─────────┐
+                     │ backend/pom.xml laisse maven.test.failure.ignore a true tant que la      │
+                     │ suite compte des rouges (C9), et la Task Tekton passe                    │
+                     │ -Dmaven.test.failure.ignore=true quand FAIL_ON_TEST_FAILURE=false. Une   │
+                     │ garde rouge y rendait donc BUILD SUCCESS : un nouvel ecart Modulith ou   │
+                     │ une route perdue passait sans un mot (mesure au C7).                     │
+                     │                                                                          │
+                     │ Les tests marques @Tag("garde") tournent donc a part, dans l'execution   │
+                     │ `gardes`, avec testFailureIgnore ecrit EN DUR a false : une configuration│
+                     │ explicite du POM gagne sur la propriete, ligne de commande comprise.     │
+                     │ L'execution par defaut les exclut, pour qu'ils ne tournent qu'une fois.  │
+                     │                                                                          │
+                     │ Les gardes du contexte complet exigent un PostgreSQL : Docker            │
+                     │ (Testcontainers), ou GRAAL_TEST_POSTGRES_URL — le sidecar de la Task     │
+                     │ Tekton graal-maven-verify. Sans l'un ni l'autre, le build ECHOUE : une   │
+                     │ garde qui ne peut pas tourner ne passe pas en vert.                       │
+                     │                                                                          │
+                     │ Avec -Dtest=..., ajouter -Dsurefire.failIfNoSpecifiedTests=false : une   │
+                     │ des deux executions ne trouve rien a lancer.                             │
+                     └──────────────────────────────────────────────────────────────────────────┘ -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>default-test</id>
+                        <configuration>
+                            <excludedGroups>garde</excludedGroups>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>gardes</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>test</goal>
+                        </goals>
+                        <configuration>
+                            <groups>garde</groups>
+                            <testFailureIgnore>false</testFailureIgnore>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+    <!-- C8 : le profil mjml de notification/domain, a l'identique. Il travaille dans app/ :
+         package.json y est, et les gabarits sont sous app/src/main/resources/templates.
+         ./mvnw -pl app -Pmjml generate-resources (opt-in, voir la note S0 d'origine). -->
+    <profiles>
+        <profile>
+            <id>mjml</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>com.github.eirslett</groupId>
+                        <artifactId>frontend-maven-plugin</artifactId>
+                        <version>1.12.0</version>
+                        <executions>
+                            <execution>
+                                <id>install node and npm</id>
+                                <goals>
+                                    <goal>install-node-and-npm</goal>
+                                </goals>
+                                <phase>generate-resources</phase>
+                            </execution>
+                            <execution>
+                                <id>npm install</id>
+                                <goals>
+                                    <goal>npm</goal>
+                                </goals>
+                                <phase>generate-resources</phase>
+                                <configuration>
+                                    <arguments>install</arguments>
+                                    <workingDirectory>.</workingDirectory>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>register.mjml</id>
+                                <goals>
+                                    <goal>npx</goal>
+                                </goals>
+                                <phase>generate-resources</phase>
+                                <configuration>
+                                    <arguments><![CDATA[--yes mjml ./src/main/resources/templates/register.mjml -o ./src/main/resources/templates/register.html]]></arguments>
+                                    <workingDirectory>.</workingDirectory>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>welcome.mjml</id>
+                                <goals>
+                                    <goal>npx</goal>
+                                </goals>
+                                <phase>generate-resources</phase>
+                                <configuration>
+                                    <arguments><![CDATA[--yes mjml ./src/main/resources/templates/welcome.mjml -o ./src/main/resources/templates/welcome.html]]></arguments>
+                                    <workingDirectory>.</workingDirectory>
+                                </configuration>
+                            </execution>
+                        </executions>
+                        <configuration>
+                            <nodeVersion>v16.3.0</nodeVersion>
+                            <npmVersion>7.15.1</npmVersion>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>

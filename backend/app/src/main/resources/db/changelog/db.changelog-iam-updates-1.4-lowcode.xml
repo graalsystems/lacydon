@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.4-lowcode.xml">
+
+    <!-- 2026-10-06 (feat/501-sessions-templates) : la galerie de gabarits low-code (GET /templates…,
+         POST /renders…) et les actions sur un DAG (GET/POST /tasks/actions) quittent le repli 501.
+         Droits portés par le LOCATAIRE : /lowcode/read (lire la galerie et la liste des actions) et
+         /lowcode/execute (rendre un gabarit, appliquer une action). Tenant Member lit ; Tenant
+         Developer et Tenant Privileged ont /lowcode/* ; Tenant Administrator les a déjà (/*).
+         Contexte graal, additif, comme iam-updates-1.2. -->
+    <changeSet author="graal" id="update-1.4-data-permission" context="graal">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/update-1.4-data-permission.csv"
+                quotchar="'"
+                separator=";"
+                tableName="permission">
+            <column name="role_id" type="STRING"/>
+            <column name="permission" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+</databaseChangeLog>

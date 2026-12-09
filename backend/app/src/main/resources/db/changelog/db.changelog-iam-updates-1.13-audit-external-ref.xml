@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.13-audit-external-ref.xml">
+    <!-- 2026-12-05 (calcul délégué par un agent externe) : la référence externe posée au lancement d'un run
+         (`external_ref`, même valeur que s_system.run.external_ref) est écrite dans la ligne d'audit de la création,
+         pour retrouver « qui a lancé quoi, pour quelle demande » sans lire le run. Colonne NULL-able : les lignes
+         d'avant ne sont pas réécrites (la table est en ajout seul). ADDITIF, rollback vide comme le reste du
+         journal. -->
+    <changeSet author="graal" id="updates-1.13-audit_action-external-ref">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="audit_action" columnName="external_ref"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="audit_action">
+            <column name="external_ref" type="VARCHAR(256)"/>
+        </addColumn>
+        <sql endDelimiter=";">
+            CREATE INDEX IF NOT EXISTS idx_audit_action_tenant_external_ref
+                ON ${database.defaultSchemaName}.audit_action (tenant_id, external_ref, created DESC)
+                WHERE external_ref IS NOT NULL;
+        </sql>
+        <rollback>
+            <!-- Volontairement vide : un journal d'audit ne perd pas de colonne par un rollback. -->
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

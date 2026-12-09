@@ -1,0 +1,21 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-liquibase-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  liquibase.properties: |-
+    driver: org.postgresql.Driver
+    url: jdbc:postgresql://entrepot.graal-run.svc:5432/graal
+    username: graal
+    # password : LIQUIBASE_COMMAND_PASSWORD, depuis le Secret du run (jamais dans cette ConfigMap).
+
+    liquibase.showBanner: false
+    logLevel: debug
+    strict: true

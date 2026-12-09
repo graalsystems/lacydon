@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-27-connection-address.xml">
+
+    <!-- 2026-10-27 : data_connection.address, l'adresse IP épinglée d'une connexion `http` (DataConnection#address) :
+         le run la reçoit en hostAliases et en egress /32 au lieu de résoudre le nom. Nulle pour toutes les
+         connexions existantes (comportement inchangé). Colonne ADDITIVE ; rollback : la supprimer. -->
+    <changeSet author="graal" id="2026-10-27-connection-address-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="data_connection" columnName="address"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="data_connection">
+            <column name="address" type="VARCHAR(64)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="data_connection" columnName="address"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

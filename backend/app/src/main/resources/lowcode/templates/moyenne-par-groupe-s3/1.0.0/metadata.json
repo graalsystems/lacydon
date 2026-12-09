@@ -1,0 +1,47 @@
+{
+  "name": "moyenne-par-groupe-s3",
+  "version": "1.0.0",
+  "description": "Read a Parquet dataset from a bucket, compute the mean of a measure for each value of a grouping column, write the result as Parquet partitioned by that column.",
+  "parameters": [
+    {
+      "name": "bucket",
+      "type": "string",
+      "description": "Bucket that holds the input and receives the output (its keys and endpoint come from the bucket, never from the DAG).",
+      "example": "energie-demo"
+    },
+    {
+      "name": "input_path",
+      "type": "string",
+      "description": "Prefix of the Parquet dataset to read.",
+      "example": "raw/eco2mix/"
+    },
+    {
+      "name": "structure",
+      "type": "array",
+      "description": "Columns of the input, as [{\"name\": …, \"type\": …}] (types of the low-code engine: str, int32, int64, double, bool…).",
+      "example": [
+        {"name": "code_insee_region", "type": "str"},
+        {"name": "date", "type": "str"},
+        {"name": "consommation", "type": "double"}
+      ]
+    },
+    {
+      "name": "group_column",
+      "type": "string",
+      "description": "Column whose values define the groups.",
+      "example": "code_insee_region"
+    },
+    {
+      "name": "measure_column",
+      "type": "string",
+      "description": "Numeric column averaged within each group.",
+      "example": "consommation"
+    },
+    {
+      "name": "output_path",
+      "type": "string",
+      "description": "Prefix where the aggregated dataset is written (overwritten).",
+      "example": "curated/consommation_moyenne_par_region"
+    }
+  ]
+}

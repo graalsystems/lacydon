@@ -1,0 +1,215 @@
+{{- if .Values.polaris.enabled }}
+{{- /*
+  Le catalogue Iceberg REST de la plateforme (ADR 0084), dont le produit est Apache Polaris
+  (ADR 0087 : il borne l'emplacement d'une table à son namespace, ce que Lakekeeper ne faisait pas).
+  Un seul composant : Polaris porte lui-même ses droits (RBAC projeté par graal-api), sans OpenFGA
+  ni pont OPA.
+
+  Aucun Secret n'est rendu ici (règle 4) : les valeurs viennent de `graal-app-secrets` (Infisical
+  /app, posé par la plateforme hôte) et du Secret que l'opérateur Zalando génère pour le rôle `polaris`
+  (ADR 0003). Aucun ServiceAccount de plus, aucun jeton monté.
+*/ -}}
+{{- $fullname := include "graal.fullname" . }}
+{{- $p := .Values.polaris }}
+{{- $name := printf "%s-polaris" $fullname }}
+{{- $dbSecret := include "graal.dbSecretName" (dict "ctx" . "user" $p.database.user "secret" $p.database.existingSecret "what" "polaris.database.existingSecret") }}
+{{- /* L'émetteur OIDC de graal-api (ADR 0084 §2) : la MÊME chaîne côté graal-api (GRAAL_ICEBERG_OIDC_ISSUER)
+       et côté Polaris — l'`iss` des jetons doit être celui du document de découverte. */ -}}
+{{- $issuer := include "graal.icebergOidcIssuer" . }}
+{{- if and (eq .Values.trino.catalog.type "rest") (not .Values.trino.enabled) }}
+{{- fail "graal: trino.catalog.type=rest sans trino.enabled n'a pas de sens — le drapeau bascule Trino ET les runs ensemble." }}
+{{- end }}
+{{- /* Le realm est écrit dans le script d'amorce : un nom de realm Polaris, rien d'autre. */ -}}
+{{- if not (regexMatch "^[A-Za-z0-9_-]+$" (toString $p.realm)) }}
+{{- fail (printf "graal: polaris.realm vaut %q — attendu lettres, chiffres, `_` ou `-` (un realm Polaris)." $p.realm) }}
+{{- end }}
+{{- if eq (toString $p.port) (toString $p.managementPort) }}
+{{- fail "graal: polaris.port et polaris.managementPort doivent différer — le port de gestion n'est PAS publié par le Service." }}
+{{- end }}
+---
+# ┌─ POURQUOI GRAAL-API EST LE SEUL ÉMETTEUR QUE POLARIS CROIT ───────────────────────────────────┐
+# │ Un fournisseur OIDC par realm de locataire demanderait un redémarrage de Polaris à chaque     │
+# │ `POST /tenants`. graal-api vérifie le jeton Keycloak du realm du locataire, ou le jeton de    │
+# │ run, et rend un JWT ES256 (`aud=polaris`, 10 min, `sub=<locataire>~<identifiant>`, rôles      │
+# │ `PRINCIPAL_ROLE:<rôle>` dans `roles`) — ADR 0084 §2, ADR 0087 §3. Le principal doit EXISTER   │
+# │ dans Polaris : graal-api le crée dans sa projection (inconnu → 401, mesuré).                  │
+# │ Authentification EXTERNE seule : Polaris n'émet aucun jeton interne (mesuré : 501 sur         │
+# │ `/api/catalog/v1/oauth/tokens`). Un émetteur injoignable au démarrage ne bloque pas Polaris : │
+# │ Quarkus retente la découverte à la première requête (mesuré le 2026-10-23 : émetteur démarré  │
+# │ APRÈS Polaris, premier appel de `root` → 200 sans redémarrage).                               │
+# └───────────────────────────────────────────────────────────────────────────────────────────────┘
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "polaris") | nindent 4 }}
+  annotations:
+    {{- include "graal.secretAutoReload" . | nindent 4 }}
+spec:
+  replicas: {{ $p.replicaCount }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  selector:
+    matchLabels:
+      {{- include "graal.selectorLabels" (dict "ctx" . "component" "polaris") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "graal.labels" (dict "ctx" . "component" "polaris") | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Values.wiring.workloadServiceAccount }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        {{- include "graal.podSecurityContext" (dict "ctx" . "uid" $p.runAsUser "gid" $p.runAsGroup) | nindent 8 }}
+      initContainers:
+        {{- include "graal.secretPreflightFor" (dict "ctx" . "keys" $p.requiredSecretKeys "resources" $p.preflight.resources "img" $p.preflightImage "imgName" "polaris.preflightImage") | nindent 8 }}
+        # ┌─ L'AMORCE DU REALM, ET POURQUOI SON SECRET EST JETÉ ─────────────────────────────────────┐
+        # │ `bootstrap` crée le schéma (s'il manque) et le principal `root` du realm. IDEMPOTENTE :  │
+        # │ mesuré le 2026-10-23, deuxième passe « Realm 'POLARIS' is already bootstrapped;        │
+        # │ skipping », code 0 — chaque démarrage de pod la rejoue sans rien changer.              │
+        # │ Le secret de `root` est TIRÉ ici et JETÉ : l'authentification est EXTERNE seule, aucun │
+        # │ jeton interne n'est émis, ce secret n'ouvre donc rien. graal-api administre sous       │
+        # │ `root` avec un jeton qu'il signe lui-même (ADR 0087).                                  │
+        # │ Par FICHIER (`-f`), pas par `-c realm,root,<secret>` : run-java.sh de l'image journalise │
+        # │ sa ligne de commande entière (« INFO exec -a java … -c POLARIS,root,<secret> », mesuré). │
+        # │ Le fichier vit dans un emptyDir PROPRE à ce conteneur, effacé à la sortie.             │
+        # └──────────────────────────────────────────────────────────────────────────────────────────┘
+        - name: bootstrap
+          image: {{ include "graal.image" (dict "ctx" . "img" $p.adminToolImage "name" "polaris-admin-tool") }}
+          imagePullPolicy: {{ $p.adminToolImage.pullPolicy }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" . | nindent 12 }}
+          command: ["/usr/bin/bash", "-c"]
+          args:
+            - |
+              set -eu
+              umask 077
+              f=/tmp/root-credentials.yaml
+              s="$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+              printf '%s:\n  client-id: root\n  client-secret: "%s"\n' {{ $p.realm | quote }} "${s}" > "${f}"
+              unset s
+              rc=0
+              /opt/jboss/container/java/run/run-java.sh bootstrap -f "${f}" || rc=$?
+              rm -f "${f}"
+              exit "${rc}"
+          env:
+            {{- include "graal.polarisEnv" (dict "ctx" . "secret" $dbSecret) | nindent 12 }}
+          volumeMounts:
+            - { name: bootstrap-tmp, mountPath: /tmp }
+          resources:
+            {{- toYaml $p.resources | nindent 12 }}
+      containers:
+        - name: polaris
+          image: {{ include "graal.image" (dict "ctx" . "img" $p.image "name" "polaris") }}
+          imagePullPolicy: {{ $p.image.pullPolicy }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ $p.port }}
+              protocol: TCP
+            # Santé et métriques (Quarkus `/q/*`) : les sondes du kubelet seulement. Le Service ne le
+            # publie PAS, et un run ne le joint pas (sa NetworkPolicy filtre par port).
+            - name: management
+              containerPort: {{ $p.managementPort }}
+              protocol: TCP
+          env:
+            {{- include "graal.polarisEnv" (dict "ctx" . "secret" $dbSecret) | nindent 12 }}
+            - name: QUARKUS_HTTP_PORT
+              value: {{ $p.port | quote }}
+            - name: QUARKUS_MANAGEMENT_PORT
+              value: {{ $p.managementPort | quote }}
+            - name: POLARIS_REALM_CONTEXT_REALMS
+              value: {{ $p.realm | quote }}
+            # Journal sur stdout SEUL (deploy/CLAUDE.md, règle 3) : l'amont écrit aussi
+            # ./logs/polaris.log, dans un rootfs en lecture seule.
+            - name: QUARKUS_LOG_FILE_ENABLED
+              value: "false"
+            # Le compte RGW DÉDIÉ de Polaris : celui avec lequel il fait AssumeRole sur le STS du RGW
+            # pour VENDRE des identifiants bornés à la table (ADR 0087, besoin 1). Le rôle STS du bucket
+            # doit faire confiance à ce compte (geste RGW, hors git).
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: POLARIS_S3_ACCESS_KEY_ID }
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef: { name: {{ include "graal.appSecretsName" . }}, key: POLARIS_S3_SECRET_ACCESS_KEY }
+            - name: AWS_REGION
+              value: {{ $p.storage.region | default .Values.trino.catalog.s3Region | default "us-east-1" | quote }}
+            # Authentification EXTERNE seule (voir l'encadré) ; noms et valeurs mesurés le 2026-10-23,
+            # dev/k3d/catalogue-alternatives/sonde.sh, cas polaris-prod.
+            - name: POLARIS_AUTHENTICATION_TYPE
+              value: external
+            - name: QUARKUS_OIDC_TENANT_ENABLED
+              value: "true"
+            - name: QUARKUS_OIDC_AUTH_SERVER_URL
+              value: {{ $issuer | quote }}
+            - name: QUARKUS_OIDC_CLIENT_ID
+              value: polaris
+            - name: QUARKUS_OIDC_APPLICATION_TYPE
+              value: service
+            - name: QUARKUS_OIDC_TOKEN_AUDIENCE
+              value: polaris
+            - name: QUARKUS_OIDC_ROLES_ROLE_CLAIM_PATH
+              value: roles
+            - name: POLARIS_OIDC_PRINCIPAL_MAPPER_NAME_CLAIM_PATH
+              value: sub
+          {{- if .Values.probes.enabled }}
+          # Quarkus SmallRye Health, sur le port de gestion (chemins du chart amont 1.8.0 pour ready et
+          # live). Démarrage mesuré à 18 s hors limite de CPU ; 36 × 5 s laissent la marge d'une JVM
+          # sous 1 CPU. `ready` vérifie la base ; `live` ne regarde aucune dépendance.
+          startupProbe:
+            httpGet: { path: /q/health/started, port: management }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /q/health/ready, port: management }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /q/health/live, port: management }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          {{- end }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          resources:
+            {{- toYaml $p.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: bootstrap-tmp
+          emptyDir:
+            sizeLimit: 16Mi
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+# INTERNE : aucun VirtualServer, aucun Ingress (ADR 0084 §1 : personne d'autre que graal-api n'écrit
+# de grant). Clients : graal-api, Trino (namespace `graal`) et les runs (`graal-run`, par la
+# NetworkPolicy de run et la baseline de la plateforme). Le port `http` SEUL : le port de gestion
+# (santé, métriques) n'est pas publié.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "polaris") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ $p.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "graal.selectorLabels" (dict "ctx" . "component" "polaris") | nindent 4 }}
+{{- end }}

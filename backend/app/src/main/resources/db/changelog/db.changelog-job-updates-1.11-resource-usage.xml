@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.11-resource-usage.xml">
+
+    <!-- 2026-10-10, F9.x (lot L03) : l'usage CPU et mémoire des pods de graal-run, relevé par
+         graal-api sur l'API metrics.k8s.io (ResourceUsageSampler, réplique leader seule) et lu par
+         les opérations metrics du contrat (run, job, projet, locataire, espace, endpoint). Une ligne
+         par pod et par relevé ; `at` est arrondi au pas du relevé, la clé primaire rend un second
+         relevé du même pas inoffensif. Purgée au-delà de graal.metrics.retention. timestamptz
+         d'emblée (ADR 0031). Additive. -->
+    <changeSet author="graal" id="updates-1.11-resource-usage-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="resource_usage"/>
+            </not>
+        </preConditions>
+        <createTable tableName="resource_usage">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- run | workspace | endpoint -->
+            <column name="scope_type" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="scope_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)"/>
+            <column name="job_id" type="VARCHAR(255)"/>
+            <column name="pod" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="at" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="cpu_millicores" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="memory_bytes" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="resource_usage" columnNames="tenant_id, scope_type, scope_id, pod, at"
+                       constraintName="pk_resource_usage"/>
+        <createIndex tableName="resource_usage" indexName="ix_resource_usage_scope">
+            <column name="tenant_id"/>
+            <column name="scope_type"/>
+            <column name="scope_id"/>
+            <column name="at"/>
+        </createIndex>
+        <createIndex tableName="resource_usage" indexName="ix_resource_usage_project">
+            <column name="tenant_id"/>
+            <column name="project_id"/>
+            <column name="at"/>
+        </createIndex>
+        <createIndex tableName="resource_usage" indexName="ix_resource_usage_job">
+            <column name="tenant_id"/>
+            <column name="job_id"/>
+            <column name="at"/>
+        </createIndex>
+        <createIndex tableName="resource_usage" indexName="ix_resource_usage_at">
+            <column name="at"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

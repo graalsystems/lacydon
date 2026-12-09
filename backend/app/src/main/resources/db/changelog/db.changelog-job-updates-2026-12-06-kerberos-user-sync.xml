@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-06-kerberos-user-sync.xml">
+
+    <!-- 2026-12-06, lot DK1 (ADR 0125) : les principaux d'utilisateur du KDC géré créés D'AVANCE pour les personnes du
+         locataire, révoqués à leur désactivation et rétablis à leur réactivation.
+         `retired_reason` : pourquoi un principal d'utilisateur est révoqué — `admin` (le DELETE de l'administrateur),
+         `directory` (personne désactivée, verrouillée ou retirée dans graal : rétabli à sa réactivation), `deleted`
+         (compte disparu de Keycloak). NULL pour un principal actif, et pour un principal révoqué AVANT ce lot : lu comme
+         `admin` (jamais rétabli automatiquement).
+         `users_synced_at` : la fin du dernier tour de synchronisation des utilisateurs avec ce KDC.
+         Colonnes ADDITIVES, nulles par défaut : aucune ligne existante ne change. Rollback : les retirer. -->
+    <changeSet author="graal" id="updates-2026-12-06-kerberos-user-sync-columns">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="kerberos_principal" columnName="retired_reason"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="kerberos_principal">
+            <column name="retired_reason" type="VARCHAR(16)"/>
+        </addColumn>
+        <addColumn tableName="kerberos_kdc">
+            <column name="users_synced_at" type="TIMESTAMPTZ"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="kerberos_kdc" columnName="users_synced_at"/>
+            <dropColumn tableName="kerberos_principal" columnName="retired_reason"/>
+        </rollback>
+    </changeSet>
+
+    <!-- Les personnes qu'un KDC ne publie PAS (nom pris par un autre `sub`, nom invalide, plafond de 500), une ligne par
+         (KDC, `sub`), remplacées à chaque tour par le leader et lues par l'administrateur (GET /kerberos/kdc). Supprimées
+         avec le KDC. Table ADDITIVE. Rollback : la supprimer. -->
+    <changeSet author="graal" id="updates-2026-12-06-kerberos-user-issue">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="kerberos_user_issue"/>
+            </not>
+        </preConditions>
+        <createTable tableName="kerberos_user_issue">
+            <column name="kdc_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_subject" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(64)"/>
+            <column name="reason" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="since" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="kerberos_user_issue" columnNames="kdc_id, user_subject" constraintName="pk_kerberos_user_issue"/>
+        <rollback>
+            <dropTable tableName="kerberos_user_issue"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

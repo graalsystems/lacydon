@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-0.4-data.xml">
+
+    <!-- Quota -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.4-data-quota">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/updates-0.4-data-quota.csv"
+                quotchar="'"
+                separator=";"
+                tableName="quota">
+            <column name="tenant_id" type="STRING"/>
+            <column name="key" type="STRING"/>
+            <column name="level" type="STRING"/>
+            <column name="scope" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="sku" type="STRING"/>
+            <column name="limit" type="NUMERIC"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Style -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.4-data-style">
+        <validCheckSum>ANY</validCheckSum>
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.style</sqlCheck>
+        </preConditions>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/init-data-style.csv"
+                quotchar="'"
+                separator=";"
+                tableName="style">
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+
+    <!-- Style -->
+    <changeSet author="Bassirou KA" id="updates-0.4-data-bucket">
+        <validCheckSum>ANY</validCheckSum>
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.bucket</sqlCheck>
+        </preConditions>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/init-data-bucket.csv"
+                quotchar="'"
+                separator=";"
+                tableName="style">
+            <column name="tenant_id" type="STRING"/>
+            <column name="infrastructure_id" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="max_size" type="NUMBER"/>
+            <column name="max_object" type="NUMBER"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Add scope for bucket -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.4-bucket-1-table-scope">
+        <validCheckSum>ANY</validCheckSum>
+        <addColumn tableName="bucket">
+            <column name="scope" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="bucket">
+            <column name="scope" value="user"/>
+        </update>
+        <addNotNullConstraint tableName="bucket" columnName="scope" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <!-- Add locked for bucket -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.4-bucket-2-table-locked">
+        <validCheckSum>ANY</validCheckSum>
+        <addColumn tableName="bucket">
+            <column name="locked" type="BOOLEAN">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="bucket">
+            <column name="locked" value="false"/>
+        </update>
+        <addNotNullConstraint tableName="bucket" columnName="locked" columnDataType="BOOLEAN"/>
+    </changeSet>
+
+</databaseChangeLog>

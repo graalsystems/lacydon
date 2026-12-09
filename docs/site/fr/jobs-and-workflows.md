@@ -1,0 +1,117 @@
+---
+title: Jobs et workflows
+description: Les types de job, les runs et leurs logs, les workflows en graphe, la planification cron et les déclencheurs sur événement.
+---
+
+Un job s'exécute sans que personne soit devant l'écran : il se planifie, se déclenche sur un
+événement et se suit après coup. Cette page décrit les types de job, les runs et les workflows de graal
+Data Platform.
+
+## Les types de job
+
+Chaque job a un **type**, qui décide de ce qu'il exécute et de l'image dans laquelle il tourne.
+
+| Type      | Ce qu'il exécute                                                        | Image                                                                             |
+| --------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `python`  | un script ou un paquet Python, dépendances installées au démarrage      | `python`                                                                          |
+| `bash`    | une commande shell, pour les tâches d'exploitation                      | `toolbox`                                                                         |
+| `spark`   | un traitement Spark (`spark-submit`), dimensionné par type d'instance   | `spark-py`                                                                        |
+| `lowcode` | un graphe de l'[éditeur low-code](/platform/pipelines), traduit en code | `python` ou `spark-py`, selon la traduction ; le code arrive par l'init `lowcode` |
+
+Le contrat porte aussi des types spécialisés, chacun servi par sa propre image d'exécution :
+`docker`, `dbt`, `dask`, `ray` et `flink` ; pour l'apprentissage automatique, `tensorflow`,
+`pytorch`, `xgboost` et `mxnet` ; `knime` et `airflow` ; `sql` et `notebook` ; `dlt` et `dbmate` ; la
+famille Hadoop (`hive`, `apachesqoop`, `apachehadoop`, `apachemapreduce`) et celle de la sortie
+d'Hadoop (`hadoop-assess`, `hdfs-copy`, `iceberg-migration`, `compare`) ; le flux et la JVM (`beam`,
+`pulsar`, `kafka-mirror`, `spring-batch`, `spring-cloud-data-flow`, `akka-data-pipeline`) ; et `sas`,
+des programmes SAS exécutés par un interpréteur qui ne demande pas de licence SAS. Un type dont l'image n'est pas configurée sur votre
+installation répond `501 feature_disabled` (voir [images de runtime](/docs/data-platform/runtime-images)).
+
+La création d'un job, pas à pas et en commandes, est dans le
+[démarrage rapide](/docs/data-platform/quickstart).
+
+## Un run, et ce qu'on en voit
+
+Un job lancé produit un **run**. Pendant son exécution, quatre choses sont lisibles :
+
+- **les logs**, paginés par curseur — la console les suit en direct, un client d'API les rejoue
+  depuis n'importe quel point ;
+- **les événements**, horodatés : mise en file, démarrage, étape, fin ;
+- **les métriques** du conteneur ;
+- **les fichiers** produits, dans le bucket du projet.
+
+Un run porte un statut (`en file`, `en attente`, `en cours`, `réussi`, `échec`, `annulé`,
+`nouvelle tentative`, `ignoré`) et une durée. C'est ce que montre la liste des jobs. L'API rend le
+statut de fin d'un run sous la forme `complete`, `failed` ou `killed` ; la console l'affiche
+« réussi », « échec » ou « annulé ».
+
+Un job porte aussi son **délai maximal** (`timeout_seconds`) et son **nombre de reprises**
+(`max_retries`) : un run qui échoue est relancé automatiquement jusqu'à ce nombre.
+
+## Workflows et planification
+
+Un **workflow** enchaîne des étapes en graphe, les dépendances sont des arêtes. Une étape est un job,
+un script, un sous-workflow, un appel HTTP, une attente, une condition, une validation humaine, un
+agent, une inférence, une opération de catalogue… (14 types, avec le début et la fin). Une étape en échec arrête la branche qui en dépend sans emporter les autres. Chaque étape
+porte ses propres reprises : `retries` (de 0 à 10 nouvelles tentatives) et `retry_delay_seconds` (le
+délai avant une nouvelle tentative, 10 secondes par défaut, 24 heures au plus). Chaque tentative est
+un nouveau run du job, qui reçoit son numéro dans la variable `GRAAL_ATTEMPT`.
+
+Un workflow ou un job se déclenche :
+
+- **à la main**, depuis la console, l'API ou un agent ;
+- **par une planification cron** standard — sur un job, elle se pose par JSON Patch sur le champ
+  `schedule` (exemple sur la page [API REST](/docs/data-platform/api)) ;
+- **sur un événement** : l'arrivée d'un fichier, la fin d'un autre workflow, ou l'appel d'un webhook
+  signé.
+
+Les **backfills** rejouent un job ou un workflow planifié sur une plage de dates passées, de 1 à 5
+exécutions à la fois ; chaque run reçoit la date logique qu'il traite dans la variable
+`GRAAL_LOGICAL_DATE`, et un backfill en cours peut être annulé.
+
+Les **alertes** préviennent par courriel ou par webhook quand un run échoue.
+
+## Un workflow, en entier
+
+Un workflow s'écrit en JSON (`POST /projects/{projectId}/workflows`, type de média `workflow`, ou
+`graalctl workflows create --project <id> -f workflow.json`) :
+
+```json
+{
+  "name": "pipeline-quotidien",
+  "identity_id": "<IDENTITY_ID>",
+  "tasks": [
+    { "type": "start", "name": "start" },
+    { "type": "job", "name": "ingest", "depends": ["start"], "ref": "<JOB_INGEST>",
+      "retries": 3, "retry_delay_seconds": 120 },
+    { "type": "job", "name": "aggregate", "depends": ["ingest"], "ref": "<JOB_AGGREGATE>",
+      "success_condition": "results.rows > 0" },
+    { "type": "job", "name": "cleanup", "depends": ["aggregate"], "ref": "<JOB_CLEANUP>",
+      "trigger_rule": "all_done" },
+    { "type": "end", "name": "end", "depends": ["cleanup"] }
+  ],
+  "schedule": { "type": "cron", "cron_expression": "0 6 * * *", "timezone": "Europe/Paris",
+                "infrastructure_id": "<INFRA_ID>", "catch_up": "last" }
+}
+```
+
+- `ingest` est retentée jusqu'à trois fois, deux minutes après chaque échec ;
+- `aggregate` ne réussit que si son run publie `GRAAL_RUN_RESULTS {"rows": …}` avec un nombre
+  positif ;
+- `cleanup` part quoi qu'il arrive (`all_done`), mais le run du workflow reste en échec si une
+  étape a échoué ;
+- un workflow planifié par cron nomme son `infrastructure_id` (sinon `400 WORKFLOW_INVALID`), et
+  `catch_up` dit quoi faire des échéances manquées pendant un arrêt du planificateur.
+
+Des parcours complets, commandes et sorties attendues comprises :
+[un pipeline planifié](/docs/data-platform/guides/scheduled-pipeline),
+[déclencheurs et backfills](/docs/data-platform/guides/event-triggers-and-backfills),
+[un job Spark](/docs/data-platform/guides/spark-job), [un pipeline Beam](/docs/data-platform/guides/beam-pipeline),
+[un projet dbt](/docs/data-platform/guides/dbt-project),
+[comprendre un run en échec](/docs/data-platform/guides/debug-failed-run).
+
+## Pour aller plus loin
+
+- [Orchestration](/platform/orchestration), la page du site
+- [Images de runtime](/docs/data-platform/runtime-images)
+- [API REST](/docs/data-platform/api)

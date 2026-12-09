@@ -1,0 +1,80 @@
+<!-- Corpus de test (ADR 0105, H5), écrit pour graal sur le modèle des exemples d'Apache Oozie (examples/apps, Apache
+     License 2.0) : mêmes éléments et mêmes espaces de noms, contenu propre à graal. -->
+<workflow-app xmlns="uri:oozie:workflow:0.5" name="ventes-quotidien">
+    <global>
+        <job-tracker>${jobTracker}</job-tracker>
+        <name-node>${nameNode}</name-node>
+    </global>
+    <start to="debut"/>
+    <fork name="debut">
+        <path start="agregat"/>
+        <path start="nettoyage"/>
+    </fork>
+    <action name="agregat">
+        <spark xmlns="uri:oozie:spark-action:0.2">
+            <master>yarn</master>
+            <name>agregat</name>
+            <class>fr.exemple.Agregat</class>
+            <jar>${nameNode}/apps/ventes/lib/ventes-spark.jar</jar>
+            <spark-opts>--executor-memory 4g --conf spark.sql.shuffle.partitions=64</spark-opts>
+            <arg>${jour}</arg>
+            <arg>${nameNode}/data/ventes/brut</arg>
+        </spark>
+        <ok to="fin-paralleles"/>
+        <error to="echec"/>
+    </action>
+    <action name="nettoyage">
+        <pig>
+            <script>nettoyage.pig</script>
+        </pig>
+        <ok to="fin-paralleles"/>
+        <error to="echec"/>
+    </action>
+    <join name="fin-paralleles" to="chargement"/>
+    <action name="chargement">
+        <hive xmlns="uri:oozie:hive-action:0.5">
+            <script>chargement.hql</script>
+            <param>JOUR=${jour}</param>
+        </hive>
+        <ok to="choix"/>
+        <error to="echec"/>
+    </action>
+    <decision name="choix">
+        <switch>
+            <case to="export-complet">${wf:conf('complet') eq 'oui'}</case>
+            <default to="export"/>
+        </switch>
+    </decision>
+    <action name="export">
+        <sqoop xmlns="uri:oozie:sqoop-action:0.4">
+            <arg>export</arg>
+            <arg>--connect</arg>
+            <arg>jdbc:postgresql://entrepot:5432/ventes</arg>
+            <arg>--table</arg>
+            <arg>ventes_jour</arg>
+            <arg>--export-dir</arg>
+            <arg>${nameNode}/data/ventes/jour/${jour}</arg>
+        </sqoop>
+        <ok to="rapport"/>
+        <error to="echec"/>
+    </action>
+    <action name="export-complet">
+        <java>
+            <main-class>fr.exemple.ExportComplet</main-class>
+        </java>
+        <ok to="fin"/>
+        <error to="echec"/>
+    </action>
+    <action name="rapport">
+        <java>
+            <main-class>fr.exemple.Rapport</main-class>
+            <arg>${jour}</arg>
+        </java>
+        <ok to="fin"/>
+        <error to="echec"/>
+    </action>
+    <kill name="echec">
+        <message>Échec : ${wf:errorMessage(wf:lastErrorNode())}</message>
+    </kill>
+    <end name="fin"/>
+</workflow-app>

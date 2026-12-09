@@ -1,0 +1,26 @@
+{{- if eq (include "graal.ingressKind" .) "virtualserver" }}
+---
+# UN SEUL hôte public pour la console ET l'API, et c'est un choix (ADR 0006) :
+# l'image de la console a `GRAAL_API_URL=/api/v1` par défaut, donc le navigateur
+# appelle l'API en MÊME ORIGINE. Cela supprime d'un coup CORS côté backend, le
+# préflight OPTIONS sur chaque requête, et l'élargissement de `connect-src` dans
+# la CSP que l'image pose elle-même.
+#
+# Si la plateforme hôte réserve certains domaines (règle d'admission), le domaine
+# de graal ne doit pas en faire partie. L'Issuer est le NAMESPACÉ `graal-issuer`
+# rendu par le socle du locataire — un ClusterIssuer peut y être refusé.
+apiVersion: k8s.nginx.org/v1
+kind: VirtualServer
+metadata:
+  name: {{ include "graal.fullname" . }}-app-ingress
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "app") | nindent 4 }}
+spec:
+  host: {{ include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host) }}
+  {{- include "graal.vsTls" (dict "ctx" . "component" "app") | trim | nindent 2 }}
+  {{- /* Routes propres à l'hôte de la plateforme (relais d'images, ADR 0099) : marqueur retiré aussitôt. */ -}}
+  {{- $_ := set . "graalPlatformHost" true }}
+  {{- include "graal.appVsUpstreamsRoutes" . | nindent 2 }}
+  {{- $_ := unset . "graalPlatformHost" }}
+{{- end }}

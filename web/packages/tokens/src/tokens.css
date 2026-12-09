@@ -1,0 +1,309 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * @graal/tokens — source unique des design tokens (console, site, thème Keycloak).
+ *
+ * Tailwind 4 « CSS-first » : les blocs @theme génèrent les utilitaires
+ * (bg-background, text-muted-foreground, border-border, bg-signal, bg-agent-subtle…).
+ *
+ * Direction « Graphite », passe « console d'orchestration » (demande de Vincent du 2026-09-30) :
+ * quasi-noir légèrement froid, surfaces à peine plus claires, bordures de 1 px peu contrastées,
+ * UN seul accent — indigo — pour les actions primaires, le focus, la sélection et l'état actif ;
+ * statuts en pastilles colorées par état ; fuchsia réservé aux agents. Un seul thème, `graal`,
+ * en deux modes :
+ * - les valeurs SOMBRES sont les défauts `@theme static` (le mode par défaut) ;
+ * - le clair est le bloc [data-mode="light"], qui REDÉCLARE chaque token — src/contrast.test.ts
+ *   refuse un token sombre absent du clair : un oubli ne peut plus hériter en silence.
+ * `data-theme` reste le point d'entrée d'une marque blanche par locataire : un thème de plus se
+ * pose en [data-theme="x"] et [data-theme="x"][data-mode="light"], sans toucher aux défauts.
+ *
+ * Règles :
+ * - aucune couleur en dur hors de ce paquet (`pnpm -C web lint` : ESLint + scripts/check-color-literals.mjs) ;
+ * - « primary » = l'accent indigo (bouton principal, liens) ; « accent » garde le sens shadcn
+ *   (surbrillance neutre) ;
+ * - « signal » = le MÊME indigo, sous le nom historique de la famille « vivante » : focus (`ring`),
+ *   sélection, état actif. Jamais un statut : warning est ORANGE, scheduled est AMBRE ;
+ * - « agent » (fuchsia) est réservé aux éléments agents IA / MCP — assez loin de l'indigo (Δh ≈ 40°)
+ *   pour ne jamais passer pour une action ;
+ * - statuts : info (bleu) = en cours, success = terminé, danger = échec, warning = nouvelle
+ *   tentative, scheduled (ambre) = planifié / en file, neutre = annulé / ignoré ;
+ * - `*-subtle` = color-mix(in oklab, <teinte> 14 %, fond), opaque. En OKLAB et pas en oklch :
+ *   en oklch, la teinte s'interpolerait vers celle du fond (285°, quasi achromatique) et tous
+ *   les fonds teintés viraient au gris bleuté ;
+ * - toute modification passe par src/contrast.test.ts (gamut, WCAG AA, parité sombre/clair)
+ *   et met à jour CONTRAST.md (`pnpm -C web/packages/tokens exec vitest run -u`).
+ */
+
+@custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
+
+@theme static {
+  --color-*: initial;
+  /* Seules les deux familles du produit existent : `font-serif` n'engendre plus aucune classe. */
+  --font-*: initial;
+
+  /* — Neutres (sombre) : quasi-noir froid (teinte 264°, chroma ≤ 0.016), surfaces par petits pas — */
+  --color-background: oklch(0.16 0.006 264); /* #0C0D10 */
+  --color-surface-1: oklch(0.185 0.008 264); /* #111316 */
+  --color-surface-2: oklch(0.215 0.009 264); /* #17191E */
+  --color-surface-3: oklch(0.25 0.011 264); /* #1F2227 */
+  --color-border: oklch(0.275 0.01 264); /* #25282D — 1 px, à peine visible */
+  --color-input: oklch(0.5 0.016 264); /* #5F636D — bordure de champ, 3:1 */
+  --color-foreground: oklch(0.95 0.004 264); /* #EEEFF2 */
+  --color-muted-foreground: oklch(0.72 0.014 264); /* #A0A5AE */
+  --color-subtle-foreground: oklch(0.56 0.014 264); /* #6F747C — placeholders seulement */
+  --color-popover: var(--color-surface-2);
+  /* Barre latérale : un cran SOUS le fond, la navigation recule derrière le contenu. */
+  --color-sidebar: oklch(0.14 0.006 264); /* #08090C */
+
+  /* — Accent unique : indigo. Aplat pour le bouton principal, texte clair pour liens et focus — */
+  --color-signal: oklch(0.56 0.19 281); /* #665EDF */
+  --color-signal-foreground: oklch(1 0 0);
+  --color-signal-text: oklch(0.79 0.105 281); /* #AEB3FD */
+  --color-signal-subtle: color-mix(in oklab, var(--color-signal) 20%, var(--color-background));
+  --color-ring: var(--color-signal-text);
+
+  /* — Primaire = l'accent (un seul accent dans toute la console) — */
+  --color-primary: var(--color-signal);
+  --color-primary-foreground: var(--color-signal-foreground);
+  --color-primary-text: var(--color-signal-text);
+  --color-primary-subtle: var(--color-signal-subtle);
+
+  /* — Agent (IA / MCP) — */
+  --color-agent: oklch(0.76 0.15 322); /* #DD8FE9 */
+  --color-agent-foreground: var(--color-background);
+  --color-agent-text: var(--color-agent);
+  --color-agent-subtle: color-mix(in oklab, var(--color-agent) 14%, var(--color-background));
+
+  /* — Statuts (sombre). *-text = texte sur fond neutre, *-subtle = fond teinté de badge — */
+  --color-success: oklch(0.773 0.153 163.2); /* #34D399 */
+  --color-success-text: var(--color-success);
+  --color-success-subtle: color-mix(in oklab, var(--color-success) 14%, var(--color-background));
+  --color-info: oklch(0.714 0.143 254.6); /* #60A5FA */
+  --color-info-text: var(--color-info);
+  --color-info-subtle: color-mix(in oklab, var(--color-info) 14%, var(--color-background));
+  --color-warning: oklch(0.785 0.154 60.7); /* #FF9F43 */
+  --color-warning-text: var(--color-warning);
+  --color-warning-subtle: color-mix(in oklab, var(--color-warning) 14%, var(--color-background));
+  --color-danger: oklch(0.7 0.191 23.4); /* #FF6363 */
+  --color-danger-text: var(--color-danger);
+  --color-danger-subtle: color-mix(in oklab, var(--color-danger) 14%, var(--color-background));
+  --color-danger-foreground: var(--color-background);
+  /* Planifié / en file : ambre, distinct du warning orange (Δh ≈ 25°) ET de son icône (horloge). */
+  --color-scheduled: oklch(0.84 0.14 85); /* #F4C352 */
+  --color-scheduled-text: var(--color-scheduled);
+  --color-scheduled-subtle: color-mix(in oklab, var(--color-scheduled) 14%, var(--color-background));
+
+  /*
+   * — Séries de graphiques (DA-6). Palette PROPRE, découplée des statuts : l'ancienne série
+   * (signal, info, agent, success, warning) confondait bleu et violet sous deutéranopie
+   * (ΔE 0,3). Familles d'Okabe–Ito (bleu, pourpre rougeâtre, orange, vert bleuté) derrière le
+   * lime ; pas de violet ni de fuchsia (l'accent et les agents). Tenu par src/contrast.test.ts : ≥ 3:1 sur
+   * background, surface-1 et surface-2 (WCAG 1.4.11), ΔE OKLab × 100 ≥ 10 entre TOUTES les
+   * paires en vision normale, deutéranopie, protanopie et tritanopie (Machado 2009). La couleur
+   * n'est jamais seule : forme de repère, tirets et libellés directs (WCAG 1.4.1). —
+   */
+  /* Le lime de Graphite reste la première série : l'accent indigo serait trop proche de chart-2. */
+  --color-chart-1: oklch(0.899 0.201 123.1); /* #C5F23E */
+  --color-chart-2: oklch(0.62 0.19 258); /* #3082F6 */
+  --color-chart-3: oklch(0.64 0.24 349); /* #EC30A3 */
+  --color-chart-4: oklch(0.76 0.16 58); /* #FB9437 */
+  --color-chart-5: oklch(0.8 0.12 190); /* #47D6CF */
+
+  /* — Palette ANSI du LogViewer (sombre). Gris ramenés à la teinte froide des neutres (286°). — */
+  --color-ansi-black: oklch(0.6 0.008 286);
+  --color-ansi-red: oklch(0.7 0.18 25);
+  --color-ansi-green: oklch(0.76 0.15 155);
+  --color-ansi-yellow: oklch(0.84 0.14 92);
+  --color-ansi-blue: oklch(0.72 0.125 245);
+  --color-ansi-magenta: oklch(0.74 0.16 330);
+  --color-ansi-cyan: oklch(0.8 0.11 200);
+  --color-ansi-white: oklch(0.88 0.005 286);
+  --color-ansi-bright-black: oklch(0.68 0.008 286);
+  --color-ansi-bright-red: oklch(0.77 0.135 25);
+  --color-ansi-bright-green: oklch(0.84 0.14 155);
+  --color-ansi-bright-yellow: oklch(0.91 0.13 97);
+  --color-ansi-bright-blue: oklch(0.8 0.108 245);
+  --color-ansi-bright-magenta: oklch(0.82 0.13 330);
+  --color-ansi-bright-cyan: oklch(0.88 0.1 200);
+  --color-ansi-bright-white: oklch(0.985 0 0);
+
+  /* — Élévation : en sombre, AUCUNE ombre portée — bordure de 1 px et liseré haut à peine visible — */
+  --color-highlight: oklch(1 0 0 / 0.04);
+  --color-shadow: oklch(0 0 0 / 0);
+  --color-shadow-soft: oklch(0 0 0 / 0);
+  --color-overlay: oklch(0.1 0.003 285.8 / 0.72);
+
+  /* — Typographie (polices auto-hébergées, voir fonts.css) : Geist pour l'interface, Geist Mono pour
+     les identifiants, horodatages, durées, JSON. La hiérarchie passe par la graisse et le gris. — */
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --text-2xs: 11px;
+  --text-2xs--line-height: 16px;
+  --text-table: 13px;
+  --text-table--line-height: 20px;
+  --text-control: 13px;
+  --text-control--line-height: 20px;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  /* En-têtes de tableau et libellés de section : petites capitales espacées, en texte secondaire. */
+  --text-caption: 11px;
+  --text-caption--line-height: 16px;
+  --text-caption--letter-spacing: 0.06em;
+  --text-caption--font-weight: 500;
+
+  /* — Rayons : 6 px contrôles, 8 px cartes/dialogues (coins à peine arrondis), pastilles en rounded-full.
+     Échelle alignée sur le style shadcn « nova » : rounded-lg = contrôles, rounded-xl = cartes/dialogues. — */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 5px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 10px;
+  --radius-control: 6px;
+  --radius-card: 8px;
+
+  /* — Ombres : une seule définition, les couleurs changent avec le mode
+     (Tailwind inline ces valeurs dans les utilitaires : ne pas les surcharger par mode). — */
+  --shadow-xs: 0 0 0 0 transparent;
+  --shadow-sm: inset 0 1px 0 0 var(--color-highlight), 0 1px 2px 0 var(--color-shadow-soft);
+  --shadow-md: inset 0 1px 0 0 var(--color-highlight), 0 8px 24px -8px var(--color-shadow);
+  --shadow-lg: inset 0 1px 0 0 var(--color-highlight), 0 24px 48px -12px var(--color-shadow);
+
+  /* — Mouvement : 120–180 ms ease-out ; ressorts pour les panneaux (motion.ts) — */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: var(--ease-out);
+  --duration-fast: 120ms;
+  --duration-base: 150ms;
+  --duration-slow: 180ms;
+  --animate-pulse-dot: pulse-dot 1.6s var(--ease-out) infinite;
+
+  @keyframes pulse-dot {
+    0% {
+      transform: scale(1);
+      opacity: 0.65;
+    }
+    80%,
+    100% {
+      transform: scale(2.6);
+      opacity: 0;
+    }
+  }
+}
+
+/* Alias shadcn/ui → tokens graal (résolus directement, sans variable intermédiaire). */
+@theme inline {
+  --color-card: var(--color-surface-1);
+  --color-card-foreground: var(--color-foreground);
+  --color-popover-foreground: var(--color-foreground);
+  --color-secondary: var(--color-surface-2);
+  --color-secondary-foreground: var(--color-foreground);
+  --color-muted: var(--color-surface-2);
+  --color-accent: var(--color-surface-3);
+  --color-accent-foreground: var(--color-foreground);
+  --color-destructive: var(--color-danger);
+  --color-destructive-foreground: var(--color-danger-foreground);
+  --color-sidebar-foreground: var(--color-muted-foreground);
+  --color-sidebar-primary: var(--color-primary);
+  --color-sidebar-primary-foreground: var(--color-primary-foreground);
+  --color-sidebar-accent: var(--color-surface-3);
+  --color-sidebar-accent-foreground: var(--color-foreground);
+  --color-sidebar-border: var(--color-border);
+  --color-sidebar-ring: var(--color-ring);
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+    /* Rayon de base attendu par certains composants shadcn (calc(var(--radius) - …)). */
+    --radius: 6px;
+  }
+
+  /*
+   * — Mode clair. Chaque token des défauts est redéclaré ici, dérivés compris (`var()`,
+   * `color-mix()`) : ils sont ainsi recalculés sur l'élément qui porte `data-mode`, où qu'il soit.
+   * Aucune exception depuis la passe du 2026-09-30 : l'aplat indigo fonce lui aussi en clair. —
+   */
+  [data-mode="light"] {
+    color-scheme: light;
+    --color-background: oklch(0.99 0.002 264); /* #FBFCFD */
+    --color-surface-1: oklch(1 0 0); /* #FFFFFF */
+    --color-surface-2: oklch(0.967 0.004 264); /* #F3F4F7 */
+    --color-surface-3: oklch(0.938 0.006 264); /* #EAECEF */
+    --color-border: oklch(0.91 0.006 264); /* #E1E3E7 */
+    --color-input: oklch(0.65 0.014 264); /* #8B9099 — bordure de champ, 3:1 */
+    --color-foreground: oklch(0.2 0.015 264); /* #13161D */
+    --color-muted-foreground: oklch(0.48 0.018 264); /* #585E68 */
+    --color-subtle-foreground: oklch(0.63 0.014 264); /* 3:1 sur surface-2 */
+    --color-popover: var(--color-surface-1);
+    --color-sidebar: oklch(0.967 0.004 264); /* = surface-2 : la navigation recule, le contenu est blanc */
+
+    --color-signal: oklch(0.51 0.2 281); /* #594BD3 */
+    --color-signal-foreground: oklch(1 0 0);
+    --color-signal-text: oklch(0.5 0.2 281); /* #5648D0 */
+    /* 10 % en clair : à 20 %, le fond de sélection alourdissait les lignes (comme DA-3 pour les neutres). */
+    --color-signal-subtle: color-mix(in oklab, var(--color-signal) 10%, var(--color-background));
+    --color-ring: var(--color-signal);
+
+    --color-primary: var(--color-signal);
+    --color-primary-foreground: var(--color-signal-foreground);
+    --color-primary-text: var(--color-signal-text);
+    --color-primary-subtle: var(--color-signal-subtle);
+
+    --color-agent: oklch(0.5 0.2 325); /* #9827A0 */
+    --color-agent-foreground: oklch(1 0 0);
+    --color-agent-text: var(--color-agent);
+    --color-agent-subtle: color-mix(in oklab, var(--color-agent) 14%, var(--color-background));
+
+    /* Statuts (clair). Deux `-text` foncent d'un cran : sur leur fond teinté à 14 %, #047857 et
+       #B04A00 faisaient 4,33 et 4,34:1, sous les 4,5 d'un badge. */
+    --color-success: oklch(0.508 0.105 165.6); /* #047857 */
+    --color-success-text: oklch(0.494 0.103 165.6); /* #007453 */
+    --color-success-subtle: color-mix(in oklab, var(--color-success) 14%, var(--color-background));
+    --color-info: oklch(0.511 0.169 256.2); /* #0B63C4 */
+    --color-info-text: var(--color-info);
+    --color-info-subtle: color-mix(in oklab, var(--color-info) 14%, var(--color-background));
+    --color-warning: oklch(0.535 0.149 46.3); /* #B04A02 — chroma 0.15 sortait du gamut sRGB */
+    --color-warning-text: oklch(0.521 0.145 46.3); /* #A94702 */
+    --color-warning-subtle: color-mix(in oklab, var(--color-warning) 14%, var(--color-background));
+    --color-danger: oklch(0.532 0.195 25); /* #C4232B */
+    --color-danger-text: var(--color-danger);
+    --color-danger-subtle: color-mix(in oklab, var(--color-danger) 14%, var(--color-background));
+    --color-danger-foreground: oklch(1 0 0);
+    --color-scheduled: oklch(0.6 0.125 75); /* point de pastille : 3:1 sur son fond teinté */
+    --color-scheduled-text: oklch(0.51 0.1 75);
+    --color-scheduled-subtle: color-mix(in oklab, var(--color-scheduled) 14%, var(--color-background));
+
+    /* Séries en clair : le lime foncé (l'aplat lime ferait 1,3:1 sur blanc). Le
+       lime foncé occupe le milieu des clartés : le bleu monte, le pourpre et le vert descendent,
+       l'orange se désature en ocre — sinon la protanopie le confond avec le lime (ΔE < 10). */
+    --color-chart-1: oklch(0.493 0.129 128.2); /* #4B6E00 */
+    --color-chart-2: oklch(0.6 0.16 250); /* #1A83DB */
+    --color-chart-3: oklch(0.45 0.19 345); /* #96026D */
+    --color-chart-4: oklch(0.64 0.09 40); /* #BB7962 */
+    --color-chart-5: oklch(0.36 0.08 160); /* #034A2E */
+
+    --color-ansi-black: oklch(0.3 0.01 286);
+    --color-ansi-red: oklch(0.52 0.2 25);
+    --color-ansi-green: oklch(0.5 0.123 155);
+    --color-ansi-yellow: oklch(0.53 0.109 80);
+    --color-ansi-blue: oklch(0.5 0.16 255);
+    --color-ansi-magenta: oklch(0.52 0.2 330);
+    --color-ansi-cyan: oklch(0.52 0.089 210);
+    --color-ansi-white: oklch(0.5 0.01 286);
+    --color-ansi-bright-black: oklch(0.42 0.01 286);
+    --color-ansi-bright-red: oklch(0.48 0.19 25);
+    --color-ansi-bright-green: oklch(0.46 0.113 155);
+    --color-ansi-bright-yellow: oklch(0.49 0.101 80);
+    --color-ansi-bright-blue: oklch(0.46 0.151 255);
+    --color-ansi-bright-magenta: oklch(0.48 0.2 330);
+    --color-ansi-bright-cyan: oklch(0.48 0.083 210);
+    --color-ansi-bright-white: oklch(0.22 0.01 286);
+
+    /* En clair, des ombres courtes et froides ; le liseré haut n'a pas de sens sur du blanc. */
+    --color-highlight: oklch(1 0 0 / 0);
+    --color-shadow: oklch(0.151 0.004 285.9 / 0.1);
+    --color-shadow-soft: oklch(0.151 0.004 285.9 / 0.05);
+    --color-overlay: oklch(0.151 0.004 285.9 / 0.32);
+  }
+}

@@ -1,0 +1,2 @@
+id;tenant_id;key;level;scope;name;description;sku;limit
+105;;endpoints.max;tenant;default;Max endpoints;Max endpoints in a single tenant;;10

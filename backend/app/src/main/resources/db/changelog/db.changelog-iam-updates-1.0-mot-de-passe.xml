@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.0-mot-de-passe.xml">
+
+    <!-- Sécurité (2026-10-02) : s_iam.user.password recevait le mot de passe EN CLAIR à la création
+         d'un utilisateur (mesuré sur dev : 2 lignes sur 2). Le code n'y écrit plus que le masque
+         (R2DbcLocalUserRepositoryAdapterImpl.STORED_PASSWORD) ; ce changeset efface ce qui a été écrit
+         avant. Le mot de passe vit dans Keycloak, et rien ne relit cette colonne pour authentifier.
+         Tous contextes, irréversible par construction. Contrôle : UserPasswordNotStoredTest. -->
+    <changeSet author="graal" id="iam-updates-1.0-mot-de-passe-purge">
+        <update tableName="user">
+            <column name="password" value="***************"/>
+            <where>password is distinct from '***************'</where>
+        </update>
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>

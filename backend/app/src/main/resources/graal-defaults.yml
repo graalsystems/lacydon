@@ -1,0 +1,179 @@
+# graal-api — valeurs par défaut découvertes en faisant DÉMARRER l'application.
+#
+# Chaque ligne ci-dessous correspond à un `Could not resolve placeholder '<clé>'` rencontré au
+# démarrage réel du contexte unique. Les anciens services les fournissaient dans leurs
+# `platform-<service>.yml` ; en monolithe il n'y a plus qu'un fichier, et une propriété manquante
+# fait échouer tout le démarrage, pas un seul service.
+#
+# Toutes les valeurs sont des placeholders d'environnement avec un défaut VIDE ou inoffensif :
+# aucun secret ici (règle 1 de CLAUDE.md). Une valeur vide veut dire « fonction non configurée »,
+# pas « fonction cassée » — c'est à l'installation de fournir ce dont elle a besoin.
+#
+# Ce fichier est un point de départ honnête, pas une configuration de production : il dit
+# exactement ce que graal-api réclame pour monter.
+
+canals:
+  teams:
+    webhook: ${GRAAL_CANALS_TEAMS_WEBHOOK:}
+etl:
+  url: ${GRAAL_LOWCODE_URL:http://localhost:8000}
+ingress:
+  namespace: ${GRAAL_INGRESS_NAMESPACE:}
+# Client OIDC « interne » : celui que graal-api présentait quand il s'appelait lui-même par les
+# clients Feign. C6 (2026-09-27) : ces appels sont devenus des ponts EN MÉMOIRE
+# (graal.systems.app.bridge) ; aucun jeton n'est plus demandé à Keycloak.
+#   - `client-id` reste LU : c'est l'`azp` de l'identité que les ponts présentent au domaine
+#     voisin (InternalCall), celle que le jeton interne produisait ;
+#   - `access-token-uri` et `client-secret` n'ont PLUS de lecteur dans graal-api. Ils restent ici
+#     parce que le chart les émet (api-configmap.yaml, clé de coffre GRAAL_INTERNAL_CLIENT_SECRET)
+#     et que deploy/check-env-contract.py refuse une variable émise sans placeholder. À retirer
+#     ENSEMBLE : chart, backend/ENV.md, dev/api-image.sh, coffre, puis ces deux lignes.
+internal:
+  access-token-uri: ${GRAAL_INTERNAL_ACCESS_TOKEN_URI:${keycloak.auth-endpoint}/realms/${GRAAL_ADMIN_REALM:graal-admin}/protocol/openid-connect/token}
+  client-id: ${GRAAL_INTERNAL_CLIENT_ID:graal-api}
+  client-secret: ${GRAAL_INTERNAL_CLIENT_SECRET:}
+keycloak:
+  # Référencée par internal.access-token-uri ci-dessus : sans elle, ce fichier dépendait
+  # d'une propriété qu'il ne définissait pas, et le démarrage s'arrêtait là.
+  auth-endpoint: ${GRAAL_KEYCLOAK_URL:${KEYCLOAK_AUTH_ENDPOINT:}}
+  # CSV d'origines acceptées comme émetteur ; `iss` vaut <origine>/realms/<realm>.
+  issuers: ${GRAAL_KEYCLOAK_ISSUERS:${GRAAL_KEYCLOAK_URL:}}
+  admin:
+    # Provisionnement des realms tenants. Contrat : dev/keycloak/README.md §2.
+    realm: ${GRAAL_KEYCLOAK_ADMIN_REALM:master}
+    client-id: ${GRAAL_KEYCLOAK_ADMIN_CLIENT_ID:admin-cli}
+    username: ${GRAAL_KEYCLOAK_ADMIN_USERNAME:}
+    password: ${GRAAL_KEYCLOAK_ADMIN_PASSWORD:}
+  auth-endpoint-internal: ${GRAAL_KEYCLOAK_AUTH_ENDPOINT_INTERNAL:}
+  # ── D'OÙ graal-api JOINT Keycloak POUR SES PROPRES APPELS ──────────────────
+  # `auth-endpoint` est l'URL PUBLIQUE : elle identifie l'émetteur (`iss`) et
+  # c'est elle qu'on donne à un navigateur. Elle n'a aucune raison d'être le
+  # chemin que le pod emprunte pour parler à Keycloak.
+  #
+  # Or c'est ce qu'elle était : le client d'administration (provisionnement des
+  # realms tenants) et l'échange de jeton `/broker/admin/token` — fait à CHAQUE
+  # requête d'un administrateur plateforme fédéré — sortaient tous deux par
+  # `https://identity.<domaine>`, donc par l'ingress, le DNS public et le TLS
+  # public, depuis un pod qui a Keycloak à côté de lui. Trois dépendances
+  # gratuites, sur un egress `default-deny`.
+  #
+  # Vide ⇒ l'URL publique, donc le comportement d'avant. Le chart pose l'URL
+  # interne, exactement comme pour `jwks-endpoint`.
+  backchannel-endpoint: ${GRAAL_KEYCLOAK_BACKCHANNEL_ENDPOINT:${GRAAL_KEYCLOAK_AUTH_ENDPOINT_INTERNAL:${keycloak.auth-endpoint}}}
+  # S3 — d'où TÉLÉCHARGER les clés publiques (JWKS). Vide ⇒ l'URL publique (`auth-endpoint`).
+  # À poser sur l'URL de service interne en cluster : l'`iss` attendu reste public, validé par
+  # `keycloak.issuers` ; seul le trajet réseau change. Voir le javadoc de
+  # TenantBasedReactiveAuthenticationManagerResolver#jwksEndpoint.
+  jwks-endpoint: ${GRAAL_KEYCLOAK_JWKS_ENDPOINT:${GRAAL_KEYCLOAK_AUTH_ENDPOINT_INTERNAL:}}
+  federated-client-id: ${GRAAL_KEYCLOAK_FEDERATED_CLIENT_ID:}
+  federated-client-secret: ${GRAAL_KEYCLOAK_FEDERATED_CLIENT_SECRET:}
+  proxy-client-id: ${GRAAL_KEYCLOAK_PROXY_CLIENT_ID:}
+  ui-client-id: ${GRAAL_KEYCLOAK_UI_CLIENT_ID:}
+  # S3 — provisionnement d'un realm tenant (contrat : dev/keycloak/README.md §5).
+  # `agent-client-id` : l'« Application graal » du locataire, client confidentiel
+  # client_credentials. C'est l'identité des agents MCP — sans elle, l'acte 7 n'en a aucune.
+  # Elle arrive SANS AUCUN DROIT : il faut une affectation explicite
+  # (principal_type = 'client', principal_id = cet identifiant).
+  agent-client-id: ${GRAAL_KEYCLOAK_AGENT_CLIENT_ID:graal-agent}
+  # URI de redirection autorisées pour `graal-ui`, en CSV. VIDE = `*`, c'est-à-dire n'importe
+  # quelle URL peut recevoir un code d'autorisation — le comportement du legacy, conservé
+  # uniquement pour ne pas casser une installation non configurée, et journalisé en WARN.
+  ui-redirect-uris: ${GRAAL_KEYCLOAK_UI_REDIRECT_URIS:${GRAAL_CONSOLE_URL:}}
+  # Rappels EXACTS (CSV) ajoutés aux redirectUris de `graal-ui` — ceux du connecteur claude.ai du serveur
+  # MCP. Posés à la création d'un realm ET ajoutés (union, jamais retirés) aux realms existants par la
+  # réconciliation additive de KeycloakRealmSync. Vide : rien.
+  ui-extra-redirect-uris: ${GRAAL_KEYCLOAK_UI_EXTRA_REDIRECT_URIS:}
+  # Grant `password` (ROPC) sur le client PUBLIC de la console. Coupé par défaut.
+  ui-direct-access-grants: ${GRAAL_KEYCLOAK_UI_DIRECT_ACCESS_GRANTS:false}
+  # Chantier 11 — thèmes posés sur chaque realm tenant. Le legacy écrivait `clarity` en dur, un
+  # thème de l'ancienne plateforme absent du Keycloak 26 du compose comme de celui du chart.
+  # `keycloak` = le thème natif ; `graal` = celui de web/tools/keycloak-theme quand il est monté.
+  # Dette 1 de deploy/CLAUDE.md (ADR 0034) : le realm de la plateforme rapproché de son export
+  # versionné (ConfigMap `graal-keycloak-realm-import` monté par le chart). Vide = coupé.
+  realm-sync:
+    file: ${GRAAL_KEYCLOAK_REALM_SYNC_FILE:}
+    interval: ${GRAAL_KEYCLOAK_REALM_SYNC_INTERVAL:PT2M}
+  login-theme: ${GRAAL_KEYCLOAK_LOGIN_THEME:keycloak}
+  email-theme: ${GRAAL_KEYCLOAK_EMAIL_THEME:keycloak}
+platform:
+  # ── LES DEFAUTS DE PLATEFORME POSES SUR CHAQUE LOCATAIRE (chantier 11) ───────────────────
+  # `PlatformDefaultConfig.metadatas` : ce que le registre ajoute aux metadonnees d'un locataire
+  # qui ne les porte pas lui-meme, et ce que les deux adaptateurs de plateforme lisent pour creer
+  # ses buckets (`<prefixe>-blob-storage-endpoint-internal`). La carte etait VIDE (S3 : « aucun
+  # defaut de plateforme ») : POST /tenants s'arretait sur un endpoint MinIO nul, une fois le
+  # coffre repare. Le legacy les prenait dans platform-tenant.yml, par profil ; ici, par variable.
+  #   GRAAL_S3_ENDPOINT_INTERNAL : d'ou graal-api ET les pods de run joignent le stockage
+  #                                (boucle locale : http://seaweedfs:8333 ; k3d : http://host.k3d.internal:8333)
+  #   GRAAL_S3_ENDPOINT          : l'URL publique donnee aux utilisateurs (vide = la meme)
+  # Les deux prefixes (`libraries`, `projects`) partagent le meme stockage : un seul jeu de variables.
+  default:
+    metadatas:
+      libraries-blob-storage-type: ${GRAAL_S3_TYPE:s3}
+      libraries-blob-storage-region: ${GRAAL_S3_REGION:us-east-1}
+      libraries-blob-storage-path-style-access: ${GRAAL_S3_PATH_STYLE_ACCESS:true}
+      libraries-blob-storage-ssl: ${GRAAL_S3_SSL:false}
+      libraries-blob-storage-endpoint-internal: ${GRAAL_S3_ENDPOINT_INTERNAL:${GRAAL_S3_ENDPOINT:}}
+      libraries-blob-storage-endpoint: ${GRAAL_S3_ENDPOINT:${GRAAL_S3_ENDPOINT_INTERNAL:}}
+      projects-blob-storage-type: ${GRAAL_S3_TYPE:s3}
+      projects-blob-storage-region: ${GRAAL_S3_REGION:us-east-1}
+      projects-blob-storage-path-style-access: ${GRAAL_S3_PATH_STYLE_ACCESS:true}
+      projects-blob-storage-ssl: ${GRAAL_S3_SSL:false}
+      projects-blob-storage-endpoint-internal: ${GRAAL_S3_ENDPOINT_INTERNAL:${GRAAL_S3_ENDPOINT:}}
+      projects-blob-storage-endpoint: ${GRAAL_S3_ENDPOINT:${GRAAL_S3_ENDPOINT_INTERNAL:}}
+      # Le lac (`<id>-datalake`, 2026-10-30) : même stockage. Ces valeurs ne sont PAS posées à la lecture
+      # (absentes de `PlatformDefaultConfig.METADATA_KEYS`) : l'adaptateur de stockage les écrit sur le
+      # locataire quand il crée son bucket (`POST /tenants`, `POST /tenants/{id}/storage`).
+      datalake-blob-storage-type: ${GRAAL_S3_TYPE:s3}
+      datalake-blob-storage-region: ${GRAAL_S3_REGION:us-east-1}
+      datalake-blob-storage-path-style-access: ${GRAAL_S3_PATH_STYLE_ACCESS:true}
+      datalake-blob-storage-ssl: ${GRAAL_S3_SSL:false}
+      datalake-blob-storage-endpoint-internal: ${GRAAL_S3_ENDPOINT_INTERNAL:${GRAAL_S3_ENDPOINT:}}
+      datalake-blob-storage-endpoint: ${GRAAL_S3_ENDPOINT:${GRAAL_S3_ENDPOINT_INTERNAL:}}
+  docker-config-json: ${GRAAL_PLATFORM_DOCKER_CONFIG_JSON:}
+  ips: ${GRAAL_PLATFORM_IPS:}
+  workspace:
+    # ADR 0028 : clé des espaces de travail (cookie de session signé, identifiant dérivé de l'outil).
+    # Vide : les espaces répondent 501 feature_disabled.
+    proxy-cookie-secret: ${GRAAL_PLATFORM_WORKSPACE_PROXY_COOKIE_SECRET:}
+    # Domaine des espaces : chacun est servi sur SON hôte, https://<id>.<domaine>/ (une origine par
+    # espace, jamais celle de la console). Vide : les espaces répondent 501.
+    domain: ${GRAAL_PLATFORM_WORKSPACE_DOMAIN:}
+    # Le Service d'un espace : (clé, namespace des runs).
+    upstream: ${GRAAL_PLATFORM_WORKSPACE_UPSTREAM:http://%s.%s.svc:8080}
+s3:
+  admin:
+    access-id: ${GRAAL_S3_ADMIN_ACCESS_ID:}
+    access-secret: ${GRAAL_S3_ADMIN_ACCESS_SECRET:}
+    type: ${GRAAL_S3_ADMIN_TYPE:}
+# `smtp.*` (sans préfixe `spring.`) est lu par KeycloakTenantIdentityAdapter pour le SMTP des
+# realms tenants. Mêmes variables que `spring.mail.*` : un seul nom par valeur.
+# S3 : `user` lisait GRAAL_SMTP_USER pendant que spring.mail lisait GRAAL_SMTP_USERNAME — deux
+# noms pour la même valeur, donc un SMTP à moitié configuré selon celui qu'on posait.
+smtp:
+  host: ${GRAAL_SMTP_HOST:}
+  password: ${GRAAL_SMTP_PASSWORD:}
+  port: ${GRAAL_SMTP_PORT:}
+  user: ${GRAAL_SMTP_USERNAME:${GRAAL_SMTP_USER:}}
+starburst:
+  docker-config-json: ${GRAAL_STARBURST_DOCKER_CONFIG_JSON:}
+  meta-proxy-version: ${GRAAL_STARBURST_META_PROXY_VERSION:}
+  registry-password: ${GRAAL_STARBURST_REGISTRY_PASSWORD:}
+  registry-username: ${GRAAL_STARBURST_REGISTRY_USERNAME:}
+# Le service low-code (FastAPI) est un vrai service externe, pas une partie du monolithe : son URL
+# reste une vraie URL. Le chantier low-code en a instruit la convention d'appel (lowcode/IMPORT.md
+# §5, docs/adr/0009) ; c'est le lot du S4, rien n'est câblé ici.
+urls:
+  code:
+    url: ${GRAAL_LOWCODE_URL:http://localhost:8000}
+# Un SEUL bloc `spring:` dans ce document : en ajouter un second ferait échouer SnakeYAML
+# (piège déjà payé au S1 sur les yml de service). Fusionner ici, ne pas dupliquer la clé.
+# PAS DE BLOC `spring:` ICI.
+#
+# S3 — mesuré dans le journal du pod, l'ordre RÉEL des sources est :
+#   systemEnvironment > graal-defaults.yml > feign-loopback.yml > application.yml
+# (feign-loopback.yml a disparu au C6 ; la règle vaut toujours pour les deux qui restent.)
+# Un fichier importé par `spring.config.import` l'emporte donc sur celui qui l'importe. Ce fichier
+# portait `spring.mail.helo` et `spring.mail.nameservers` avec un défaut VIDE : il écrasait les
+# défauts sensés d'application.yml (`graal.systems` et `1.1.1.1,9.9.9.9`), et MailUtils se
+# retrouvait sans résolveur DNS. Les deux clés vivent maintenant dans application.yml, une seule
+# fois. Règle : ne jamais déclarer ici une clé qu'application.yml déclare aussi.

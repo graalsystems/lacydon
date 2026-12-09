@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-05-workspace-labels.xml">
+    <!-- 2026-11-05 : les etiquettes d'un espace de travail (Workspace.labels du contrat). Le contrat les
+         declarait, l'entite et la table non : un POST ou un PATCH qui en portait rendait 2xx et les perdait.
+         JSON en TEXT, comme endpoint.labels ; NULL = aucune etiquette. Additive. -->
+    <changeSet author="graal" id="updates-2026-11-05-workspace-labels-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="workspace" columnName="labels"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="workspace">
+            <column name="labels" type="TEXT"/>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

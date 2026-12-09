@@ -1,0 +1,2 @@
+{"name": "bon", "version": "1.0.0", "description": "un gabarit valide",
+ "parameters": [{"name": "path", "type": "string", "description": "p", "example": "x"}]}

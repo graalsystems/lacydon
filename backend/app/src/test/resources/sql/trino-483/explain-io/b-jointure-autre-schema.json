@@ -1,0 +1,48 @@
+{
+  "inputTableColumnInfos" : [ {
+    "table" : {
+      "catalog" : "iceberg",
+      "schemaTable" : {
+        "schema" : "t_autre_demo",
+        "table" : "secret_voisin"
+      }
+    },
+    "constraint" : {
+      "none" : false,
+      "columnConstraints" : [ ]
+    },
+    "estimate" : {
+      "outputRowCount" : 1.0,
+      "outputSizeInBytes" : 142.0,
+      "cpuCost" : 142.0,
+      "maxMemory" : 0.0,
+      "networkCost" : 0.0
+    }
+  }, {
+    "table" : {
+      "catalog" : "iceberg",
+      "schemaTable" : {
+        "schema" : "t_energie_demo",
+        "table" : "temperature_quotidienne"
+      }
+    },
+    "constraint" : {
+      "none" : false,
+      "columnConstraints" : [ ]
+    },
+    "estimate" : {
+      "outputRowCount" : 35919.0,
+      "outputSizeInBytes" : 578177.0,
+      "cpuCost" : 578177.0,
+      "maxMemory" : 0.0,
+      "networkCost" : 0.0
+    }
+  } ],
+  "estimate" : {
+    "outputRowCount" : 0.0,
+    "outputSizeInBytes" : 0.0,
+    "cpuCost" : 1734965.0,
+    "maxMemory" : 146.0,
+    "networkCost" : 146.0
+  }
+}

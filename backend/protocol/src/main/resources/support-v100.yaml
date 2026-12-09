@@ -1,0 +1,597 @@
+openapi: 3.0.0
+info:
+  title: Ticket API
+  description: Ticket API
+  contact:
+    email: abc@layer.fr
+  license:
+    name: Proprietary
+  version: 0.0.1
+
+tags:
+  - name: ticket
+
+paths:
+
+  /tickets:
+    get:
+      tags:
+        - ticket
+      summary: Retrieve all tickets
+      operationId: findTickets
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.ticket+json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Ticket"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    post:
+      tags:
+        - ticket
+      summary: Create a ticket
+      operationId: createTicket
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: false
+        - in: query
+          name: challenge
+          description: >-
+            The solved ALTCHA payload (base64 JSON) of a challenge from `GET /tickets/challenge`.
+            Required without an account; single use.
+          schema:
+            type: string
+          required: false
+      requestBody:
+        description: The ticket to be created
+        required: true
+        content:
+          application/vnd.graal.systems.v1.ticket+json:
+            schema:
+              $ref: "#/components/schemas/Ticket"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.ticket+json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        400:
+          description: Bad Request
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /tickets/challenge:
+    get:
+      tags:
+        - ticket
+      summary: Get a proof-of-work challenge for an account-less ticket
+      description: >-
+        An ALTCHA challenge (v1 format, self-hosted proof of work, no third-party service), signed by
+        the platform. Public, like `POST /tickets`. The solved payload (base64 JSON) is passed as the
+        `challenge` query parameter of `POST /tickets`; it is accepted once, before its expiry.
+        Answers 501 `feature_disabled` (`altcha`) when no HMAC key is configured.
+      operationId: createTicketChallenge
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: A new challenge, never cached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TicketChallenge"
+        501:
+          description: "Not Implemented: no ALTCHA key configured (code feature_disabled)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        500:
+          description: Internal Server Error
+  /tickets/{ticketId}:
+    get:
+      tags:
+        - ticket
+      summary: Find ticket by Id
+      operationId: findTicketById
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: ticketId
+          in: path
+          description: Id of the ticket
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.ticket+json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        400:
+          description: Bad Request
+        404:
+          description: Ticket not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    delete:
+      tags:
+        - ticket
+      operationId: deleteTicketById
+      summary: Delete a ticket by its id
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: ticketId
+          in: path
+          description: Id of the Ticket
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        400:
+          description: Bad Request
+        404:
+          description: Ticket not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+    patch:
+      tags:
+        - ticket
+      summary: Update a ticket
+      operationId: updateTicket
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: ticketId
+          in: path
+          description: Id of the Ticket
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      requestBody:
+        description: The patch
+        required: true
+        content:
+          application/json-patch+json;charset=UTF-8:
+            schema:
+              type: array
+              items:
+                $ref: "common-v100.yaml#/components/schemas/Patch"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        200:
+          description: Successful operation
+          content:
+            application/vnd.graal.systems.v1.ticket+json:
+              schema:
+                $ref: "#/components/schemas/Ticket"
+        400:
+          description: Bad Request
+        404:
+          description: Ticket not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        405:
+          description: Method Not Allowed
+        500:
+          description: Internal Server Error
+
+  /tickets/{ticketId}/actions:
+    post:
+      tags:
+        - ticket
+      operationId: "executeAction"
+      x-cli-name: "execute"
+      summary: "Execute an action"
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: ticketId
+          in: path
+          description: Id of the ticket
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/vnd.graal.systems.v1.action+json:
+            schema:
+              $ref: "#/components/schemas/Action"
+      responses:
+        503:
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        504:
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        403:
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: "common-v100.yaml#/components/schemas/Error"
+        201:
+          description: Created
+
+security:
+  - internal:
+    - openid
+    - profile
+
+components:
+  securitySchemes:
+    internal:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: http://localhost
+          scopes:
+            openid: openid
+            profile: profile
+
+  schemas:
+
+    Action:
+      type: object
+      properties:
+        comment:
+          type: string
+        type:
+          type: string
+        metadata:
+          type: object
+          additionalProperties:
+            type: object
+
+    TicketChallenge:
+      type: object
+      description: ALTCHA challenge (v1) — find `number` in [0, maxnumber] such that SHA-256(salt + number) = challenge.
+      required:
+        - algorithm
+        - challenge
+        - maxnumber
+        - salt
+        - signature
+      properties:
+        algorithm:
+          type: string
+          example: SHA-256
+        challenge:
+          type: string
+          description: Hex SHA-256 of salt + number
+        maxnumber:
+          type: integer
+          format: int64
+        salt:
+          type: string
+          description: Random hex, followed by `?expires=<epoch seconds>`
+        signature:
+          type: string
+          description: Hex HMAC-SHA-256 of `challenge` by the platform key
+    Ticket:
+      type: object
+      properties:
+        id:
+          type: string
+        tenant_id:
+          type: string
+        status:
+          type: string
+          enum:
+            - OPEN
+            - CLOSED
+        title:
+          type: string
+        description:
+          type: string
+        details:
+          $ref: '#/components/schemas/Details'
+        created:
+          type: string
+          format: "date-time"
+        updated:
+          type: string
+          format: "date-time"
+        metadata:
+          type: object
+          additionalProperties:
+            type: object
+
+    Details:
+      type: object
+      discriminator:
+        propertyName: type
+        mapping:
+          quota: "#/components/schemas/QuotaDetails"
+          issue: "#/components/schemas/IssueDetails"
+          subscription: "#/components/schemas/SubscriptionDetails"
+      properties:
+        type:
+          type: string
+    SubscriptionDetails:
+      allOf:
+        - $ref: '#/components/schemas/Details'
+        - type: object
+          properties:
+            type:
+              type: string
+              default: "subscription"
+            support_plan:
+              type: string
+              enum:
+                - basic
+                - developer
+                - business
+                - enterprise
+            account:
+              type: string
+              enum:
+                - personal
+                - enterprise
+                - gouv
+            company:
+              $ref: 'common-v100.yaml#/components/schemas/Company'
+            contact:
+              $ref: 'common-v100.yaml#/components/schemas/Contact'
+            payment_method:
+              $ref: 'common-v100.yaml#/components/schemas/PaymentMethod'
+
+    QuotaDetails:
+      allOf:
+        - $ref: '#/components/schemas/Details'
+        - type: object
+          properties:
+            type:
+              type: string
+              default: "quota"
+            scope:
+              type: string
+            new_value:
+              type: number
+
+    IssueDetails:
+      allOf:
+        - $ref: '#/components/schemas/Details'
+        - type: object
+          properties:
+            type:
+              type: string
+              default: "issue"
+            resource_type:
+              type: string
+            resource_id:
+              type: string
+            severity:
+              type: string
+              enum:
+                - p1_minimal
+                - p2_moderate
+                - p3_critical
+

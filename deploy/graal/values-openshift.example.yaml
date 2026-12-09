@@ -1,0 +1,34 @@
+# deploy/graal — SURCOUCHE OpenShift (registre F9.5, 2026-10-10). EXEMPLE, à empiler APRÈS le profil
+# vanilla (les deux fichiers se complètent : celui-ci ne change QUE ce qu'OpenShift impose) :
+#
+#   helm upgrade --install graal deploy/graal -n graal \
+#     -f deploy/graal/values-vanilla.example.yaml \
+#     -f deploy/graal/values-openshift.example.yaml \
+#     --set-string api.image.tag=<SHA> …          # INSTALL.md §5 et §9
+#
+# Ce qu'OpenShift change, et ce que ce fichier en fait :
+#   SCC `restricted-v2`  → attribue un UID ET un fsGroup de la plage du namespace
+#                          (annotation `openshift.io/sa.scc.uid-range`) et REFUSE un pod qui
+#                          en fixe un autre : `runAsUser: 10001` est hors plage → pod refusé.
+#                          `podSecurity.assignIds: false` OMET runAsUser / runAsGroup / fsGroup.
+#   UID arbitraire, GID 0 → les images de graal en tiennent compte (fichiers 10001:0,
+#                          chemins inscriptibles `chmod g=u`, HOME posé) : runtime-images/README.md.
+#   Route                → le chart ne rend pas de Route : OpenShift convertit un Ingress
+#                          `networking.k8s.io/v1` en Route (contrôleur d'ingress du cluster),
+#                          le profil `ingress` du fichier vanilla suffit. Classe : `openshift-default`.
+#
+# Restent dans tous les cas : runAsNonRoot, seccomp RuntimeDefault, drop ALL,
+# allowPrivilegeEscalation: false — ce que `restricted-v2` exige aussi.
+podSecurity:
+  assignIds: false
+
+ingress:
+  # IngressClass du contrôleur d'ingress d'OpenShift (`oc get ingressclass`) : `openshift-default`
+  # sur OpenShift, `openshift-ingress` sur MicroShift (mesuré le 2026-10-11, INSTALL.md §10).
+  className: openshift-default
+  # Les annotations `nginx.ingress.kubernetes.io/*` du chart sont IGNORÉES par le routeur
+  # HAProxy d'OpenShift. Les deux réglages qui comptent pour graal (délai long du flux SSE de
+  # `/api`, corps de téléversement sans plafond) se posent en annotations de Route, recopiées
+  # depuis l'Ingress :
+  annotations:
+    haproxy.router.openshift.io/timeout: 3600s

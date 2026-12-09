@@ -1,0 +1,31 @@
+apiVersion: v2
+name: graal-keycloak
+description: >-
+  Keycloak DÉDIÉ à graal, sur le chart codecentric keycloakx. Il porte le realm
+  plateforme `admin` (tenant `graal-admin` en base) ; les realms par TENANT sont
+  créés à chaud par graal-api depuis le realm `master`, ils ne sont jamais
+  importés ici (contrat : dev/keycloak/README.md).
+
+  Le realm `admin` est importé au premier démarrage depuis un ConfigMap templaté :
+  les URLs viennent des values, les secrets sont des placeholders ${VAR} que
+  Keycloak substitue depuis l'environnement du pod AU MOMENT DE L'IMPORT. Aucun
+  n'atterrit dans git ni dans le YAML rendu.
+type: application
+version: 0.1.0
+appVersion: "26.7.4"
+dependencies:
+  # 7.3.2 (appVersion 26.7.4) depuis le 2026-09-26. Elle était à 7.1.9, dont
+  # l'appVersion est 26.5.6 — alors que `values.yaml` épingle DÉJÀ l'image
+  # `keycloak:26.7.4`. Le chart était donc en retard de deux versions mineures
+  # sur l'image qu'il déploie, ce qui est exactement la situation où un gabarit
+  # amont ne connaît pas encore une option de l'image.
+  #
+  # Mesure de la montée, parce qu'elle est le seul argument qui compte : le YAML
+  # rendu est **identique à l'octet près**, sauf les 4 étiquettes
+  # `helm.sh/chart` (8 lignes de diff sur 878). Aucune values renommée, aucun
+  # gabarit changé pour cette configuration.
+  #   helm template graal-keycloak deploy/keycloak --namespace graal \
+  #     -f deploy/keycloak/values-dev.yaml
+  - name: keycloakx
+    version: "7.3.2"
+    repository: "https://codecentric.github.io/helm-charts"

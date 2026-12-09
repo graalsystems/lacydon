@@ -1,0 +1,403 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-billing-init.xml">
+
+    <!--
+    table and field naming convention: singular, hungarian case (lower case separated by '_'. ex: table 'roles', column 'userid' or 'detailed_message'
+    id are generated from:
+    - Sequence: <<sequence>>-0-sequence
+    - Table: <<table>>-1-table
+    - Index: <<table>>-2-index-<<index number>>
+    - Constraint: <<table>>-3-constraint-<<constraint number>>
+    - Foreign key: <<table>>-4-fk-<<foreign key number>>
+
+    More on: http://www.sqlstyle.guide/
+     -->
+
+    <!-- Usage -->
+    <changeSet author="Vincent DEVILLERS" id="init-usage-1-table">
+        <createTable tableName="usage">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_usage_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="product_type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="product_reference" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="quantity" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="dimensions" type="JSONB">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql endDelimiter=";">
+            CREATE INDEX idx_usage_tenant_dimensions ON ${database.defaultSchemaName}.usage USING GIN (dimensions);
+        </sql>
+    </changeSet>
+
+    <!-- Price -->
+    <changeSet author="Vincent DEVILLERS" id="init-price-1-table">
+        <createTable tableName="price">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_price_id"/>
+            </column>
+            <column name="product_type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="product_reference" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="amount" type="DECIMAL">
+                <constraints nullable="false"/>
+            </column>
+            <column name="currency" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Payment Method -->
+    <changeSet author="Vincent DEVILLERS" id="init-payment_method-1-table">
+        <createTable tableName="payment_method">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_payment_method_id"/>
+            </column>
+            <column name="provider" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="remote_payment_method_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="details" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="favorite" type="BOOLEAN">
+                <constraints nullable="true"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="init-payment_method-1-table-change-type-status">
+        <modifyDataType columnName="status"
+                        newDataType="VARCHAR(255)"
+                        tableName="payment_method"/>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="init-payment_method-1-table-add-column-tenant_id">
+        <addColumn tableName="payment_method">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addNotNullConstraint tableName="payment_method" columnName="tenant_id" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="init-payment_method-3-index-remote_payment_method_id">
+        <createIndex indexName="index_remote_payment_method_id" tableName="payment_method">
+            <column name="tenant_id"/>
+            <column name="remote_payment_method_id"/>
+        </createIndex>
+    </changeSet>
+    <!--    <changeSet author="Vincent DEVILLERS" id="init-payment_method-1-table-add-column-favorite">-->
+    <!--        <addNotNullConstraint tableName="payment_method" columnName="favorite" columnDataType="BOOLEAN"/>-->
+    <!--    </changeSet>-->
+
+    <!-- Payment History -->
+    <changeSet author="Vincent DEVILLERS" id="init-payment_history-1-table">
+        <createTable tableName="payment_history">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_payment_history_id"/>
+            </column>
+            <column name="provider" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="payment_method_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="invoice_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="status" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="amount" type="DECIMAL">
+                <constraints nullable="false"/>
+            </column>
+            <column name="currency" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="init-payment_history-2-table-remote_payment_history_id">
+        <addColumn tableName="payment_history">
+            <column name="remote_payment_history_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addNotNullConstraint tableName="payment_history" columnName="remote_payment_history_id"
+                              columnDataType="VARCHAR(255)"/>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="init-payment_history-1-table-add-column-tenant_id">
+        <addColumn tableName="payment_history">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addNotNullConstraint tableName="payment_history" columnName="tenant_id" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="init-payment_history-3-index-remote_payment_history_id">
+        <createIndex indexName="index_remote_payment_history_id" tableName="payment_history">
+            <column name="tenant_id"/>
+            <column name="remote_payment_history_id"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- Invoice -->
+    <changeSet author="Vincent DEVILLERS" id="init-invoice-1-table">
+        <createTable tableName="invoice">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_invoice_id"/>
+            </column>
+            <column name="amount" type="DECIMAL">
+                <constraints nullable="false"/>
+            </column>
+            <column name="currency" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="period_start" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="period_end" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="init-invoice-2-table-update-b">
+        <renameColumn newColumnName="start_period"
+                      oldColumnName="period_start"
+                      tableName="invoice"/>
+        <renameColumn newColumnName="end_period"
+                      oldColumnName="period_end"
+                      tableName="invoice"/>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="init-invoice-2-table-update-c">
+        <renameColumn newColumnName="total"
+                      oldColumnName="amount"
+                      tableName="invoice"/>
+        <addColumn tableName="invoice">
+            <column name="sub_total" type="DECIMAL">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="invoice">
+            <column name="taxes_total" type="DECIMAL">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="init-invoice-2-table-update">
+        <addColumn tableName="invoice">
+            <column name="blob" type="${binary.type}">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="invoice">
+            <column name="blobmetadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="invoice">
+            <column name="days_until_due" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="init-invoice-2-table-add-column-tenant_id">
+        <addColumn tableName="invoice">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addNotNullConstraint tableName="payment_history" columnName="tenant_id" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <!-- Invoice item -->
+    <changeSet author="Vincent DEVILLERS" id="init-invoice_item-1-table">
+        <createTable tableName="invoice_item">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_invoice_item_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="price" type="DECIMAL">
+                <constraints nullable="false"/>
+            </column>
+            <column name="currency" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="product_type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="product_reference" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="quantity" type="DECIMAL">
+                <constraints nullable="false"/>
+            </column>
+            <column name="invoice_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Subscription -->
+    <changeSet author="Vincent DEVILLERS" id="init-subscription-1-table">
+        <createTable tableName="subscription">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_subscription_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="status" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="company" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="contact" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <!-- Identifier -->
+    <changeSet author="Vincent DEVILLERS" id="init-identifier-1-table">
+        <createTable tableName="identifier">
+            <column name="identifier" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_identifier"/>
+            </column>
+            <column name="value" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="init-identifier-2-data">
+        <insert tableName="identifier">
+            <column name="identifier" value="invoice"/>
+            <column name="value" value="0"/>
+        </insert>
+    </changeSet>
+
+    <!-- Rename PaymentHistory to Transaction -->
+    <changeSet author="Vincent DEVILLERS" id="init-transaction-1-rename-table">
+        <renameTable oldTableName="payment_history" newTableName="transaction"/>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="init-transaction-1-rename-column">
+        <renameColumn tableName="transaction" oldColumnName="remote_payment_history_id"
+                      newColumnName="remote_transaction_id"/>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="init-transaction-1-rename-index">
+        <dropPrimaryKey tableName="transaction" constraintName="pk_payment_history_id"/>
+        <addPrimaryKey tableName="transaction" columnNames="id" constraintName="pk_transaction_id"/>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="init-transaction-2-table-update-b">
+        <addColumn tableName="transaction">
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="init-transaction-2-table-update-t">
+        <dropNotNullConstraint tableName="transaction" columnName="provider" columnDataType="VARCHAR(255)"/>
+        <addColumn tableName="transaction">
+            <column name="infos" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="transaction">
+            <column name="initiator" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="init-transaction-2-table-update-q">
+        <dropNotNullConstraint tableName="transaction" columnName="remote_transaction_id" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="init-payment_method-3-notnull-remote_payment_method_id">
+        <dropNotNullConstraint tableName="payment_method" columnName="remote_payment_method_id" columnDataType="VARCHAR(255)"/>
+    </changeSet>
+
+</databaseChangeLog>
+

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-07-kerberos-dk1-revue-2.xml">
+
+    <!-- 2026-12-07, seconde revue sécurité du lot DK1 (ADR 0114, « Précision du 2026-12-07 ») : DATE BUTOIR de l'ancien
+         proxy_id d'un KDC (celui de KG2c, que la première revue réduit aux TGS-REQ).
+         `proxy_id_until` = l'instant où ce changeset tourne (le déploiement de cette version, au plus tôt celui de la
+         première revue, qui a coupé tout AS-REQ par cette clé) + 12 h : un TGT d'utilisateur obtenu par elle avant valait
+         8 h au plus et n'était jamais renouvelable (graal-kdc.sh d'avant la première revue : -maxlife 8h
+         -maxrenewlife 0) ; 4 h de marge pour le rollout (une ancienne réplique sert encore des AS-REQ par cette clé
+         quelques minutes) et les horloges. Le DÉFAUT de la colonne est le même calcul : un KDC créé par une ancienne
+         réplique pendant le rollout reçoit sa date butoir. Le relais compare à now() de PostgreSQL ; passé la date, le
+         leader pose proxy_id = NULL (ManagedKdcManager#syncDirectoryUsers). Un KDC créé par cette version n'a plus
+         d'ancienne clé : proxy_id devient nullable. Colonnes ADDITIVES. Rollback : clé régénérée pour les KDC sans clé,
+         NOT NULL remis, colonne supprimée. -->
+    <changeSet author="graal" id="updates-2026-12-07-kerberos-kdc-proxy-id-until">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="kerberos_kdc" columnName="proxy_id_until"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="kerberos_kdc">
+            <column name="proxy_id_until" type="TIMESTAMPTZ" defaultValueComputed="now() + interval '12 hours'"/>
+        </addColumn>
+        <sql>update ${database.defaultSchemaName}.kerberos_kdc set proxy_id_until = now() + interval '12 hours' where proxy_id is not null</sql>
+        <dropNotNullConstraint tableName="kerberos_kdc" columnName="proxy_id" columnDataType="VARCHAR(32)"/>
+        <rollback>
+            <sql>update ${database.defaultSchemaName}.kerberos_kdc set proxy_id = substr(encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text, 'UTF8')), 'hex'), 1, 32) where proxy_id is null</sql>
+            <addNotNullConstraint tableName="kerberos_kdc" columnName="proxy_id" columnDataType="VARCHAR(32)"/>
+            <dropColumn tableName="kerberos_kdc" columnName="proxy_id_until"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -1,0 +1,6 @@
+id;tenant_id;type;description;created;updated;labels;metadata
+bridge-yarn-1;68e69fda-84f0-11ec-a8a3-0242ac120002;yarn;Default YARN bridge;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+ "env": "production"
+}';'{
+  "key": "value"
+}'

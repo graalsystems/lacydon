@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+        logicalFilePath="db/changelog/db.changelog-ai-master.xml">
+
+    <!-- 2026-10-10 (ADR 0080) : le schéma s_ai du contexte ai — passerelle LLM, RAG, assistants,
+         gouvernance des agents. Aucune donnée de seed : les droits /llm/* et /rag/* sont dans le
+         catalogue d'iam (iam-updates-1.7-ia). Tout en timestamptz (ADR 0031). -->
+    <!-- Le contexte de seed de graal, déclaré comme dans les autres maîtres (SeedGraalContextTest). -->
+    <property name="context" value="graal" context="graal"/>
+
+    <include file="db.changelog-ai-init.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-ai-updates-0.1-rag.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-ai-updates-0.2-agents.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-ai-updates-0.3-drift.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-ai-updates-0.4-agent-compute-limits.xml" relativeToChangelogFile="true"/>
+
+</databaseChangeLog>

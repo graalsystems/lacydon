@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.9-workspace-activity.xml">
+
+    <!-- 2026-10-06, dette 58 : la dernière activité d'un espace de travail, notée par le relais au
+         plus une fois par minute et par réplique, lue par l'arrêt sur inactivité. Facultative : un
+         espace jamais ouvert depuis se juge sur sa création. timestamptz d'emblée (ADR 0031).
+         Additive. -->
+    <changeSet author="graal" id="updates-1.9-workspace-activity-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="workspace" columnName="last_activity"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="workspace">
+            <column name="last_activity" type="TIMESTAMPTZ">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

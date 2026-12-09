@@ -1,0 +1,206 @@
+# deploy/graal/observability/rules.yaml — les alertes de graal. SOURCE UNIQUE des groupes `graal-*`.
+#
+# Trois lecteurs, un seul fichier :
+#   1. deploy/graal/templates/rules.yaml le rend en VMRule ou PrometheusRule
+#      (`monitoring.rules.enabled`, faux par défaut) — installation autonome ;
+#   2. sur une plateforme hôte dont le vmalert n'admet qu'un VMRule par périmètre (deux VMRule y
+#      font boucler l'opérateur), les groupes sont COPIÉS dans le chart de monitoring de la
+#      plateforme. Dans un chart Helm, chaque `{{ $labels.x }}` s'écrit {{`{{ $labels.x }}`}} ;
+#   3. deploy/check-rules.py : chaque `expr` ne cite que des séries connues, chaque règle porte
+#      `severity`, `owner`, `tenant` et un `runbook_url` dont l'ancre existe dans
+#      docs/runbooks/observabilite.md ; vmalert -dryRun si l'image est présente.
+#
+# Règles d'écriture (qualité des alertes) :
+#   - une alerte = une demande d'action humaine ; `critical` = maintenant, `warning` = cette semaine ;
+#   - le SYMPTÔME, pas la cause ;
+#   - TOLÉRANTE à une série absente : une métrique pas encore émise (catalogue en cours,
+#     branche obs/metriques) rend l'expression VIDE, donc muette — jamais une fausse alerte.
+#     Pas de `absent()` sur une série qui pourrait ne pas exister encore ;
+#   - PromQL compatible MetricsQL (vmalert) ;
+#   - `namespace="graal"` : remplacé par `.Values.namespace` au rendu du chart. Les métriques
+#     génériques (http_server_requests, r2dbc_pool, jvm) existent aussi chez les autres
+#     locataires du même VictoriaMetrics : ne jamais les citer sans ce filtre.
+#
+# ⚠️ Renommer un groupe remet à zéro les `for:` ; ajouter un label à une règle EXISTANTE change
+# son empreinte et casse les silences posés à l'exécution. Renommer sur place, avec parcimonie.
+groups:
+  - name: graal-api
+    interval: 1m
+    rules:
+      # 5xx de graal-api, HORS 501 : `feature_disabled` est le contrat d'une fonction coupée
+      # (CLAUDE.md, règle 2), compté SERVER_ERROR par Boot mais voulu. Garde de trafic : au moins
+      # 3 requêtes/min, sinon une seule 500 la nuit en dev ferait 100 %.
+      - alert: GraalApiHighErrorRate
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{namespace="graal", container="api", status=~"5..", status!="501"}[5m]))
+              /
+            sum(rate(http_server_requests_seconds_count{namespace="graal", container="api"}[5m]))
+          ) > 0.05
+          and on()
+          sum(rate(http_server_requests_seconds_count{namespace="graal", container="api"}[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+          owner: graal
+          tenant: graal
+        annotations:
+          summary: "graal-api : plus de 5 % de réponses 5xx (hors 501) depuis 10 min"
+          description: "Taux de 5xx (hors 501 feature_disabled) : {{ $value | humanizePercentage }}."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalapihigherrorrate"
+
+      # p95 hors routes LONGUES par construction : suivi de journaux (`…/logs`, long-polling
+      # X-Cursor, flux SSE `…/logs/stream`, téléchargement complet `…/logs/download`), WebSocket
+      # `/push`, flux SSE `/agent-activity/stream`. Exige l'histogramme
+      # (`http_server_requests_seconds_bucket`, percentiles-histogram de Boot) : sans lui,
+      # l'expression est vide et l'alerte muette.
+      - alert: GraalApiSlowP95
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_server_requests_seconds_bucket{namespace="graal", container="api", uri!~".*(/logs|/logs/stream|/logs/download|/push|/agent-activity/stream)"}[5m]))
+          ) > 2
+        for: 15m
+        labels:
+          severity: warning
+          owner: graal
+          tenant: graal
+        annotations:
+          summary: "graal-api : p95 au-dessus de 2 s depuis 15 min (routes longues exclues)"
+          description: "p95 observé : {{ $value | humanizeDuration }}."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalapislowp95"
+
+      # Des requêtes ATTENDENT une connexion R2DBC depuis 5 min : le pool est saturé. Au-delà de
+      # `spring.r2dbc.pool.max-acquire-time`, elles rendent 503 DATABASE_BUSY.
+      - alert: GraalR2dbcPoolPending
+        expr: |
+          max by (pod) (r2dbc_pool_pending_connections{namespace="graal", container="api"}) > 0
+        for: 5m
+        labels:
+          severity: warning
+          owner: graal
+          tenant: graal
+        annotations:
+          summary: "graal-api {{ $labels.pod }} : des requêtes attendent une connexion PostgreSQL depuis 5 min"
+          description: "{{ $value }} acquisition(s) en attente sur le pool R2DBC."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalr2dbcpoolpending"
+
+      # Une ligne du journal d'audit n'a pas pu être écrite : une action a eu lieu sans trace.
+      # C'est une obligation (traçabilité), d'où `critical`.
+      - alert: GraalAuditActionsLost
+        expr: |
+          sum(increase(graal_audit_actions_total{namespace="graal", outcome="lost"}[15m])) > 0
+        labels:
+          severity: critical
+          owner: graal
+          tenant: graal
+        annotations:
+          summary: "graal-api : des actions n'ont PAS été écrites au journal d'audit"
+          description: "{{ $value | humanize }} ligne(s) d'audit perdue(s) en 15 min."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalauditactionslost"
+
+  - name: graal-runs
+    interval: 1m
+    rules:
+      # Aucune réplique ne tient un verrou de coordination : plus rien ne suit les runs, ne
+      # déclenche les workflows planifiés ni ne relève l'usage. Muette si la série n'existe pas.
+      - alert: GraalNoLeader
+        expr: |
+          max by (name) (graal_cluster_leader{namespace="graal"}) == 0
+        for: 5m
+        labels:
+          severity: critical
+          owner: graal
+          tenant: graal
+        annotations:
+          summary: "graal-api : aucun leader pour « {{ $labels.name }} » depuis 5 min"
+          description: "Toutes les répliques de graal-api rapportent graal_cluster_leader{name=\"{{ $labels.name }}\"} = 0."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalnoleader"
+
+      # Un leader existe, mais il n'observe RIEN dans graal-run : les runs lancés ne changent
+      # plus d'état (restent RUNNING), sans aucune erreur visible côté utilisateur.
+      - alert: GraalRunWatcherNoWatch
+        expr: |
+          sum(graal_run_watcher_watches{namespace="graal"}) == 0
+          and on()
+          max(graal_cluster_leader{namespace="graal"}) == 1
+        for: 10m
+        labels:
+          severity: warning
+          owner: graal
+          tenant: graal
+        annotations:
+          summary: "graal-api : un leader est élu mais aucun watch de runs n'est ouvert depuis 10 min"
+          description: "graal_run_watcher_watches = 0 alors qu'une réplique tient le verrou."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalrunwatchernowatch"
+
+      # Plus de la moitié des runs terminés échouent, sur un volume significatif (> 10 runs/h).
+      - alert: GraalRunsFailureRateHigh
+        expr: |
+          (
+            sum(increase(graal_runs_finished_total{namespace="graal", status=~"(?i)failed|error"}[1h]))
+              /
+            sum(increase(graal_runs_finished_total{namespace="graal"}[1h]))
+          ) > 0.5
+          and on()
+          sum(increase(graal_runs_finished_total{namespace="graal"}[1h])) > 10
+        for: 10m
+        labels:
+          severity: warning
+          owner: graal
+          tenant: graal
+        annotations:
+          summary: "graal : plus de 50 % des runs échouent sur la dernière heure"
+          description: "Part des runs en échec : {{ $value | humanizePercentage }}."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalrunsfailureratehigh"
+
+      # L'API Kubernetes répond 5xx à graal-api (création de pods, watches, quotas de graal-run).
+      - alert: GraalKubernetesApi5xx
+        expr: |
+          (
+            sum(rate(graal_k8s_api_requests_total{namespace="graal", code_class="5xx"}[5m]))
+              /
+            sum(rate(graal_k8s_api_requests_total{namespace="graal"}[5m]))
+          ) > 0.05
+          and on()
+          sum(increase(graal_k8s_api_requests_total{namespace="graal", code_class="5xx"}[10m])) > 3
+        for: 10m
+        labels:
+          severity: warning
+          owner: graal
+          tenant: graal
+        annotations:
+          summary: "graal-api : l'API Kubernetes répond 5xx à plus de 5 % des appels"
+          description: "Taux de 5xx de l'API Kubernetes vue par graal-api : {{ $value | humanizePercentage }}."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalkubernetesapi5xx"
+
+      # Le relevé d'usage CPU/mémoire (metrics.k8s.io) échoue SANS AUCUN succès : la facturation à
+      # l'usage et l'onglet Usage n'ont plus de données. Des échecs isolés entre des succès ne
+      # sont pas une alerte.
+      - alert: GraalUsageSamplingFailing
+        expr: |
+          sum(increase(graal_metrics_sampling_failures_total{namespace="graal"}[15m])) > 0
+          and on()
+          sum(increase(graal_metrics_samples_total{namespace="graal"}[15m])) == 0
+        for: 15m
+        labels:
+          severity: warning
+          owner: graal
+          tenant: graal
+        annotations:
+          summary: "graal-api : le relevé d'usage des pods échoue sans aucun succès depuis 15 min"
+          description: "{{ $value | humanize }} échec(s) de relevé, 0 échantillon écrit."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalusagesamplingfailing"
+
+      # Des notifications (courriel, webhook, Slack…) ne partent pas, en continu sur un canal.
+      - alert: GraalNotificationDeliveryFailing
+        expr: |
+          sum by (channel) (increase(graal_notifications_deliveries_total{namespace="graal", outcome=~"(?i)fail.*|error"}[30m])) > 0
+        for: 15m
+        labels:
+          severity: warning
+          owner: graal
+          tenant: graal
+        annotations:
+          summary: "graal : des notifications « {{ $labels.channel }} » échouent depuis 15 min"
+          description: "{{ $value | humanize }} envoi(s) en échec sur 30 min, canal {{ $labels.channel }}."
+          runbook_url: "https://github.com/graalsystems/lacydon/blob/main/docs/runbooks/observabilite.md#graalnotificationdeliveryfailing"

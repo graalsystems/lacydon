@@ -1,0 +1,5 @@
+# Image mxnet FIGÉE (D-O5) : Apache MXNet est retiré (Apache Attic, 2023) ; 1.9.1 est
+# la dernière version publiée. numpy < 1.24 : mxnet 1.9.1 utilise encore les alias
+# numpy supprimés en 1.24 (np.bool, np.object...). Verrou avec sha256 : requirements.lock.
+mxnet==1.9.1
+numpy==1.23.5

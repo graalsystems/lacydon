@@ -1,0 +1,951 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-run-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  run.sh: |-
+    #!/bin/bash
+    [ -w "${HOME:-/nonexistent}" ] || export HOME=/tmp/graal-home
+    mkdir -p "$HOME" /tmp/graal-pylib
+    export PYTHONPATH="/workspace:/workspace/files:/tmp/graal-pylib${PYTHONPATH:+:$PYTHONPATH}"
+    export PYTHONDONTWRITEBYTECODE=1
+    cd /workspace
+    if [ -f /workspace/secrets/unseal.properties ]; then
+      COUNT=0
+      while IFS= read -r LINE || [ -n "$LINE" ]; do
+        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
+        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+        case "$LINE" in *=*) ;; *) continue ;; esac
+        NAME=${LINE%%=*}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        export "$NAME=${LINE#*=}"
+        COUNT=$((COUNT + 1))
+      done < /workspace/secrets/unseal.properties
+      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+    fi
+    if [ -d /var/run/graal-connection-tokens ]; then
+      for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
+        [ -f "$GRAAL_TOKEN_FILE" ] || continue
+        NAME=${GRAAL_TOKEN_FILE##*/}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        IFS= read -r VALUE < "$GRAAL_TOKEN_FILE" || [ -n "$VALUE" ] || continue
+        export "$NAME=$VALUE"
+      done
+      unset GRAAL_TOKEN_FILE VALUE
+    fi
+    if [ -f /workspace/secrets/mlflow.env ]; then
+      . /workspace/secrets/mlflow.env
+      echo "Suivi MLflow : $MLFLOW_TRACKING_URI"
+    fi
+    export GRAAL_CATALOG_CONFIG=/workspace/secrets/iceberg.json
+    if [ -s /workspace/secrets/catalog/.pyiceberg.yaml ]; then
+      export PYICEBERG_HOME=/workspace/secrets/catalog
+      echo "Catalogue Iceberg graal : load_catalog() de pyiceberg, et le module graal (graal.read_table(\"<table>\"))"
+    else
+      echo "Aucun jeton de catalogue pour ce run : catalogue Iceberg graal non configuré (identité sans droit /catalog/read, ou façade coupée)"
+    fi
+    mkdir -p /tmp/graal-catalog/python/graal
+    cat > /tmp/graal-catalog/python/graal/__init__.py <<'GRAAL_CATALOG_PY'
+    """graal : le catalogue Iceberg `graal` du locataire, par le NOM des tables (lot 0, volet moteurs).
+
+    Écrit par le gabarit `catalog.python.sh.ftl` dans /tmp/graal-catalog/python/graal/__init__.py, mis sur
+    PYTHONPATH, dans chaque run python, dask, ray, dbt et notebook. Aucun chemin S3, aucune clé : la
+    configuration vient de secrets/iceberg.json (sous le workspace du run), posé par l'init-container
+    `pull-secrets-and-files` (jeton DU RUN, façade REST de graal-api, signature S3 déportée — ADR 0029).
+
+        import graal
+        df = graal.read_table("ventes")                    # pandas ; "schema.table" ou "graal.schema.table" aussi
+        graal.write_table(df, "ventes_agregees")           # crée la table au premier appel (append par défaut)
+        ddf = graal.read_table_dask("ventes")              # dask.dataframe : une partition par fichier de données
+        table = graal.load_table("ventes")                 # pyiceberg Table (scan, historique, to_duckdb, to_ray…)
+        catalog = graal.catalog()                          # pyiceberg Catalog
+
+    Le module ne connaît ni l'adresse ni l'authentification du catalogue : il passe à pyiceberg les
+    `properties` de iceberg.json telles quelles. Changer de serveur de catalogue (REST standard, OAuth2)
+    ne change que l'init-container. Il est STATIQUE : aucune donnée d'un job n'y est interpolée.
+
+    Runs longs (#447, 2026-10-29) : un catalogue à identifiants VENDUS (Polaris) les donne pour une durée
+    bornée (STS, 1 h sur dev) et pyiceberg les garde dans le FileIO de la table chargée. `read_*` rechargent
+    la table à chaque appel, et les workers dask renouvellent leur FileIO toutes les 30 min
+    (`REFRESH_SECONDS`). Une table tenue par le code du job (`load_table`) se recharge avant chaque lecture
+    quand le run dépasse l'heure : sinon ACCESS_DENIED au premier GetObject après l'expiration. Une seule
+    lecture de plus d'une heure n'est pas couverte.
+    """
+
+    from __future__ import annotations
+
+    import functools
+    import json
+    import os
+    import time
+
+    CONFIG = "/workspace/secrets/iceberg.json"
+    CATALOG_NAME = "graal"
+    # Âge maximal du FileIO d'un worker dask : la moitié de la durée des identifiants vendus (1 h sur dev).
+    REFRESH_SECONDS = 1800
+
+    __all__ = [
+        "CatalogUnavailable",
+        "catalog",
+        "config",
+        "identifier",
+        "load_table",
+        "namespace",
+        "read_arrow",
+        "read_table",
+        "read_table_dask",
+        "write_table",
+    ]
+
+
+    class CatalogUnavailable(RuntimeError):
+        """Le run n'a pas de catalogue : identité sans droit `/catalog/read`, ou façade Iceberg coupée."""
+
+
+    def config() -> dict:
+        """La configuration du catalogue, relue à chaque appel (le fichier ne change pas pendant le run)."""
+        path = os.environ.get("GRAAL_CATALOG_CONFIG") or CONFIG
+        if not os.path.isfile(path):
+            raise CatalogUnavailable(
+                f"catalogue Iceberg graal indisponible pour ce run : {path} absent (l'identité du job n'a pas "
+                "le droit /catalog/read sur le locataire, ou la façade Iceberg de graal-api est coupée)"
+            )
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+
+
+    def _properties(cfg: dict) -> dict:
+        properties = cfg.get("properties")
+        if properties is None:  # iceberg.json d'avant le lot 0 : uri et jeton seulement
+            properties = {"type": "rest", "uri": cfg["uri"], "token": cfg["token"]}
+        return dict(properties)
+
+
+    def namespace(cfg: dict | None = None) -> str:
+        """Le namespace par défaut : le schéma du locataire (`t_<locataire>`)."""
+        return (cfg or config()).get("namespace") or "default"
+
+
+    def catalog():
+        """Le catalogue pyiceberg `graal`, construit des seules propriétés de iceberg.json."""
+        from pyiceberg.catalog import load_catalog
+
+        cfg = config()
+        return load_catalog(cfg.get("catalog") or CATALOG_NAME, **_properties(cfg))
+
+
+    def identifier(name, cfg: dict | None = None) -> tuple:
+        """`table` → (namespace du locataire, table) ; `schema.table` tel quel ; `graal.schema.table` sans le
+        nom du catalogue. Un tuple est rendu tel quel."""
+        if isinstance(name, (tuple, list)):
+            return tuple(name)
+        cfg = cfg or config()
+        parts = [part for part in str(name).split(".") if part]
+        if not parts:
+            raise ValueError("nom de table vide")
+        if len(parts) >= 3 and parts[0] == (cfg.get("catalog") or CATALOG_NAME):
+            parts = parts[1:]
+        if len(parts) == 1:
+            return (namespace(cfg), parts[0])
+        return tuple(parts)
+
+
+    def load_table(name):
+        """La table pyiceberg. Ses identifiants S3 vendus expirent (1 h sur dev) : la recharger avant une
+        lecture si elle a été chargée il y a plus d'une demi-heure."""
+        cfg = config()
+        return catalog().load_table(identifier(name, cfg))
+
+
+    def _scan(name, columns=None, row_filter=None, snapshot_id=None, limit=None, case_sensitive=True):
+        from pyiceberg.expressions import AlwaysTrue
+
+        table = load_table(name)
+        scan = table.scan(
+            row_filter=AlwaysTrue() if row_filter is None else row_filter,
+            selected_fields=tuple(columns) if columns else ("*",),
+            snapshot_id=snapshot_id,
+            limit=limit,
+            case_sensitive=case_sensitive,
+        )
+        return table, scan
+
+
+    def read_arrow(name, columns=None, row_filter=None, snapshot_id=None, limit=None):
+        """La table (ou sa projection) en pyarrow.Table. `row_filter` : expression pyiceberg ou chaîne
+        (`"montant > 100"`)."""
+        return _scan(name, columns, row_filter, snapshot_id, limit)[1].to_arrow()
+
+
+    def read_table(name, columns=None, row_filter=None, snapshot_id=None, limit=None):
+        """La table en pandas.DataFrame, dans CE processus (fichiers de suppression positionnels appliqués
+        par pyiceberg)."""
+        return _scan(name, columns, row_filter, snapshot_id, limit)[1].to_pandas()
+
+
+    def _arrow(data):
+        """Une trame pandas ou une table pyarrow, aux types qu'Iceberg accepte (une colonne entièrement
+        nulle n'a pas de type Iceberg : elle devient du texte)."""
+        import pyarrow as pa
+
+        if not isinstance(data, pa.Table):
+            data = pa.Table.from_pandas(data, preserve_index=False)
+        columns = []
+        for field, column in zip(data.schema, data.columns):
+            if pa.types.is_null(field.type):
+                column = column.cast(pa.string())
+            columns.append(column)
+        return pa.Table.from_arrays(columns, names=data.column_names)
+
+
+    def _align(arrow, table):
+        """Colonnes et types de la table existante ; une colonne absente des données y est nulle, une
+        colonne inconnue de la table est REFUSÉE (pas de perte silencieuse)."""
+        import pyarrow as pa
+
+        target = table.schema().as_arrow()
+        unknown = [name for name in arrow.column_names if name not in target.names]
+        if unknown:
+            raise ValueError(
+                f"colonnes absentes de la table {'.'.join(table.name())} : {', '.join(unknown)} "
+                "(faire évoluer le schéma d'abord : table.update_schema())"
+            )
+        columns = []
+        for field in target:
+            if field.name in arrow.column_names:
+                column = arrow.column(field.name)
+                if column.type != field.type:
+                    column = column.cast(field.type)
+            else:
+                column = pa.nulls(len(arrow), type=field.type)
+            columns.append(column)
+        return pa.Table.from_arrays(columns, schema=target)
+
+
+    def write_table(data, name, mode="append", create=True):
+        """Écrit une trame pandas ou une table pyarrow : `append` (défaut) ou `overwrite`. La table est
+        créée au premier appel depuis le schéma des données (`create=False` : elle doit exister). Rend la
+        table pyiceberg relue."""
+        if mode not in ("append", "overwrite"):
+            raise ValueError(f"mode {mode!r} : append ou overwrite")
+        cfg = config()
+        cat = catalog()
+        ident = identifier(name, cfg)
+        arrow = _arrow(data)
+        if create:
+            try:
+                cat.create_namespace_if_not_exists(ident[:-1])
+            except Exception:  # la façade n'ouvre que le namespace du locataire, qu'elle crée elle-même
+                pass
+            table = cat.create_table_if_not_exists(ident, schema=arrow.schema)
+        else:
+            table = cat.load_table(ident)
+        rows = _align(arrow, table)
+        if mode == "append":
+            table.append(rows)
+        else:
+            table.overwrite(rows)
+        return cat.load_table(ident)
+
+
+    # ── Dask : une partition par fichier de données, lue PAR LE WORKER ──────────────────────────────────
+
+
+    @functools.lru_cache(maxsize=32)
+    def _worker_io(ident, location, period):
+        """Sur le worker : le FileIO de la table (signature S3 déportée), reconstruit par le worker LUI-MÊME
+        depuis le catalogue, donc depuis iceberg.json (le fichier 0600 du pod, hérité par GRAAL_CATALOG_CONFIG).
+        Une fois par table, par processus et par `period` (tranche de REFRESH_SECONDS) : des identifiants vendus
+        expirent, un FileIO gardé pour toute la vie du worker finissait en ACCESS_DENIED (#447). Les propriétés du FileIO du client (`table.io.properties`)
+        portent le jeton du run (et, sur un catalogue à vended credentials, des clés S3) : elles ne
+        voyagent JAMAIS dans le graphe de tâches, que dask sérialise vers le scheduler et les workers."""
+        return catalog().load_table(ident).io
+
+
+    def _read_task(task, ident, metadata, projected_schema, row_filter, case_sensitive, target):
+        """Sur le worker : le seul fichier de cette partition, lu avec le FileIO du worker."""
+        from pyiceberg.io.pyarrow import ArrowScan
+
+        io = _worker_io(tuple(ident), metadata.location, int(time.time() // REFRESH_SECONDS))
+        arrow = ArrowScan(metadata, io, projected_schema, row_filter, case_sensitive).to_table([task])
+        return arrow.cast(target).to_pandas()
+
+
+    def read_table_dask(name, columns=None, row_filter=None, snapshot_id=None, case_sensitive=True):
+        """La table en dask.dataframe DISTRIBUÉ : `plan_files()` sur le client, puis chaque worker lit ses
+        fichiers lui-même (aucune donnée ne transite par le client), avec un FileIO qu'il construit depuis le
+        catalogue du run (le jeton ne passe pas par le graphe de tâches). Une table qui porte des fichiers de
+        suppression (merge-on-read) est REFUSÉE : `read_table` (pandas, un processus) les applique."""
+        import dask.dataframe as dd
+        table, scan = _scan(name, columns, row_filter, snapshot_id, None, case_sensitive)
+        tasks = list(scan.plan_files())
+        with_deletes = [task.file.file_path for task in tasks if task.delete_files]
+        if with_deletes:
+            raise NotImplementedError(
+                f"read_table_dask : la table {'.'.join(table.name())} porte des fichiers de suppression "
+                f"({len(with_deletes)} fichier(s) de données concerné(s)) ; lecture distribuée non gérée — "
+                "graal.read_table() les applique, ou compacter la table d'abord"
+            )
+        projected = scan.projection()
+        target = projected.as_arrow()
+        meta = target.empty_table().to_pandas()
+        if not tasks:
+            return dd.from_pandas(meta, npartitions=1)
+        return dd.from_map(
+            _read_task,
+            tasks,
+            # Ni FileIO ni ses propriétés (jeton du run) : seulement le nom de la table, relue par le worker.
+            args=[tuple(table.name()), table.metadata, projected, scan.row_filter, case_sensitive, target],
+            meta=meta,
+            label="graal-iceberg",
+            enforce_metadata=False,
+        )
+    GRAAL_CATALOG_PY
+    export PYTHONPATH="/tmp/graal-catalog/python${PYTHONPATH:+:$PYTHONPATH}"
+    echo "Using /workspace, containing:"
+    ls /workspace
+    WHEELS=$(ls /workspace/*.whl /workspace/files/*.whl 2>/dev/null || true)
+    if [ -n "$WHEELS" ]; then
+      echo "Installing wheels (offline) into /tmp/graal-pylib"
+      pip3 install --no-index --find-links /workspace --find-links /workspace/files --target /tmp/graal-pylib $WHEELS
+    fi
+    for REQ in /workspace/requirements.txt /workspace/files/requirements.txt; do
+      if [ -f "$REQ" ]; then
+        MISSING=/tmp/graal-requirements-missing.txt
+        python3 - "$REQ" > "$MISSING" <<'GRAAL_REQUIREMENTS'
+    import sys
+    from importlib import metadata
+    try:
+        from packaging.requirements import Requirement
+    except ImportError:
+        from pip._vendor.packaging.requirements import Requirement
+    for raw in open(sys.argv[1], encoding="utf-8"):
+        line = raw.split(" #", 1)[0].strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("-"):
+            print(line)
+            continue
+        try:
+            req = Requirement(line)
+        except Exception:
+            print(line)
+            continue
+        if req.marker is not None and not req.marker.evaluate():
+            continue
+        try:
+            version = metadata.version(req.name)
+        except metadata.PackageNotFoundError:
+            print(line)
+            continue
+        if req.specifier and not req.specifier.contains(version, prereleases=True):
+            print(line)
+    GRAAL_REQUIREMENTS
+        if [ ! -s "$MISSING" ]; then
+          echo "$REQ : toutes les dependances sont deja dans l'image"
+        elif ! pip3 install --no-index --find-links /workspace --find-links /workspace/files --target /tmp/graal-pylib -r "$MISSING" >/dev/null 2>&1; then
+          echo "$REQ : dependances absentes de l'image ($(tr '\n' ' ' < "$MISSING")), essai par le reseau (borne)"
+          pip3 install --retries 1 --timeout 10 --target /tmp/graal-pylib -r "$MISSING"
+        fi
+      fi
+    done
+    export DBT_LOG_PATH=/tmp/dbt/logs
+    export DBT_TARGET_PATH=/tmp/dbt/target
+    export DBT_SEND_ANONYMOUS_USAGE_STATS=False
+    export DBT_VERSION_CHECK=False
+    mkdir -p "$DBT_LOG_PATH" "$DBT_TARGET_PATH" /tmp/graal-dbt /workspace/project
+
+    python3 - <<'GRAAL_DBT_EXTRACT'
+    import glob, os, tarfile, zipfile
+    dest = "/workspace/project"
+    for archive in sorted(glob.glob("/workspace/*") + glob.glob("/workspace/files/*")):
+        if archive.endswith((".tar.gz", ".tgz", ".tar")):
+            with tarfile.open(archive) as t:
+                t.extractall(dest, filter="data")
+            print("extrait :", os.path.basename(archive))
+        elif archive.endswith(".zip"):
+            with zipfile.ZipFile(archive) as z:
+                for member in z.namelist():
+                    target = os.path.realpath(os.path.join(dest, member))
+                    if not target.startswith(os.path.realpath(dest) + os.sep):
+                        raise SystemExit("archive refusée, chemin hors du projet : " + member)
+                z.extractall(dest)
+            print("extrait :", os.path.basename(archive))
+    GRAAL_DBT_EXTRACT
+    [ $? -eq 0 ] || exit 2
+
+    PROJECT_FILE=$(find /workspace/project /workspace -maxdepth 4 -name dbt_project.yml -not -path '*/dbt_packages/*' 2>/dev/null | sort | head -1)
+    if [ -z "$PROJECT_FILE" ]; then
+      echo "dbt : aucun dbt_project.yml dans /workspace (bibliothèque attendue : le projet, en archive ou en fichiers)" >&2
+      exit 2
+    fi
+    PROJECT_DIR=$(dirname "$PROJECT_FILE")
+    PROFILES_DIR="$PROJECT_DIR"
+    if [ ! -f "$PROFILES_DIR/profiles.yml" ]; then
+      echo "dbt : pas de profiles.yml dans $PROFILES_DIR (option profile : dossier relatif au projet)" >&2
+      exit 2
+    fi
+    echo "dbt : projet $PROJECT_DIR, profils $PROFILES_DIR, cible "'dev'
+
+
+    cat > /tmp/graal-dbt/summary.py <<'GRAAL_DBT_SUMMARY'
+    import json, os, sys
+    command, slug, code = sys.argv[1], sys.argv[2], int(sys.argv[3])
+    # `source freshness` écrit sources.json ; les autres commandes, run_results.json.
+    name = "sources.json" if command == "source freshness" else "run_results.json"
+    path = os.path.join(os.environ["DBT_TARGET_PATH"], name)
+    summary = {"command": command, "exit_code": code}
+    full = {"command": command, "exit_code": code, "results": []}
+    try:
+        with open(path) as f:
+            data = json.load(f)
+        counts = {}
+        nodes = []
+        for r in data.get("results", []):
+            status = str(r.get("status"))
+            counts[status] = counts.get(status, 0) + 1
+            if len(nodes) < 100:
+                node = {"unique_id": r.get("unique_id"), "status": status}
+                if r.get("failures") is not None:
+                    node["failures"] = r.get("failures")
+                nodes.append(node)
+            if len(full["results"]) < 5000:
+                entry = {"unique_id": r.get("unique_id"), "status": status,
+                         "execution_time": r.get("execution_time")}
+                rows = (r.get("adapter_response") or {}).get("rows_affected")
+                if rows is not None:
+                    entry["rows_affected"] = rows
+                if r.get("failures") is not None:
+                    entry["failures"] = r.get("failures")
+                if r.get("message"):
+                    entry["message"] = str(r.get("message"))[:500]
+                full["results"].append(entry)
+        summary.update({"elapsed": round(float(data.get("elapsed_time") or 0), 3), "counts": counts,
+                        "nodes": nodes, "truncated": len(data.get("results", [])) > len(nodes)})
+        full["elapsed"] = summary["elapsed"]
+        if name == "run_results.json":
+            # Pour le lignage (dbt_openlineage.py) : le run_results.json de CHAQUE commande, la suivante l'écrase.
+            with open("/tmp/graal-dbt/" + slug + ".run_results.json", "w") as f:
+                json.dump(data, f)
+    except FileNotFoundError:
+        summary["error"] = name + " absent"
+    with open("/tmp/graal-dbt/" + slug + ".json", "w") as f:
+        json.dump(summary, f)
+    with open("/tmp/graal-dbt/" + slug + ".full.json", "w") as f:
+        json.dump(full, f)
+    print("dbt " + command + " : " + json.dumps(summary.get("counts", {})) + ", code " + str(code), flush=True)
+    GRAAL_DBT_SUMMARY
+
+    EXIT_CODE=0
+    DONE=""
+    GRAAL_DBT_STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    for COMMAND in 'run'; do
+      rm -f "$DBT_TARGET_PATH/run_results.json" "$DBT_TARGET_PATH/sources.json"
+      SLUG=${COMMAND// /_}
+      echo "Command: dbt $COMMAND"
+      # $COMMAND sans guillemets : « source freshness » est deux mots pour dbt (valeur de la liste blanche DbtCommands)
+      dbt --no-use-colors $COMMAND --project-dir "$PROJECT_DIR" --profiles-dir "$PROFILES_DIR" --target 'dev' 'arg0' 'arg1' 'run-arg0'
+      CODE=$?
+      python3 /tmp/graal-dbt/summary.py "$COMMAND" "$SLUG" "$CODE"
+      DONE="$DONE $SLUG"
+      if [ "$CODE" -ne 0 ]; then
+        EXIT_CODE=$CODE
+        break
+      fi
+    done
+
+    python3 - $DONE <<'GRAAL_DBT_RESULTS'
+    import json, sys
+    commands = []
+    for command in sys.argv[1:]:
+        try:
+            with open("/tmp/graal-dbt/" + command + ".json") as f:
+                commands.append(json.load(f))
+        except FileNotFoundError:
+            commands.append({"command": command, "error": "résumé absent"})
+    payload = json.dumps({"type": "dbt", "commands": commands}, separators=(",", ":"))
+    while len(payload) > 60000 and any(c.get("nodes") for c in commands):
+        for c in commands:
+            if c.get("nodes"):
+                c["nodes"] = c["nodes"][: len(c["nodes"]) // 2]
+                c["truncated"] = True
+        payload = json.dumps({"type": "dbt", "commands": commands}, separators=(",", ":"))
+    print("GRAAL_RUN_RESULTS " + payload, flush=True)
+    GRAAL_DBT_RESULTS
+    python3 - $DONE <<'GRAAL_DBT_METRICS'
+    import json, sys
+    metrics = []
+    for slug in sys.argv[1:]:
+        try:
+            with open("/tmp/graal-dbt/" + slug + ".full.json") as f:
+                full = json.load(f)
+        except (OSError, ValueError):
+            continue
+        command = slug[:64]
+        counts, rows, seconds = {}, 0, 0.0
+        for r in full.get("results", []):
+            status = str(r.get("status"))
+            counts[status] = counts.get(status, 0) + 1
+            rows += int(r.get("rows_affected") or 0)
+            seconds += float(r.get("execution_time") or 0)
+        for status, n in sorted(counts.items()):
+            metrics.append({"name": "dbt.nodes", "value": n, "unit": "count",
+                            "dimensions": {"command": command, "status": status[:64]}})
+        if "elapsed" in full:
+            metrics.append({"name": "dbt.elapsed_seconds", "value": full["elapsed"], "unit": "seconds",
+                            "dimensions": {"command": command}})
+        if rows:
+            metrics.append({"name": "dbt.rows_affected", "value": rows, "unit": "rows", "dimensions": {"command": command}})
+        if seconds:
+            metrics.append({"name": "dbt.nodes_seconds", "value": round(seconds, 3), "unit": "seconds",
+                            "dimensions": {"command": command}})
+    if metrics:
+        print("GRAAL_RUN_METRICS " + json.dumps({"metrics": metrics}, separators=(",", ":")), flush=True)
+    GRAAL_DBT_METRICS
+    python3 - $DONE <<'GRAAL_DBT_REPORT'
+    import json, os, sys
+    LIMIT = 900000
+    # Le vocabulaire de dbt traduit en issues de la plateforme (RunReport.OUTCOMES) ; le mot brut reste dans `status`.
+    OUTCOMES = {"success": "success", "pass": "success", "error": "failure", "fail": "failure",
+                "runtime error": "failure", "warn": "warning", "skipped": "skipped"}
+    commands = []
+    for slug in sys.argv[1:]:
+        try:
+            with open("/tmp/graal-dbt/" + slug + ".full.json") as f:
+                commands.append(json.load(f))
+        except FileNotFoundError:
+            pass
+    described = {}
+    try:
+        with open(os.path.join(os.environ["DBT_TARGET_PATH"], "manifest.json")) as f:
+            manifest = json.load(f)
+        for section in ("nodes", "sources", "exposures", "metrics"):
+            described.update(manifest.get(section) or {})
+    except (FileNotFoundError, ValueError):
+        pass
+    invocations = []
+    steps = []
+    for c in commands:
+        invocations.append({"command": c["command"], "exit_code": c.get("exit_code"), "elapsed": c.get("elapsed"),
+                            "truncated": False})
+        for r in c["results"]:
+            uid = r.get("unique_id")
+            node = described.get(uid) or {}
+            step = {"id": uid, "name": node.get("name"), "kind": node.get("resource_type"),
+                    "invocation": c["command"], "status": r.get("status"),
+                    "outcome": OUTCOMES.get(str(r.get("status")).lower(), "unknown"),
+                    "duration_seconds": r.get("execution_time"),
+                    "depends_on": (node.get("depends_on") or {}).get("nodes") or []}
+            for key in ("rows_affected", "failures", "message"):
+                if r.get(key) is not None:
+                    step[key] = r[key]
+            steps.append(step)
+    def render():
+        return json.dumps({"producer": "dbt", "invocations": invocations, "steps": steps}, separators=(",", ":"))
+    payload = render()
+    if len(payload) > LIMIT:
+        for s in steps:
+            s.pop("message", None)
+        payload = render()
+    while len(payload) > LIMIT and steps:
+        steps = steps[: len(steps) // 2]
+        for i in invocations:
+            i["truncated"] = True
+        payload = render()
+    if invocations:
+        print("GRAAL_RUN_REPORT " + payload, flush=True)
+    GRAAL_DBT_REPORT
+    cat > /tmp/graal-dbt/openlineage.py <<'GRAAL_DBT_OPENLINEAGE'
+    # Lignage OpenLineage d'un run dbt (2026-11-04), écrit par dbt.run.sh.ftl dans /tmp/graal-dbt et lancé
+    # APRÈS les commandes : il ne lit que des fichiers (manifest.json, run_results.json de chaque commande,
+    # catalog.json s'il existe, profiles.yml), n'ouvre aucune connexion et n'imprime que des lignes
+    # `GRAAL_OPENLINEAGE {RunEvent}` — le canal des runs low-code (ADR 0072), relu par RunEventWatcher à la fin
+    # du Job. Aucun jeton, aucun réseau, aucun paquet : seuls PyYAML et Jinja2, que dbt-core apporte. C'est
+    # voulu : un job dbt tourne souvent dans l'IMAGE DU CLIENT (option project_dir), où graal n'installe rien.
+    #
+    # Les jeux sont nommés comme openlineage-dbt 1.55 (DbtArtifactProcessor) : namespace tiré du profil
+    # (`postgres://<hôte>:<port>`, `trino://<hôte>:<port>`…), nom `<database>.<schema>.<alias>` pour un
+    # modèle ou un snapshot, `<database>.<schema>.<identifier>` pour une source ; même sélection
+    # (modèles et snapshots exécutés, un événement de tests par modèle ou source testé, un par test
+    # singulier). Écarts, voulus et bornés : seul l'événement TERMINAL de chaque nœud est imprimé (le START
+    # porte les mêmes jeux, et graal borne les événements par run) ; pas de lignage colonne (il faudrait
+    # openlineage-sql) ; un test « skipped » n'est pas compté comme échoué ; un événement parent (le run
+    # graal : job = GRAAL_JOB, run = GRAAL_RUN) encadre les nœuds, comme le job parent de la commande d'openlineage-dbt.
+    #
+    # Un échec ici ne fait JAMAIS échouer le run : toute erreur est rattrapée, journalisée en une ligne, et le
+    # script sort en 0. Le code de sortie du run reste celui de dbt.
+    import datetime
+    import json
+    import os
+    import sys
+    import uuid
+
+    PRODUCER = "https://graal.systems/runtime/dbt"
+    RUN_EVENT = "https://openlineage.io/spec/2-0-2/OpenLineage.json#/$defs/RunEvent"
+    FACETS = "https://openlineage.io/spec/facets/"
+    SCHEMAS = {
+        "schema": "1-2-0/SchemaDatasetFacet.json#/$defs/SchemaDatasetFacet",
+        "dataSource": "1-0-1/DatasourceDatasetFacet.json#/$defs/DatasourceDatasetFacet",
+        "documentation": "1-1-0/DocumentationDatasetFacet.json#/$defs/DocumentationDatasetFacet",
+        "ownership": "1-0-1/OwnershipDatasetFacet.json#/$defs/OwnershipDatasetFacet",
+        "outputStatistics": "1-0-2/OutputStatisticsOutputDatasetFacet.json#/$defs/OutputStatisticsOutputDatasetFacet",
+        "dataQualityAssertions": "1-1-0/DataQualityAssertionsDatasetFacet.json#/$defs/DataQualityAssertionsDatasetFacet",
+        "jobType": "2-0-4/JobTypeJobFacet.json#/$defs/JobTypeJobFacet",
+        "sql": "1-1-0/SQLJobFacet.json#/$defs/SQLJobFacet",
+        "processing_engine": "1-1-1/ProcessingEngineRunFacet.json#/$defs/ProcessingEngineRunFacet",
+        "parent": "1-2-0/ParentRunFacet.json#/$defs/ParentRunFacet",
+        "test": "1-0-1/TestRunFacet.json#/$defs/TestRunFacet",
+    }
+    # Bornes : graal garde 500 événements par run (RunArtifacts) et ignore un événement de plus de 1 Mio.
+    MAX_EVENTS = 400
+    MAX_EVENT_BYTES = 1_000_000
+    MAX_SQL = 20_000
+    COMMANDS = ("run", "build", "test", "seed", "snapshot")
+    TARGET = os.environ.get("DBT_TARGET_PATH") or "target"
+    WORK = "/tmp/graal-dbt"
+
+
+    def facet(key, body):
+        body = dict(body)
+        body["_producer"] = PRODUCER
+        body["_schemaURL"] = FACETS + SCHEMAS[key]
+        return body
+
+
+    def now():
+        return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+    def load(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+
+    def run_uuid(value, *parts):
+        """L'identifiant du run graal s'il est un UUID ; sinon (et pour un nœud) un UUID v5 stable."""
+        if not parts:
+            try:
+                return str(uuid.UUID(value))
+            except (TypeError, ValueError):
+                pass
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, "graal:" + ":".join([value or ""] + list(parts))))
+
+
+    # ── Profil : le namespace des jeux ─────────────────────────────────────────────────────────────
+
+    def env_var(name, default=None):
+        if name in os.environ:
+            return os.environ[name]
+        if default is not None:
+            return default
+        raise KeyError("variable d'environnement absente : " + name)
+
+
+    def renderer():
+        import jinja2
+        env = jinja2.Environment(extensions=["jinja2.ext.do"])
+        env.globals["env_var"] = env_var
+        # dbt les déclare ; openlineage-dbt les rend tels quels (as_number : identité).
+        env.filters.update({"as_number": lambda x: x, "as_text": lambda x: x, "as_bool": lambda x: x,
+                            "as_native": lambda x: x})
+        return env
+
+
+    def rendered(env, value):
+        if isinstance(value, str) and ("{{" in value or "{%" in value):
+            return env.from_string(value).render()
+        return value
+
+
+    def profile(project_dir, profiles_dir, target):
+        """La sortie du profil, ses SEULES clés utiles au namespace rendues (jamais un mot de passe)."""
+        import yaml
+        env = renderer()
+        with open(os.path.join(project_dir, "dbt_project.yml"), encoding="utf-8") as f:
+            name = rendered(env, (yaml.safe_load(f) or {}).get("profile"))
+        with open(os.path.join(profiles_dir, "profiles.yml"), encoding="utf-8") as f:
+            profiles = yaml.safe_load(f) or {}
+        entry = profiles.get(name) or {}
+        target = target or rendered(env, entry.get("target"))
+        output = (entry.get("outputs") or {}).get(target)
+        if not isinstance(output, dict):
+            raise KeyError("profil " + str(name) + ", cible " + str(target) + " : absente de profiles.yml")
+        keys = ("type", "host", "port", "server", "path", "database", "dbname")
+        return {k: str(rendered(env, output[k])) for k in keys if output.get(k) is not None}
+
+
+    def namespace(p):
+        """Comme DbtArtifactProcessor.extract_namespace (openlineage-dbt 1.55), pour les adaptateurs courants."""
+        kind = p.get("type", "").lower()
+        if kind in ("postgres", "redshift", "clickhouse", "trino", "presto"):
+            if not p.get("host") or not p.get("port"):
+                raise KeyError("profil " + kind + " sans host ou port")
+            return kind + "://" + p["host"] + ":" + p["port"]
+        if kind == "duckdb" and p.get("path"):
+            return "duckdb://" + p["path"]
+        if kind == "sqlserver" and p.get("server") and p.get("port"):
+            return "mssql://" + p["server"] + ":" + p["port"]
+        if kind == "bigquery":
+            return "bigquery"
+        raise KeyError("adaptateur dbt non pris en charge pour le lignage : " + (kind or "inconnu"))
+
+
+    # ── Jeux et événements ─────────────────────────────────────────────────────────────────────────
+
+    def dataset_name(database, schema, table):
+        return ".".join([p for p in (database, schema, table) if p])
+
+
+    def without(value, prefix):
+        return value[len(prefix):] if value.startswith(prefix) else value
+
+
+    class Lineage:
+        def __init__(self, ns, tenant, job, run, manifest, catalog, adapter):
+            self.ns = ns
+            self.tenant = tenant
+            self.job = job
+            self.run = run
+            self.manifest = manifest
+            self.catalog = catalog or {}
+            self.adapter = adapter
+            self.nodes = {k: v for k, v in (manifest.get("nodes") or {}).items()
+                          if k.startswith(("model.", "test.", "snapshot."))}
+            self.sources = manifest.get("sources") or {}
+            self.parents = manifest.get("parent_map") or {}
+            self.version = (manifest.get("metadata") or {}).get("dbt_version")
+
+        def dataset(self, node, kind, with_facets):
+            table = (node.get("identifier") or node.get("name")) if kind == "source" else node.get("alias") or node.get("name")
+            d = {"namespace": self.ns, "name": dataset_name(node.get("database"), node.get("schema"), table), "facets": {}}
+            if not with_facets:
+                return d
+            f = d["facets"]
+            f["dataSource"] = facet("dataSource", {"name": self.ns, "uri": self.ns})
+            if node.get("description"):
+                f["documentation"] = facet("documentation", {"description": node["description"]})
+            section = "sources" if kind == "source" else "nodes"
+            known = ((self.catalog.get(section) or {}).get(node.get("unique_id")) or {}).get("columns")
+            columns = node.get("columns") or {}
+            if known:
+                fields = [{"name": c.get("name"), "type": c.get("type"),
+                           "description": (columns.get(c.get("name")) or {}).get("description")} for c in known.values()]
+            else:
+                fields = [{"name": c.get("name"), "type": c.get("data_type"), "description": c.get("description")}
+                          for c in columns.values()]
+            fields = [{k: v for k, v in x.items() if v} for x in fields if x.get("name")]
+            if fields:
+                f["schema"] = facet("schema", {"fields": fields})
+            owner = (node.get("meta") or {}).get("owner")
+            if owner:
+                names = owner if isinstance(owner, list) else [owner]
+                f["ownership"] = facet("ownership", {"owners": [{"name": str(n)} for n in names]})
+            return d
+
+        def run_facets(self, extra=None):
+            facets = {"parent": facet("parent", {"run": {"runId": run_uuid(self.run)},
+                                                 "job": {"namespace": self.tenant, "name": self.job}})}
+            if self.version:
+                facets["processing_engine"] = facet("processing_engine", {"name": "dbt", "version": self.version})
+            facets.update(extra or {})
+            return facets
+
+        def event(self, state, at, run_id, job_name, job_type, inputs, outputs, sql=None, run_facets=None):
+            job_facets = {"jobType": facet("jobType", {"jobType": job_type, "integration": "DBT", "processingType": "BATCH"})}
+            if sql and len(sql) <= MAX_SQL:
+                job_facets["sql"] = facet("sql", {"query": sql, "dialect": self.adapter})
+            return {"eventType": state, "eventTime": at, "producer": PRODUCER, "schemaURL": RUN_EVENT,
+                    "run": {"runId": run_id, "facets": self.run_facets(run_facets)},
+                    "job": {"namespace": self.tenant, "name": job_name, "facets": job_facets},
+                    "inputs": inputs, "outputs": outputs}
+
+        def execution(self, command, results):
+            """Modèles et snapshots exécutés : COMPLETE (jeu écrit) ou FAIL (sans sortie), comme parse_execution."""
+            events = []
+            for r in results:
+                uid = str(r.get("unique_id") or "")
+                if not uid.startswith(("model.", "snapshot.")) or uid not in self.nodes:
+                    continue
+                status = "success" if r.get("status") == "warn" else r.get("status")
+                if status not in ("success", "error"):
+                    continue
+                node = self.nodes[uid]
+                kind = "snapshot" if uid.startswith("snapshot.") else "model"
+                if kind == "snapshot":
+                    suffix = ".build.snapshot" if command == "build" else ".snapshot"
+                else:
+                    suffix = ".build.run" if command == "build" else ""
+                job_name = dataset_name(node.get("database"), node.get("schema"), without(uid, kind + ".")) + suffix
+                inputs = []
+                for parent in self.parents.get(uid) or []:
+                    if parent.startswith("model.") and parent in self.nodes:
+                        inputs.append(self.dataset(self.nodes[parent], "model", True))
+                    elif parent.startswith("source.") and parent in self.sources:
+                        inputs.append(self.dataset(self.sources[parent], "source", True))
+                outputs = []
+                if status == "success":
+                    out = self.dataset(node, kind, True)
+                    rows = (r.get("adapter_response") or {}).get("rows_affected")
+                    if isinstance(rows, int) and rows > 0:
+                        out["outputFacets"] = {"outputStatistics": facet("outputStatistics", {"rowCount": rows})}
+                    outputs.append(out)
+                at = now()
+                for t in r.get("timing") or []:
+                    if t.get("name") == "execute" and t.get("completed_at"):
+                        at = t["completed_at"]
+                events.append(self.event("COMPLETE" if status == "success" else "FAIL", at,
+                                         run_uuid(self.run, command, uid), job_name, kind.upper(), inputs, outputs,
+                                         sql=node.get("compiled_code") or r.get("compiled_code")))
+            return events
+
+        def tests(self, command, results):
+            """Un événement par modèle ou source testé (assertions), un par test singulier, comme parse_test."""
+            assertions = {}
+            singular = []
+            for r in results:
+                uid = str(r.get("unique_id") or "")
+                if not uid.startswith("test.") or uid not in self.nodes or r.get("status") == "skipped":
+                    continue
+                node = self.nodes[uid]
+                target = None
+                for parent in self.parents.get(uid) or []:
+                    if parent.startswith(("model.", "source.", "seed.")):
+                        target = parent
+                meta = node.get("test_metadata")
+                config = node.get("config") or {}
+                severity = (config.get("severity") or "").lower() or None
+                a = {"assertion": meta["name"] if meta else node.get("name"), "name": node.get("name"),
+                     "success": r.get("status") == "pass", "severity": severity}
+                column = ((meta or {}).get("kwargs") or {}).get("column_name") or node.get("column_name")
+                if column:
+                    a["column"] = column
+                if r.get("failures") is not None:
+                    a["actual"] = str(r["failures"])
+                    a["expected"] = expected(config, severity)
+                if target:
+                    assertions.setdefault(target, []).append(a)
+                if not meta:
+                    singular.append((r, node, a))
+            events = []
+            suffix = ".build.test" if command == "build" else ".test"
+            for uid, items in assertions.items():
+                if uid.startswith("model."):
+                    node, kind = self.nodes.get(uid), "model"
+                elif uid.startswith("source."):
+                    node, kind = self.sources.get(uid), "source"
+                else:
+                    continue  # comme openlineage-dbt : les assertions sur une seed ne sortent pas
+                if not node:
+                    continue
+                quality = facet("dataQualityAssertions", {"assertions": items})
+                d = self.dataset(node, kind, False)
+                d["facets"]["dataQualityAssertions"] = quality
+                d["inputFacets"] = {"dataQualityAssertions": quality}
+                ok = all(x["success"] or x.get("severity") == "warn" for x in items)
+                job_name = dataset_name(node.get("database"), node.get("schema"), without(uid, "model.")) + suffix
+                events.append(self.event("COMPLETE" if ok else "FAIL", now(), run_uuid(self.run, command, uid, "test"),
+                                         job_name, "TEST", [d], []))
+            for r, node, a in singular:
+                uid = node.get("unique_id")
+                inputs = []
+                for parent in self.parents.get(uid) or []:
+                    if parent.startswith("source.") and parent in self.sources:
+                        inputs.append(self.dataset(self.sources[parent], "source", False))
+                    elif parent.startswith(("model.", "seed.")) and parent in (self.manifest.get("nodes") or {}):
+                        inputs.append(self.dataset(self.manifest["nodes"][parent], "model", False))
+                test = {"name": uid, "status": "pass" if a["success"] else "fail",
+                        "severity": a.get("severity") or "error"}
+                if "actual" in a:
+                    test["actual"], test["expected"] = a["actual"], a["expected"]
+                ok = r.get("status") in ("pass", "warn")
+                events.append(self.event("COMPLETE" if ok else "FAIL", now(), run_uuid(self.run, command, uid), uid, "TEST",
+                                         inputs, [], run_facets={"test": facet("test", {"tests": [test]})}))
+            return events
+
+
+    def expected(config, severity):
+        key = "warn_if" if severity == "warn" else "error_if"
+        threshold = config.get(key)
+        if threshold is None or "".join(str(threshold).split()) == "!=0":
+            return "0"
+        return str(threshold)
+
+
+    def bounded(event):
+        """Le JSON d'un événement, sous MAX_EVENT_BYTES : sans SQL, puis sans schémas ; None sinon."""
+        text = json.dumps(event, separators=(",", ":"))
+        if len(text) > MAX_EVENT_BYTES:
+            event["job"]["facets"].pop("sql", None)
+            text = json.dumps(event, separators=(",", ":"))
+        if len(text) > MAX_EVENT_BYTES:
+            for d in event.get("inputs", []) + event.get("outputs", []):
+                d.get("facets", {}).pop("schema", None)
+            text = json.dumps(event, separators=(",", ":"))
+        return text if len(text) <= MAX_EVENT_BYTES else None
+
+
+    def main(argv):
+        project_dir, profiles_dir, target, exit_code = argv[0], argv[1], argv[2], argv[3]
+        slugs = argv[4:]
+        tenant = os.environ.get("GRAAL_TENANT") or "graal"
+        job = os.environ.get("GRAAL_JOB") or "dbt"
+        run = os.environ.get("GRAAL_RUN") or ""
+        manifest = load(os.path.join(TARGET, "manifest.json"))
+        if not manifest:
+            print("dbt : lignage OpenLineage non émis (manifest.json absent)", flush=True)
+            return
+        p = profile(project_dir, profiles_dir, target)
+        lineage = Lineage(namespace(p), tenant, job, run, manifest, load(os.path.join(TARGET, "catalog.json")),
+                          p.get("type", "").lower() or None)
+        nodes = []
+        for slug in slugs:
+            results = load(os.path.join(WORK, slug + ".run_results.json"))
+            if not results:
+                continue
+            command = str((results.get("args") or {}).get("which") or slug)
+            if command not in COMMANDS:
+                continue
+            rows = results.get("results") or []
+            if command in ("run", "build", "seed", "snapshot"):
+                nodes += lineage.execution(command, rows)
+            if command in ("test", "build"):
+                nodes += lineage.tests(command, rows)
+        parent = {"run": {"runId": run_uuid(run)}, "job": {"namespace": tenant, "name": job,
+                  "facets": {"jobType": facet("jobType", {"jobType": "JOB", "integration": "DBT", "processingType": "BATCH"})}},
+                  "producer": PRODUCER, "schemaURL": RUN_EVENT, "inputs": [], "outputs": []}
+        started = dict(parent, eventType="START", eventTime=os.environ.get("GRAAL_DBT_STARTED") or now())
+        finished = dict(parent, eventType="COMPLETE" if str(exit_code) == "0" else "FAIL", eventTime=now())
+        lines, dropped = [], 0
+        for event in [started] + nodes + [finished]:
+            text = bounded(event)
+            if text is None or (len(lines) >= MAX_EVENTS - 1 and event is not finished):
+                dropped += 1
+                continue
+            lines.append(text)
+        for text in lines:
+            print("GRAAL_OPENLINEAGE " + text, flush=True)
+        print("dbt : lignage OpenLineage, %d événement(s), namespace %s%s" % (
+            len(lines), lineage.ns, (", %d non émis (plafond)" % dropped) if dropped else ""), flush=True)
+
+
+    if __name__ == "__main__":
+        try:
+            main(sys.argv[1:])
+        except Exception as e:  # jamais un échec du run
+            print("dbt : lignage OpenLineage non émis (%s : %s)" % (type(e).__name__, str(e)[:200]), flush=True)
+        sys.exit(0)
+    GRAAL_DBT_OPENLINEAGE
+    GRAAL_DBT_STARTED="$GRAAL_DBT_STARTED" python3 /tmp/graal-dbt/openlineage.py "$PROJECT_DIR" "$PROFILES_DIR" 'dev' "$EXIT_CODE" $DONE \
+      || echo "dbt : lignage OpenLineage non émis (sans effet sur le run)"
+    echo "Exit with status $EXIT_CODE"
+    exit $EXIT_CODE

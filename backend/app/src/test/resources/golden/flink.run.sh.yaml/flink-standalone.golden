@@ -1,0 +1,58 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-run-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  run.sh: |-
+    #!/bin/bash
+    [ -w "${HOME:-/nonexistent}" ] || export HOME=/tmp/graal-home
+    mkdir -p "$HOME" /tmp/flink-conf /tmp/flink-log /tmp/flink-tmp
+    cp -r /opt/flink/conf/. /tmp/flink-conf/
+    cp /opt/flink/conf/log4j-console.properties /tmp/flink-conf/log4j-cli.properties
+    export FLINK_CONF_DIR=/tmp/flink-conf
+    export FLINK_LOG_DIR=/tmp/flink-log
+    export JVM_ARGS="-Xmx5734m -Djava.io.tmpdir=/tmp/flink-tmp"
+    cd /workspace
+    if [ -s /workspace/secrets/catalog/flink.sql ]; then
+      export GRAAL_FLINK_CATALOG_SQL=/workspace/secrets/catalog/flink.sql
+      echo "Catalogue Iceberg graal du locataire : $GRAAL_FLINK_CATALOG_SQL (CREATE CATALOG graal)"
+    else
+      echo "Aucun jeton de catalogue pour ce run : catalogue Iceberg graal non configuré (identité sans droit /catalog/read, ou façade coupée)"
+    fi
+    mkdir -p /tmp/graal-tmp
+    FLINK_REST='http://fjm-runkey:8081'
+    echo "Cluster Flink du run : $FLINK_REST, 2 TaskManager(s) attendu(s)"
+    flink_ready() {
+      curl -sf "$FLINK_REST/overview" -o /tmp/graal-tmp/flink-overview.json || return 1
+      local overview
+      overview=$(< /tmp/graal-tmp/flink-overview.json)
+      [[ $overview =~ \"taskmanagers\":([0-9]+) ]] && [ "${BASH_REMATCH[1]}" -ge 2 ]
+    }
+    DEADLINE=$((SECONDS + 600))
+    until flink_ready; do
+      if [ $SECONDS -ge $DEADLINE ]; then
+        echo "Cluster Flink injoignable ou incomplet après 600 s" >&2
+        exit 4
+      fi
+      sleep 3
+    done
+    echo "Cluster Flink prêt : $(< /tmp/graal-tmp/flink-overview.json)"
+    echo "Running (flink standalone, 2 TaskManager(s), parallelisme 8)..."
+    /opt/flink/bin/flink run -m 'fjm-runkey:8081' \
+      -p 8 \
+      -Dio.tmp.dirs=/tmp/flink-tmp \
+      '-Dpipeline.name=comptage' \
+      '-Drest.port=9999' \
+      '-Dstate.backend.type=hashmap' \
+      -c 'fr.example.Pipeline' \
+      '/workspace/target/pipeline.jar' 'arg0' 'arg1' 'run-arg0'
+    EXIT_CODE=$?
+    echo "Exit with status $EXIT_CODE"
+    exit $EXIT_CODE

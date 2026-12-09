@@ -1,0 +1,64 @@
+{
+  "id": "moyenne-par-groupe-s3",
+  "tasks": [
+    {
+      "id": "lecture",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "{{ bucket }}",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "structure": "{{ structure }}",
+        "object": {
+          "type": "parquet",
+          "path": "{{ input_path }}"
+        }
+      }
+    },
+    {
+      "id": "moyenne",
+      "type": "aggregation",
+      "dependency": ["lecture"],
+      "params": {
+        "group_columns": ["{{ group_column }}"],
+        "aggregations": [
+          {
+            "type": "mean",
+            "columns": ["{{ measure_column }}"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ecriture",
+      "type": "write",
+      "dependency": ["moyenne"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "{{ bucket }}",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "object": {
+          "type": "parquet",
+          "mode": "overwrite",
+          "partition_by": ["{{ group_column }}"],
+          "path": "{{ output_path }}"
+        }
+      }
+    }
+  ]
+}

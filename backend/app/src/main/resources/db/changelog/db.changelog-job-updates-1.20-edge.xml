@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.20-edge.xml">
+
+    <!--
+    ADR 0085 (lot E1, 2026-10-19) : l'edge événementiel. Tout est ADDITIF : quatre colonnes nullables
+    (ou à défaut) sur s_system.device, cinq tables neuves. Rollback : supprimer les tables et les colonnes.
+
+      device.online / last_seen / agent_version  la dernière presence signée du device (mode agent)
+      device.desired_generation                   la génération de l'état désiré (services continus)
+      device_message                              la boîte d'envoi des commandes signées (run, cancel,
+                                                  desired) : publiée une fois, même à deux répliques
+                                                  (FOR UPDATE SKIP LOCKED + bail), puis son état de
+                                                  livraison (ack du device)
+      device_event                                l'idempotence des événements reçus (clé (device, id))
+      device_run_log                              les journaux envoyés par le device, plafonnés par run
+      device_service                              les services continus voulus sur un device
+      enrollment_code                             le code d'enrôlement edge, en EMPREINTE seulement
+    -->
+    <changeSet author="graal" id="updates-1.20-edge-1-device-columns">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="device" columnName="desired_generation"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="device">
+            <column name="online" type="BOOLEAN">
+                <constraints nullable="true"/>
+            </column>
+            <column name="last_seen" type="TIMESTAMPTZ">
+                <constraints nullable="true"/>
+            </column>
+            <column name="agent_version" type="VARCHAR(64)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="desired_generation" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="device" columnName="online"/>
+            <dropColumn tableName="device" columnName="last_seen"/>
+            <dropColumn tableName="device" columnName="agent_version"/>
+            <dropColumn tableName="device" columnName="desired_generation"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-1.20-edge-2-device-message">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="device_message"/>
+            </not>
+        </preConditions>
+        <createTable tableName="device_message">
+            <column name="id" type="VARCHAR(64)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_device_message"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="device_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- run | cancel | desired -->
+            <column name="kind" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="run_id" type="VARCHAR(255)"/>
+            <column name="job_id" type="VARCHAR(255)"/>
+            <!-- Les octets JSON du message (non signés : la signature est posée à la publication, par la
+                 clé de plateforme du moment). NULL pour desired : l'état complet est relu à la publication. -->
+            <column name="payload" type="TEXT"/>
+            <column name="not_after" type="TIMESTAMPTZ"/>
+            <!-- queued | sent | accepted | rejected | duplicate | expired -->
+            <column name="state" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reason" type="TEXT"/>
+            <column name="attempts" type="INTEGER" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="available_at" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="lease_until" type="TIMESTAMPTZ"/>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="sent_at" type="TIMESTAMPTZ"/>
+            <column name="acked_at" type="TIMESTAMPTZ"/>
+        </createTable>
+        <createIndex tableName="device_message" indexName="device_message_2_index_1">
+            <column name="state"/>
+            <column name="available_at"/>
+        </createIndex>
+        <createIndex tableName="device_message" indexName="device_message_2_index_2">
+            <column name="tenant_id"/>
+            <column name="device_id"/>
+        </createIndex>
+        <createIndex tableName="device_message" indexName="device_message_2_index_3">
+            <column name="run_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="device_message"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-1.20-edge-3-device-event">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="device_event"/>
+            </not>
+        </preConditions>
+        <createTable tableName="device_event">
+            <column name="device_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="id" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kind" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="received_at" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="device_event" columnNames="device_id,id" constraintName="pk_device_event"/>
+        <createIndex tableName="device_event" indexName="device_event_3_index_1">
+            <column name="received_at"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="device_event"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-1.20-edge-4-device-run-log">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="device_run_log"/>
+            </not>
+        </preConditions>
+        <createTable tableName="device_run_log">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_device_run_log"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="device_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="run_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="seq" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="idx" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="at" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="stream" type="VARCHAR(16)"/>
+            <column name="line" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="device_run_log" columnNames="run_id,seq,idx" constraintName="uq_device_run_log_seq"/>
+        <createIndex tableName="device_run_log" indexName="device_run_log_4_index_1">
+            <column name="tenant_id"/>
+            <column name="run_id"/>
+            <column name="id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="device_run_log"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-1.20-edge-5-device-service">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="device_service"/>
+            </not>
+        </preConditions>
+        <createTable tableName="device_service">
+            <column name="run_id" type="VARCHAR(255)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_device_service"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="device_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="spec" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="device_service" indexName="device_service_5_index_1">
+            <column name="tenant_id"/>
+            <column name="device_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="device_service"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-1.20-edge-6-enrollment-code">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="enrollment_code"/>
+            </not>
+        </preConditions>
+        <createTable tableName="enrollment_code">
+            <!-- HMAC-SHA256 du code normalisé, en hex : le code lui-même n'est jamais stocké. -->
+            <column name="digest" type="VARCHAR(64)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_enrollment_code"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="enrollment_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="expires_at" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="enrollment_code" indexName="enrollment_code_6_index_1">
+            <column name="expires_at"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="enrollment_code"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

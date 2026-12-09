@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.18-workflow-steps.xml">
+
+    <!-- 2026-10-10 (`complet/orchestration`, registre F3.7/F3.9) : l'état d'exécution d'un workflow
+         passe EN BASE. Avant, il vivait dans la mémoire de la réplique qui avait accepté le run : un
+         redémarrage le laissait `running` pour toujours. Une ligne par TENTATIVE d'étape ; la clé
+         (workflow_run_id, task_name, attempt) est ce qui garantit qu'une étape n'est lancée qu'une
+         fois, même si deux répliques se croient leader un instant (insert … on conflict do nothing).
+         timestamptz d'emblée (ADR 0031). -->
+    <changeSet author="graal" id="updates-1.18-workflow-run-step-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="workflow_run_step"/>
+            </not>
+        </preConditions>
+        <createTable tableName="workflow_run_step">
+            <column name="workflow_run_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="task_name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="attempt" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="job_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="job_run_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="status" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="error" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="workflow_run_step" columnNames="workflow_run_id, task_name, attempt"
+                       constraintName="pk_workflow_run_step"/>
+        <addForeignKeyConstraint baseTableName="workflow_run_step" baseColumnNames="workflow_run_id"
+                                 constraintName="fk_workflow_run_step_run" onDelete="CASCADE" onUpdate="RESTRICT"
+                                 referencedTableName="workflow_run" referencedColumnNames="id"/>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-1.18-workflow-run-status-index">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="workflow_run" indexName="idx_workflow_run_status"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="workflow_run" indexName="idx_workflow_run_status">
+            <column name="status"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

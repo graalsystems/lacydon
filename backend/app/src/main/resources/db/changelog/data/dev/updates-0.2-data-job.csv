@@ -1,0 +1,43 @@
+id;tenant_id;identity_id;scope;project_id;name;description;max_retries;notifications;options;parameters;schedule;timeout_seconds;created;updated;labels;metadata
+examples-bash-1;ba8981e4-426f-43c6-be96-16cfedad8b76;91d3fe9a-f3d1-4bf2-bca0-003b4b9b90c9;user;examples;Hello world;Run a simple Hello World;1;;'{
+			"type": "bash",
+			"instance_type": "Standard_General_G0_v1",
+			"docker_image": "docker.io/library/ubuntu:latest",
+            "lines": ["echo Hello","sleep 10","echo World"]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{}';'{
+  "key": "value"
+}'
+examples-bash-2;ba8981e4-426f-43c6-be96-16cfedad8b76;91d3fe9a-f3d1-4bf2-bca0-003b4b9b90c9;user;examples;Long running in bash;A relative long processing in Bash;1;;'{
+            "type": "bash",
+			"instance_type": "Standard_General_G0_v1",
+            "docker_image": "docker.io/library/ubuntu:latest",
+            "lines": [
+                "for (( i = 1 ; i <= 50 ; i++ ));",
+                "    do",
+                "    sleep 2",
+                "    echo Hop $i",
+                "done"
+            ]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{}';'{
+  "key": "value"
+}'
+
+examples-sas-1;ba8981e4-426f-43c6-be96-16cfedad8b76;91d3fe9a-f3d1-4bf2-bca0-003b4b9b90c9;user;examples;A SAS program;Just a simple SAS program running;1;;'{
+            "type": "sas",
+			"instance_type": "Standard_General_G0_v1",
+            "docker_image": "docker.io/graalsystems/sas:2.44.0-release-7",
+            "lines": [
+                "data one;",
+                "input num1 num2 char1 $ num3;",
+                "datalines;",
+                "1 2 A 3",
+                "4 5 AA 6",
+                ";",
+                "run;",
+                "proc print data = one;",
+                "     title 'A useful title' ;",
+                "run;"
+            ]
+}';;;600;2021-05-21T17:30:00;2021-05-21T17:30:00;'{}';'{
+  "key": "value"
+}'

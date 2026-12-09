@@ -1,0 +1,354 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+<!--
+  Le catalogue devient une couche de gouvernance adossée au catalogue technique Iceberg
+  (feat/catalogue-backend, 2026-10-19). Tout est ADDITIF pour les lignes vivantes ; deux retraits,
+  prouvés avant :
+  - la table `partition` : aucune ligne de code ne la lit ni ne l'écrit (grep « partition » sur
+    graal.systems.meta et « s_meta.partition » sur tout le backend : 0), et ses colonnes field_id /
+    table_id sont des BIGINT là où les identifiants sont des UUID texte : elle ne pouvait rien porter ;
+  - les lignes ORPHELINES (un champ sans table, une table sans base, une base sans couche) : aucune
+    route ne les atteint (chaque lecture passe par l'identifiant du parent), elles ne restaient que
+    parce que les suppressions ne descendaient pas. Les clés étrangères en cascade les empêchent
+    désormais.
+-->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-meta-updates-0.1-gouvernance.xml">
+
+    <!-- 1. Les orphelins, avant les clés étrangères (sinon l'ajout de la contrainte échoue). -->
+    <changeSet author="graal" id="meta-0.1-orphelins" dbms="postgresql">
+        <sql>
+            delete from ${database.defaultSchemaName}.database d where not exists (select 1 from ${database.defaultSchemaName}.layer l where l.id = d.layer_id);
+            delete from ${database.defaultSchemaName}."table" t where t.database_id is not null and not exists (select 1 from ${database.defaultSchemaName}.database d where d.id = t.database_id);
+            delete from ${database.defaultSchemaName}.field f where not exists (select 1 from ${database.defaultSchemaName}."table" t where t.id = f.table_id);
+        </sql>
+        <rollback/>
+    </changeSet>
+
+    <changeSet author="graal" id="meta-0.1-fk-database-layer">
+        <addForeignKeyConstraint baseTableName="database" baseColumnNames="layer_id" constraintName="fk_database_layer"
+                                 referencedTableName="layer" referencedColumnNames="id" onDelete="CASCADE"/>
+    </changeSet>
+    <changeSet author="graal" id="meta-0.1-fk-table-database">
+        <addForeignKeyConstraint baseTableName="table" baseColumnNames="database_id" constraintName="fk_table_database"
+                                 referencedTableName="database" referencedColumnNames="id" onDelete="CASCADE"/>
+    </changeSet>
+    <changeSet author="graal" id="meta-0.1-fk-field-table">
+        <addForeignKeyConstraint baseTableName="field" baseColumnNames="table_id" constraintName="fk_field_table"
+                                 referencedTableName="table" referencedColumnNames="id" onDelete="CASCADE"/>
+    </changeSet>
+
+    <!-- 2. La table morte. -->
+    <changeSet author="graal" id="meta-0.1-drop-partition">
+        <preConditions onFail="MARK_RAN">
+            <tableExists tableName="partition"/>
+        </preConditions>
+        <dropTable tableName="partition"/>
+    </changeSet>
+
+    <!-- 3. Table : référence moteur, état, gouvernance. `properties` (JSONB, jamais lue ni écrite
+         jusqu'ici) porte désormais les propriétés de la table Iceberg. -->
+    <changeSet author="graal" id="meta-0.1-table-gouvernance">
+        <addColumn tableName="table">
+            <column name="status" type="VARCHAR(16)" defaultValue="active">
+                <constraints nullable="false"/>
+            </column>
+            <column name="dropped_at" type="${timestamp.type}"/>
+            <column name="qualified_name" type="VARCHAR(800)"/>
+            <column name="engine_catalog" type="VARCHAR(255)"/>
+            <column name="engine_namespace" type="VARCHAR(255)"/>
+            <column name="engine_name" type="VARCHAR(255)"/>
+            <column name="engine_metadata_location" type="TEXT"/>
+            <column name="owner_type" type="VARCHAR(16)"/>
+            <column name="owner_id" type="VARCHAR(255)"/>
+            <column name="certification" type="VARCHAR(16)"/>
+            <column name="certification_note" type="TEXT"/>
+            <column name="certified_by" type="VARCHAR(255)"/>
+            <column name="certified_at" type="${timestamp.type}"/>
+            <column name="quality_status" type="VARCHAR(16)"/>
+        </addColumn>
+    </changeSet>
+
+    <!-- Le statut qualité vivait seulement dans `metadata` (TEXT) : une colonne pour la facette. Ligne
+         par ligne et sous garde, pour qu'un `metadata` qui ne serait pas du JSON n'arrête pas le démarrage. -->
+    <changeSet author="graal" id="meta-0.1-table-quality-backfill" dbms="postgresql">
+        <sql splitStatements="false">
+            DO $$
+            DECLARE r record;
+            BEGIN
+                FOR r IN SELECT id, metadata FROM ${database.defaultSchemaName}."table" WHERE metadata LIKE '%quality_status%' LOOP
+                    BEGIN
+                        UPDATE ${database.defaultSchemaName}."table" SET quality_status = left(r.metadata::jsonb ->> 'quality_status', 16) WHERE id = r.id;
+                    EXCEPTION WHEN others THEN NULL;
+                    END;
+                END LOOP;
+            END $$;
+        </sql>
+        <rollback/>
+    </changeSet>
+
+    <!-- 4. Champ : classification (liste fermée), état, type Trino, position. Le type passe en TEXT : un
+         type Iceberg imbriqué (struct<…>) dépasse 100 caractères. -->
+    <changeSet author="graal" id="meta-0.1-field-gouvernance">
+        <addColumn tableName="field">
+            <column name="status" type="VARCHAR(16)" defaultValue="active">
+                <constraints nullable="false"/>
+            </column>
+            <column name="dropped_at" type="${timestamp.type}"/>
+            <column name="classification" type="VARCHAR(16)"/>
+            <column name="trino_type" type="TEXT"/>
+            <column name="position" type="INT"/>
+        </addColumn>
+        <modifyDataType tableName="field" columnName="type" newDataType="TEXT"/>
+    </changeSet>
+    <changeSet author="graal" id="meta-0.1-field-classification-check" dbms="postgresql">
+        <sql>
+            alter table ${database.defaultSchemaName}.field add constraint ck_field_classification
+                check (classification is null or classification in ('public', 'internal', 'confidential', 'sensitive', 'pii'));
+            alter table ${database.defaultSchemaName}."table" add constraint ck_table_certification
+                check (certification is null or certification in ('certified', 'deprecated', 'none'));
+            alter table ${database.defaultSchemaName}."table" add constraint ck_table_status check (status in ('active', 'dropped'));
+            alter table ${database.defaultSchemaName}.field add constraint ck_field_status check (status in ('active', 'dropped'));
+            alter table ${database.defaultSchemaName}."table" add constraint ck_table_owner_type check (owner_type is null or owner_type in ('user', 'group'));
+        </sql>
+        <rollback>
+            alter table ${database.defaultSchemaName}.field drop constraint ck_field_classification;
+            alter table ${database.defaultSchemaName}."table" drop constraint ck_table_certification;
+            alter table ${database.defaultSchemaName}."table" drop constraint ck_table_status;
+            alter table ${database.defaultSchemaName}.field drop constraint ck_field_status;
+            alter table ${database.defaultSchemaName}."table" drop constraint ck_table_owner_type;
+        </rollback>
+    </changeSet>
+
+    <!-- 5. Stewards, tags, glossaire : des tables de liaison, avec clés étrangères en cascade. -->
+    <changeSet author="graal" id="meta-0.1-table-steward">
+        <createTable tableName="table_steward">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="table_id" type="VARCHAR(255)">
+                <constraints nullable="false" foreignKeyName="fk_table_steward_table" references="table(id)" deleteCascade="true"/>
+            </column>
+            <column name="principal_type" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="principal_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="table_steward" columnNames="table_id,principal_type,principal_id" constraintName="pk_table_steward"/>
+    </changeSet>
+
+    <changeSet author="graal" id="meta-0.1-table-tag">
+        <createTable tableName="table_tag">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="table_id" type="VARCHAR(255)">
+                <constraints nullable="false" foreignKeyName="fk_table_tag_table" references="table(id)" deleteCascade="true"/>
+            </column>
+            <column name="tag" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="table_tag" columnNames="table_id,tag" constraintName="pk_table_tag"/>
+        <createIndex tableName="table_tag" indexName="ix_table_tag_tenant_tag">
+            <column name="tenant_id"/>
+            <column name="tag"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet author="graal" id="meta-0.1-field-tag">
+        <createTable tableName="field_tag">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="field_id" type="VARCHAR(255)">
+                <constraints nullable="false" foreignKeyName="fk_field_tag_field" references="field(id)" deleteCascade="true"/>
+            </column>
+            <column name="tag" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="field_tag" columnNames="field_id,tag" constraintName="pk_field_tag"/>
+    </changeSet>
+
+    <changeSet author="graal" id="meta-0.1-glossary-term">
+        <createTable tableName="glossary_term">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_glossary_term"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT"/>
+            <column name="synonyms" type="TEXT"/>
+            <column name="owner_type" type="VARCHAR(16)"/>
+            <column name="owner_id" type="VARCHAR(255)"/>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="glossary_term" columnNames="tenant_id,name" constraintName="uc_glossary_term_name"/>
+    </changeSet>
+
+    <changeSet author="graal" id="meta-0.1-table-glossary-term">
+        <createTable tableName="table_glossary_term">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="table_id" type="VARCHAR(255)">
+                <constraints nullable="false" foreignKeyName="fk_table_glossary_term_table" references="table(id)" deleteCascade="true"/>
+            </column>
+            <column name="term_id" type="VARCHAR(255)">
+                <constraints nullable="false" foreignKeyName="fk_table_glossary_term_term" references="glossary_term(id)" deleteCascade="true"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="table_glossary_term" columnNames="table_id,term_id" constraintName="pk_table_glossary_term"/>
+        <createIndex tableName="table_glossary_term" indexName="ix_table_glossary_term_term">
+            <column name="term_id"/>
+        </createIndex>
+    </changeSet>
+
+    <changeSet author="graal" id="meta-0.1-field-glossary-term">
+        <createTable tableName="field_glossary_term">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="field_id" type="VARCHAR(255)">
+                <constraints nullable="false" foreignKeyName="fk_field_glossary_term_field" references="field(id)" deleteCascade="true"/>
+            </column>
+            <column name="term_id" type="VARCHAR(255)">
+                <constraints nullable="false" foreignKeyName="fk_field_glossary_term_term" references="glossary_term(id)" deleteCascade="true"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="field_glossary_term" columnNames="field_id,term_id" constraintName="pk_field_glossary_term"/>
+        <createIndex tableName="field_glossary_term" indexName="ix_field_glossary_term_term">
+            <column name="term_id"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- 6. La synchronisation avec le catalogue technique : un état par locataire et par couche, qui
+         sert aussi de BAIL entre répliques (une seule à la fois, lease_until borne un bail perdu). -->
+    <changeSet author="graal" id="meta-0.1-catalog-sync">
+        <createTable tableName="catalog_sync">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="layer" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="trigger" type="VARCHAR(16)"/>
+            <column name="lease_owner" type="VARCHAR(255)"/>
+            <column name="lease_until" type="timestamptz"/>
+            <column name="requested_at" type="timestamptz"/>
+            <column name="started" type="timestamptz"/>
+            <column name="finished" type="timestamptz"/>
+            <column name="report" type="TEXT"/>
+            <column name="error" type="TEXT"/>
+        </createTable>
+        <addPrimaryKey tableName="catalog_sync" columnNames="tenant_id,layer" constraintName="pk_catalog_sync"/>
+    </changeSet>
+
+    <!-- 7. Recherche : plein texte (dictionnaire simple, comme ADR 0043) par index GIN d'expression,
+         l'expression EXACTE de R2DbcTableRepositoryAdapterImpl.SEARCH_DOCUMENT. -->
+    <changeSet author="graal" id="meta-0.1-search-fts" dbms="postgresql">
+        <sql>
+            create index ix_table_search_fts on ${database.defaultSchemaName}."table" using gin (to_tsvector('simple',
+                coalesce(name, '') || ' ' || coalesce(technical_name, '') || ' ' || coalesce(description, '')));
+            create index ix_field_search_fts on ${database.defaultSchemaName}.field using gin (to_tsvector('simple', coalesce(name, '')));
+            create index ix_table_tenant_status on ${database.defaultSchemaName}."table" (tenant_id, status);
+        </sql>
+        <rollback>
+            drop index ${database.defaultSchemaName}.ix_table_search_fts;
+            drop index ${database.defaultSchemaName}.ix_field_search_fts;
+            drop index ${database.defaultSchemaName}.ix_table_tenant_status;
+        </rollback>
+    </changeSet>
+
+    <!-- Les sous-chaînes (ILIKE '%…%') : index trigramme, SEULEMENT si pg_trgm s'installe (extension
+         « trusted » depuis PostgreSQL 13 : le droit CREATE sur la base suffit). Sinon une NOTICE, et rien :
+         la recherche reste exacte, seulement sans index pour les sous-chaînes. La classe d'opérateurs est
+         qualifiée par le schéma réel de l'extension (elle peut déjà exister hors du search_path). -->
+    <changeSet author="graal" id="meta-0.1-search-trgm" dbms="postgresql">
+        <sql splitStatements="false">
+            DO $$
+            DECLARE ext_schema text;
+            BEGIN
+                BEGIN
+                    CREATE EXTENSION IF NOT EXISTS pg_trgm;
+                EXCEPTION WHEN others THEN
+                    RAISE NOTICE 'pg_trgm indisponible, recherche par sous-chaîne sans index : %', SQLERRM;
+                    RETURN;
+                END;
+                SELECT n.nspname INTO ext_schema FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'pg_trgm';
+                BEGIN
+                    EXECUTE format('CREATE INDEX IF NOT EXISTS ix_table_name_trgm ON ${database.defaultSchemaName}."table" USING gin (name %I.gin_trgm_ops)', ext_schema);
+                    EXECUTE format('CREATE INDEX IF NOT EXISTS ix_table_technical_name_trgm ON ${database.defaultSchemaName}."table" USING gin (technical_name %I.gin_trgm_ops)', ext_schema);
+                    EXECUTE format('CREATE INDEX IF NOT EXISTS ix_field_name_trgm ON ${database.defaultSchemaName}.field USING gin (name %I.gin_trgm_ops)', ext_schema);
+                EXCEPTION WHEN others THEN
+                    RAISE NOTICE 'index trigramme non posés : %', SQLERRM;
+                END;
+            END $$;
+        </sql>
+        <rollback>
+            drop index if exists ${database.defaultSchemaName}.ix_table_name_trgm;
+            drop index if exists ${database.defaultSchemaName}.ix_table_technical_name_trgm;
+            drop index if exists ${database.defaultSchemaName}.ix_field_name_trgm;
+        </rollback>
+    </changeSet>
+
+    <!-- 8. La classification sous une forme qu'une politique OPA (lot 1 : Trino access-control=opa) lira
+         telle quelle : une ligne par colonne d'une table du moteur, nom moteur complet, classification
+         et tags. Une vue, pas une copie : elle ne se désynchronise jamais. -->
+    <changeSet author="graal" id="meta-0.1-engine-column-policy" dbms="postgresql">
+        <createView viewName="engine_column_policy" replaceIfExists="true">
+            select t.tenant_id,
+                   t.engine_catalog as catalog,
+                   t.engine_namespace as schema,
+                   t.engine_name as "table",
+                   f.technical_name as "column",
+                   f.classification,
+                   coalesce((select string_agg(g.tag, ',' order by g.tag) from ${database.defaultSchemaName}.field_tag g where g.field_id = f.id), '') as tags,
+                   t.owner_type,
+                   t.owner_id
+            from ${database.defaultSchemaName}."table" t
+            join ${database.defaultSchemaName}.field f on f.table_id = t.id
+            where t.engine_name is not null and t.status = 'active' and f.status = 'active'
+        </createView>
+    </changeSet>
+
+</databaseChangeLog>

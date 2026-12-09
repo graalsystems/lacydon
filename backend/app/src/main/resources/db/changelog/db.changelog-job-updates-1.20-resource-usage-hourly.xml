@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.20-resource-usage-hourly.xml">
+
+    <!-- 2026-10-19 (`obs/retention-usage`, chantier P2) : le cumul HORAIRE des relevés de
+         `resource_usage` (ADR 0053, mise à jour du 2026-10-19). Les relevés fins (un par pod et par pas
+         de 30 s) ne sont gardés que graal.usage.retention.fine (7 jours) ; chaque heure complète est
+         cumulée ici, gardée graal.usage.retention.hourly (90 jours), par ResourceUsageRetention
+         (réplique leader seule).
+
+         Une ligne par (locataire, périmètre, heure), le périmètre étant l'un de ceux que lisent les
+         opérations `metrics` du contrat : run, workspace, endpoint (le pod rattaché), job (ses runs),
+         project (tout ce qui porte le projet), tenant (tout ; scope_id vide). Cumuler AUSSI les
+         agrégats, plutôt que de les recalculer depuis les lignes de run, est ce qui garde la lecture
+         exacte : la valeur d'un projet est la moyenne, sur SES relevés, de la somme de ses pods — un
+         compte de relevés par run ne permet pas de la retrouver (deux runs successifs dans l'heure ne
+         partagent aucun relevé).
+
+         `samples` : le nombre de relevés (pas) où le périmètre avait au moins un pod ;
+         `*_sum` : la somme, sur ces relevés, de la somme des pods (moyenne = sum / samples) ;
+         `*_max` : le plus fort de ces relevés (pic). La clé primaire porte l'upsert qui rend un
+         second cumul de la même heure inoffensif. timestamptz d'emblée (ADR 0031). Additive. -->
+    <changeSet author="graal" id="updates-1.20-resource-usage-hourly-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="resource_usage_hourly"/>
+            </not>
+        </preConditions>
+        <createTable tableName="resource_usage_hourly">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- run | workspace | endpoint | job | project | tenant -->
+            <column name="scope_kind" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- l'identifiant du périmètre ; '' pour tenant -->
+            <column name="scope_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="hour" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="samples" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="cpu_millicores_sum" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="cpu_millicores_max" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="memory_bytes_sum" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="memory_bytes_max" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="resource_usage_hourly" columnNames="tenant_id, scope_kind, scope_id, hour"
+                       constraintName="pk_resource_usage_hourly"/>
+        <!-- La purge (hour < …) et le filigrane du cumul (max(hour)). -->
+        <createIndex tableName="resource_usage_hourly" indexName="ix_resource_usage_hourly_hour">
+            <column name="hour"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

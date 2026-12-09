@@ -1,0 +1,10 @@
+id;type;name;realm;sku;email;description;created;updated;metadata
+platform-demo-azure;internal;Default tenant (only for demo purpose);demo;demo;root@graal.systems;;'{
+		"namespace": "default",
+		"mode": "kubeconfig",
+		"type": "kubernetes",
+		"service_account_name": "spark",
+		"kubeconfig": "file:${user.home}/.kube/config",
+		"context": "docker-desktop"
+}';2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+}'

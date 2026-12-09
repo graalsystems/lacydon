@@ -1,0 +1,121 @@
+[project]
+name = "graal-lowcode"
+version = "0.2.0"
+description = "Moteur low-code de graal : transforme un DAG en code Pandas / PySpark / Dask / Flink / Apache Beam / Java Spark."
+readme = "README.md"
+requires-python = ">=3.13"
+license = "Apache-2.0"
+
+# Dépendances de RUNTIME uniquement. Tout ce qui ne sert qu'aux tests est dans
+# les groupes `dev` / `e2e` plus bas : ce qui n'est pas ici n'entre pas dans
+# l'image. Versions relevées et vérifiées sur PyPI le 2026-09-24.
+dependencies = [
+    "fastapi>=0.141.1,<0.142",
+    "pydantic>=2.13.5,<3",
+    "uvicorn[standard]>=0.53.0,<0.54",
+    "starlette-exporter>=0.24.0,<0.25",
+    # Moteur de DAG et génération de code
+    "networkx>=3.7,<4",
+    "multipledispatch>=1.0.0,<2",
+    # Inférence de schéma (POST /tasks/{task_id}/metadata) : le service lit un
+    # échantillon de la source de l'UTILISATEUR pour en déduire les colonnes.
+    # Ce n'est PAS un stockage applicatif — le moteur low-code n'a pas de base.
+    # pandas est borné à <3 DÉLIBÉRÉMENT : pandas 3 bascule le dtype par défaut
+    # des colonnes texte (PDEP-14), ce qui changerait les types rendus par
+    # /tasks/{task_id}/metadata — donc le contrat vu par la console. À traiter
+    # comme une migration à part, avec les schémas de référence des tests e2e.
+    "pandas>=2.3.3,<3",
+    "pyarrow>=21.0.0,<26",
+    "sqlalchemy>=2.0.54,<3",
+    "psycopg2-binary>=2.9.13,<3",
+    "adlfs>=2026.8.0",
+]
+
+[project.scripts]
+graal-lowcode = "etl.run:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1,<10",
+    "pytest-cov>=7.1.0,<8",
+    # requis par fastapi.testclient
+    "httpx>=0.28.1,<0.29",
+    "ruff>=0.16.8,<0.17",
+    "dask[dataframe]>=2025.1",
+    "polars>=1.30,<2",
+    "duckdb>=1.3,<2",
+]
+# Tests e2e : exécutent le code généré dans de vrais conteneurs (MinIO, Postgres,
+# Azurite, runtimes Spark/Flink…). Jamais installés dans l'image, jamais en CI
+# sans démon Docker.
+e2e = [
+    "docker>=7.1.0,<8",
+    "boto3>=1.43.0,<2",
+    "python-dotenv>=1.2.3,<2",
+    "azure-identity>=1.19.0,<2",
+    "azure-mgmt-resource>=23.1.1,<24",
+    "azure-mgmt-storage>=21.2.1,<22",
+    "azure-storage-blob>=12.24.0,<13",
+    # Lot L07 (2026-10-10) : tests e2e des connecteurs (`tests/e2e_connecteurs`, marqueur
+    # `connecteurs`). testcontainers (Apache-2.0) pilote les bases ; les pilotes Python sont
+    # ceux que le code généré importe dans les images (python, spark-py) : ils servent ICI à
+    # exécuter ce code, jamais au moteur (qui reste sans pilote nouveau).
+    "testcontainers>=4.13,<5",
+    "pymysql>=1.1,<2",
+    "python-tds>=1.16,<2",
+    "sqlalchemy-pytds>=1.0,<2",
+    "oracledb>=3.0,<4",
+    "paramiko>=3.5,<5",
+    "requests>=2.32,<3",
+    "cryptography>=44",
+    "pyiceberg[pyarrow,sql-sqlite]>=0.12,<0.13",
+]
+spark = [
+    "pyspark>=4.0,<5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/etl"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit"]
+markers = [
+    "java: mark a test as a java test.",
+    "java1: mark a test as first part of the java tests.",
+    "java2: mark a test as first part of the java test.",
+    "pandas: mark test as a pandas test.",
+    "pyspark: mark test a a pyspark test",
+    "dask: mark test as a dask test",
+    "beam: mark test a a beam test",
+    "flink: mark test a a beam test",
+    "flink1: mark test a a beam test",
+    "flink2: mark test a a beam test",
+    "flink3: mark test a a beam test",
+    "connecteurs: e2e des connecteurs du lot L07 (Docker ; tests/e2e_connecteurs, jamais par défaut)",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+# Le code généré (visiteurs) contient volontairement des f-strings longues.
+exclude = ["tests/e2e/output"]
+
+[tool.ruff.lint]
+# Volontairement modeste : vraies erreurs (pyflakes) + hygiène d'imports.
+# La famille `UP` (pyupgrade) reste HORS sélection : elle réécrirait 100+
+# annotations des schémas pydantic et les `class X(str, Enum)` en `StrEnum`,
+# ce qui change la sérialisation — c'est une migration à part, pas du lint.
+select = ["E4", "E7", "E9", "F", "W", "I"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# multipledispatch : `@dispatch` redéfinit `visit` autant de fois qu'il y a de
+# types visités. F811 y est la NORME, pas un défaut.
+"src/etl/dag/visitors/**" = ["F811"]

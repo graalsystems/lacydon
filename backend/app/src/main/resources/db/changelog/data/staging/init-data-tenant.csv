@@ -1,0 +1,26 @@
+id;type;name;realm;sku;email;description;metadata;created;updated
+graal-admin;admin;Admin tenant;admin;admin;admin@graal.systems;Admin tenant;'{
+}';2021-05-06T17:30:00;2021-05-06T17:30:00
+ba8981e4-426f-43c6-be96-16cfedad8b76;internal;Dev tenant;dev-realm;local;root@graal.systems;Dev tenant by default (only for dev purpose);'{
+    "namespace": "tenant-ba8981e4-426f-43c6-be96-16cfedad8b76",
+
+    "libraries-blob-storage-access-id": "ba8981e4-426f-43c6-be96-16cfedad8b76-libraries",
+    "libraries-blob-storage-access-secret": "${S3_SECRET_ACCESS_KEY}",
+    "libraries-blob-storage-bucket": "ba8981e4-426f-43c6-be96-16cfedad8b76-libraries",
+
+    "projects-blob-storage-access-id": "ba8981e4-426f-43c6-be96-16cfedad8b76-projects",
+    "projects-blob-storage-access-secret": "${S3_SECRET_ACCESS_KEY}",
+    "projects-blob-storage-bucket": "ba8981e4-426f-43c6-be96-16cfedad8b76-projects"
+}';2021-05-06T17:30:00;2021-05-06T17:30:00
+44eb32a2-84f1-11ec-a8a3-0242ac120002;internal;Exemple Dev tenant;exemple;local;root@graal.systems;Exemple Dev tenant by default (only for dev purpose);'{
+    "namespace": "tenant-44eb32a2-84f1-11ec-a8a3-0242ac120002",
+
+    "libraries-blob-storage-access-id": "44eb32a2-84f1-11ec-a8a3-0242ac120002-libraries",
+    "libraries-blob-storage-access-secret": "${S3_SECRET_ACCESS_KEY}",
+    "libraries-blob-storage-bucket": "44eb32a2-84f1-11ec-a8a3-0242ac120002-libraries",
+
+    "projects-blob-storage-access-id": "44eb32a2-84f1-11ec-a8a3-0242ac120002-projects",
+    "projects-blob-storage-access-secret": "${S3_SECRET_ACCESS_KEY}",
+    "projects-blob-storage-bucket": "44eb32a2-84f1-11ec-a8a3-0242ac120002-projects"
+
+}';2021-05-06T17:30:00;2021-05-06T17:30:00

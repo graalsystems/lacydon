@@ -1,0 +1,13 @@
+id;tenant_id;role_id;principal_id;principal_type;resource_id;resource_type;created;updated;metadata
+0000-0000-0000-0001;graal-admin;xxx;event-update;identity;2021-05-06T17:30:00;xxx;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0002;platform-demo-internal;0000-0000-0000-0001;platform-demo-internal-god;user;platform-demo-internal;tenant;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0003;platform-bka-internal;0000-0000-0000-0001;platform-bka-internal-god;user;platform-bka-internal;tenant;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0004;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;0000-0000-0000-0001;c1d88d7d-6f22-4fa7-951f-868b01a2145d;user;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;tenant;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0005;platform-issam-internal;0000-0000-0000-0001;platform-issam-internal-god;user;platform-issam-internal;tenant;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0006;platform-arthur-internal;0000-0000-0000-0001;platform-arthur-internal-god;user;platform-arthur-internal;tenant;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0007;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;0000-0000-0000-0003;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea-limited;user;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;tenant;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0008;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;0000-0000-0000-0013;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea-limited;user;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea-hetzner-fsn1;infrastructure;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0009;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;0000-0000-0000-0005;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea-limited;user;20d3840b-4224-44fb-b303-1cee4e0a2efa;project;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0009;platform-bka-internal;0000-0000-0000-0001;2ec6b9e7-2b42-4d93-855a-8542c41b1a79;user;platform-bka-internal;tenant;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+
+

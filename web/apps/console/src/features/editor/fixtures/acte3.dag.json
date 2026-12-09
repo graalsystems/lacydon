@@ -1,0 +1,163 @@
+{
+  "id": "conso-regionale",
+  "tasks": [
+    {
+      "id": "conso",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "energie-demo",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "structure": [
+          {
+            "name": "code_insee_region",
+            "type": "str"
+          },
+          {
+            "name": "date",
+            "type": "str"
+          },
+          {
+            "name": "consommation",
+            "type": "double"
+          },
+          {
+            "name": "eolien",
+            "type": "str"
+          },
+          {
+            "name": "nature",
+            "type": "str"
+          }
+        ],
+        "object": {
+          "type": "parquet",
+          "path": "raw/eco2mix/"
+        }
+      }
+    },
+    {
+      "id": "temperature",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "energie-demo",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "structure": [
+          {
+            "name": "code_insee_region",
+            "type": "str"
+          },
+          {
+            "name": "date",
+            "type": "str"
+          },
+          {
+            "name": "tmoy",
+            "type": "double"
+          }
+        ],
+        "object": {
+          "type": "csv",
+          "header": true,
+          "path": "raw/temperature/"
+        }
+      }
+    },
+    {
+      "id": "filtre",
+      "type": "filter",
+      "dependency": ["conso"],
+      "params": {
+        "type": "and",
+        "conditions": [
+          {
+            "type": "not_equal",
+            "left": "eolien",
+            "right": "ND"
+          },
+          {
+            "type": "equal",
+            "left": "nature",
+            "right": "Données définitives"
+          }
+        ]
+      }
+    },
+    {
+      "id": "jointure",
+      "type": "join",
+      "dependency": ["filtre", "temperature"],
+      "params": {
+        "join_type": "inner",
+        "columns": [
+          {
+            "left": "code_insee_region",
+            "right": "code_insee_region"
+          },
+          {
+            "left": "date",
+            "right": "date"
+          }
+        ]
+      }
+    },
+    {
+      "id": "agregat",
+      "type": "aggregation",
+      "dependency": ["jointure"],
+      "params": {
+        "group_columns": ["code_insee_region", "date"],
+        "aggregations": [
+          {
+            "type": "mean",
+            "columns": ["consommation"]
+          },
+          {
+            "type": "mean",
+            "columns": ["tmoy"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "curated",
+      "type": "write",
+      "dependency": ["agregat"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "energie-demo",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "object": {
+          "type": "parquet",
+          "mode": "overwrite",
+          "partition_by": ["code_insee_region"],
+          "path": "curated/conso_temp_quotidien"
+        }
+      }
+    }
+  ]
+}

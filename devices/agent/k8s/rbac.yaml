@@ -1,0 +1,63 @@
+# Les droits de l'agent : un Role dans graal-run, rien de cluster-scoped, aucun Secret.
+# Chaque verbe correspond à un appel de graal_edge_agent/k8s.py (KubeBackend) ; rien de plus :
+#   create / get+update (409 → replace) / list (suivi, ménage) / delete (annulation, ménage)
+# - Jobs : immuables (jamais update), lus par list seulement.
+# - Pods : list + watch (statuts), pods/log : get (logs, GRAAL_RUN_RESULTS). Jamais exec ni attach.
+# - ServiceAccounts : get + create (le SA sans jeton des runs, posé une fois, jamais modifié).
+# La version du k3s (/version) est publique pour tout compte authentifié (system:public-info-viewer).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: graal-edge-agent
+  namespace: graal-edge
+  labels:
+    app.kubernetes.io/name: graal-edge-agent
+    app.kubernetes.io/part-of: graal
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: graal-edge-agent
+  namespace: graal-run
+  labels:
+    app.kubernetes.io/name: graal-edge-agent
+    app.kubernetes.io/part-of: graal
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps", "services"]
+    verbs: ["get", "list", "create", "update", "delete"]
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    verbs: ["get", "create"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["list", "create", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "create", "update", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "create", "update", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: graal-edge-agent
+  namespace: graal-run
+  labels:
+    app.kubernetes.io/name: graal-edge-agent
+    app.kubernetes.io/part-of: graal
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: graal-edge-agent
+subjects:
+  - kind: ServiceAccount
+    name: graal-edge-agent
+    namespace: graal-edge

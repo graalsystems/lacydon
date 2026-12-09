@@ -1,0 +1,24 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Versions exactes à l'ajout (pnpm add écrit "1.2.3", jamais "^1.2.3").
+savePrefix: ''
+
+# pnpm 12 met en quarantaine les versions publiées depuis moins de `minimumReleaseAge` minutes
+# (défense chaîne d'approvisionnement : une version compromise est presque toujours dépubliée
+# dans l'heure). Le défaut de pnpm est 1440 (24 h) : il rend **impossible** d'épingler un paquet
+# publié le jour même, ce que fait ce dépôt (vite, motion, lucide-react, @xyflow/react… ont tous
+# été publiés le 2026-09-24, jour du J1 — `pnpm install` échouait en ERR_PNPM_MINIMUM_RELEASE_AGE_
+# VIOLATION). 60 minutes ferme la fenêtre chaude sans interdire une montée de version du jour.
+# À remonter à 1440 si l'on accepte de n'épingler que des versions de la veille.
+minimumReleaseAge: 60
+
+# pnpm 12 remplace `onlyBuiltDependencies` / `ignoredBuiltDependencies` par `allowBuilds`, et
+# **échoue** (ERR_PNPM_IGNORED_BUILDS, là où pnpm 10 se contentait d'un avertissement) tant qu'un
+# paquet demandant un script d'installation n'est pas arbitré. Aucun script n'est autorisé ici :
+# esbuild ne fait que vérifier son binaire (fourni par le paquet optionnel de plateforme) et msw
+# ne fait que rappeler `msw init` — le worker est copié par le script `msw:init` d'apps/console.
+allowBuilds:
+  esbuild: false
+  msw: false

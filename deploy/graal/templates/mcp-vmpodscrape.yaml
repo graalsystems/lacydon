@@ -1,0 +1,23 @@
+{{- if and .Values.mcp.enabled .Values.mcp.metrics.podScrape.enabled (dig "metrics" "port" "" .Values.mcp) }}
+# Où sont les métriques du serveur MCP (`graal_mcp_tool_calls_total`,
+# `graal_mcp_tool_duration_seconds`), pour le vmagent de la plateforme. Port de conteneur nommé
+# `metrics` : un listener SÉPARÉ (GRAAL_MCP_METRICS_PORT), absent du Service et de l'ingress.
+# Rendu seulement si `mcp.metrics.port` est renseigné : sans listener, il n'y a rien à scraper
+# et un scrape vers un port inexistant ne ferait qu'une cible DOWN.
+# Prérequis HORS chart : la NetworkPolicy du namespace admet `victoriametrics` sur ce port.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: {{ include "graal.fullname" . }}-mcp
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "mcp") | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "graal.selectorLabels" (dict "ctx" . "component" "mcp") | nindent 6 }}
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ .Values.mcp.metrics.podScrape.interval | quote }}
+{{- end }}

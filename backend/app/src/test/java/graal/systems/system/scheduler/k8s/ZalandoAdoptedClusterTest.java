@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: Apache-2.0
+package graal.systems.system.scheduler.k8s;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import graal.systems.system.AdoptOptions;
+import io.fabric8.kubernetes.api.model.GenericKubernetesResource;
+import io.fabric8.kubernetes.api.model.Secret;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** Le CR, les Secrets et les refus de l'adoption d'un cluster Zalando (ADR 0119), sans cluster. */
+class ZalandoAdoptedClusterTest {
+
+    private static AdoptOptions valid() {
+        AdoptOptions adopt = new AdoptOptions();
+        adopt.setCredentialsSecretId("sec-1");
+        adopt.setS3WalPath("s3://bucket-wal/spilo/source-pg/wal/17");
+        adopt.setS3Endpoint("http://10.0.0.10:7480");
+        adopt.setS3Region("fr-par");
+        adopt.setSourceVersion("17");
+        return adopt;
+    }
+
+    @Test
+    void aWellFormedAdoptionIsAccepted() {
+        assertThat(ZalandoAdoptedCluster.refusal(valid())).isNull();
+    }
+
+    @Test
+    void malformedOptionsAreRefusedBeforeAnyObject() {
+        assertThat(ZalandoAdoptedCluster.refusal(null)).isNotNull();
+        AdoptOptions noSecret = valid();
+        noSecret.setCredentialsSecretId(" ");
+        assertThat(ZalandoAdoptedCluster.refusal(noSecret)).contains("credentials_secret_id");
+        AdoptOptions badPath = valid();
+        badPath.setS3WalPath("https://bucket/x");
+        assertThat(ZalandoAdoptedCluster.refusal(badPath)).contains("s3_wal_path");
+        AdoptOptions badEndpoint = valid();
+        badEndpoint.setS3Endpoint("ftp://host");
+        assertThat(ZalandoAdoptedCluster.refusal(badEndpoint)).contains("s3_endpoint");
+        AdoptOptions userInfo = valid();
+        userInfo.setS3Endpoint("https://user:pass@host");
+        assertThat(ZalandoAdoptedCluster.refusal(userInfo)).contains("s3_endpoint");
+        AdoptOptions badVersion = valid();
+        badVersion.setSourceVersion("17; drop");
+        assertThat(ZalandoAdoptedCluster.refusal(badVersion)).contains("source_version");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void theClusterIsAStandbyOfTheArchiveAndCarriesNoSecretValue() {
+        Map<String, Object> cr = ZalandoAdoptedCluster.clusterSpec("dw-abc", "graal-c360", Map.of("a", "b"), valid(), "1", 2048,
+                "10Gi", "csi-rbd-sc");
+        Map<String, Object> spec = (Map<String, Object>) cr.get("spec");
+        assertThat((Map<String, Object>) spec.get("standby")).containsEntry("s3_wal_path", "s3://bucket-wal/spilo/source-pg/wal/17");
+        assertThat(spec).doesNotContainKey("clone");
+        assertThat((Map<String, Object>) spec.get("volume")).containsEntry("storageClass", "csi-rbd-sc");
+        assertThat(spec.get("teamId")).isEqualTo("dw");
+        assertThat(cr.toString()).doesNotContain("password");
+        assertThat(spec).doesNotContainKey("dockerImage");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void theStandbyCarriesTheSettingsOfTheSourceItMustMatch() {
+        AdoptOptions adopt = valid();
+        adopt.setParameters(Map.of("max_connections", " 300 ", "max_worker_processes", "8"));
+        assertThat(ZalandoAdoptedCluster.refusal(adopt)).isNull();
+        Map<String, Object> cr = ZalandoAdoptedCluster.clusterSpec("dw-abc", "graal-c360", Map.of(), adopt, "1", 2048, "10Gi", "csi-rbd-sc");
+        Map<String, Object> postgresql = (Map<String, Object>) ((Map<String, Object>) cr.get("spec")).get("postgresql");
+        assertThat(postgresql).containsEntry("version", "17");
+        assertThat((Map<String, String>) postgresql.get("parameters"))
+                .containsExactlyInAnyOrderEntriesOf(Map.of("max_connections", "300", "max_worker_processes", "8"));
+        Map<String, Object> without = ZalandoAdoptedCluster.clusterSpec("dw-abc", "graal-c360", Map.of(), valid(), "1", 2048, "10Gi", "csi-rbd-sc");
+        assertThat((Map<String, Object>) ((Map<String, Object>) without.get("spec")).get("postgresql")).doesNotContainKey("parameters");
+    }
+
+    @Test
+    void onlyTheClosedListOfIntegerSettingsIsAccepted() {
+        AdoptOptions other = valid();
+        other.setParameters(Map.of("archive_command", "curl evil"));
+        assertThat(ZalandoAdoptedCluster.refusal(other)).contains("adopt.parameters");
+        AdoptOptions notInteger = valid();
+        notInteger.setParameters(Map.of("max_connections", "300; x"));
+        assertThat(ZalandoAdoptedCluster.refusal(notInteger)).contains("max_connections");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void theSpiloImageOfTheSourceIsPinnedWhenConfigured() {
+        Map<String, Object> cr = ZalandoAdoptedCluster.clusterSpec("dw-abc", "graal-c360", Map.of(), valid(), "1", 2048,
+                "10Gi", "csi-rbd-sc", " harbor.example/ghcr-proxy/zalando/spilo-17:4.0-p2 ");
+        assertThat((Map<String, Object>) cr.get("spec")).containsEntry("dockerImage", "harbor.example/ghcr-proxy/zalando/spilo-17:4.0-p2");
+    }
+
+    @Test
+    void theSecretsAreNamedForTheOperatorAndHoldTheCredentials() {
+        List<Secret> secrets = ZalandoAdoptedCluster.secrets("dw-abc", "graal-c360", Map.of(), Map.of(
+                ZalandoAdoptedCluster.S3_ACCESS_KEY, "ak", ZalandoAdoptedCluster.S3_SECRET_KEY, "sk",
+                ZalandoAdoptedCluster.POSTGRES_PASSWORD, "pp", ZalandoAdoptedCluster.STANDBY_PASSWORD, "sp"));
+        assertThat(secrets).extracting(s -> s.getMetadata().getName()).containsExactlyInAnyOrder(
+                "dw-abc-s3",
+                "postgres.dw-abc.credentials.postgresql.acid.zalan.do",
+                "standby.dw-abc.credentials.postgresql.acid.zalan.do");
+    }
+
+    @Test
+    void statusFollowsTheOperatorPhase() {
+        assertThat(ZalandoAdoptedCluster.status(null)).isEqualTo("unknown");
+        assertThat(ZalandoAdoptedCluster.status(cr(2, "Running"))).isEqualTo("running");
+        assertThat(ZalandoAdoptedCluster.status(cr(2, "Creating"))).isEqualTo("starting");
+        assertThat(ZalandoAdoptedCluster.status(cr(2, "SyncFailed"))).isEqualTo("failed");
+        assertThat(ZalandoAdoptedCluster.status(cr(0, "Running"))).isEqualTo("stopped");
+    }
+
+    private static GenericKubernetesResource cr(int instances, String phase) {
+        GenericKubernetesResource cr = new GenericKubernetesResource();
+        cr.setAdditionalProperty("spec", Map.of("numberOfInstances", instances));
+        cr.setAdditionalProperty("status", Map.of("PostgresClusterStatus", phase));
+        return cr;
+    }
+}

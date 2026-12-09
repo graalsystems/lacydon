@@ -1,0 +1,110 @@
+{
+  "id": "conso-regionale",
+  "tasks": [
+    {
+      "id": "read",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "energie-demo",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "structure": [
+          {
+            "name": "region",
+            "type": "str"
+          },
+          {
+            "name": "date",
+            "type": "str"
+          },
+          {
+            "name": "annee",
+            "type": "int32"
+          },
+          {
+            "name": "consommation_mw",
+            "type": "double"
+          },
+          {
+            "name": "temperature",
+            "type": "double"
+          }
+        ],
+        "object": {
+          "type": "csv",
+          "header": true,
+          "path": "raw/eco2mix/*.csv"
+        }
+      }
+    },
+    {
+      "id": "filter",
+      "type": "filter",
+      "dependency": ["read"],
+      "params": {
+        "type": "and",
+        "conditions": [
+          {
+            "type": "greater_or_equal",
+            "left": "annee",
+            "right": "2023"
+          },
+          {
+            "type": "not_equal",
+            "left": "region",
+            "right": "France"
+          }
+        ]
+      }
+    },
+    {
+      "id": "aggregate",
+      "type": "aggregation",
+      "dependency": ["filter"],
+      "params": {
+        "group_columns": ["region", "date"],
+        "aggregations": [
+          {
+            "type": "sum",
+            "columns": ["consommation_mw"]
+          },
+          {
+            "type": "mean",
+            "columns": ["temperature"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "write",
+      "type": "write",
+      "dependency": ["aggregate"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "energie-demo",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "object": {
+          "type": "parquet",
+          "mode": "overwrite",
+          "partition_by": ["date"],
+          "path": "curated/conso_regionale/"
+        }
+      }
+    }
+  ]
+}

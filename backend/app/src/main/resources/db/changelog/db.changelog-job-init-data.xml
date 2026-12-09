@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-init-data.xml">
+
+    <!-- Job -->
+    <changeSet author="Vincent DEVILLERS" id="init-data-job">
+        <validCheckSum>ANY</validCheckSum>
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.job</sqlCheck>
+        </preConditions>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/init-data-job.csv"
+                quotchar="'"
+                separator=";"
+                tableName="job">
+            <column name="tenant_id" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="identity_id" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="max_retries" type="NUMERIC"/>
+            <column name="notifications" type="STRING"/>
+            <column name="options" type="STRING"/>
+            <column name="parameters" type="STRING"/>
+            <column name="schedule" type="STRING"/>
+            <column name="timeout_seconds" type="NUMERIC"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="labels" type="STRING"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Run -->
+    <changeSet author="Vincent DEVILLERS" id="init-data-run">
+        <validCheckSum>ANY</validCheckSum>
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.run</sqlCheck>
+        </preConditions>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/init-data-run.csv"
+                quotchar="'"
+                separator=";"
+                tableName="run">
+            <column name="tenant_id" type="STRING"/>
+            <column name="job_id" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="parameters" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Runtime -->
+    <changeSet author="Vincent DEVILLERS" id="init-data-runtime">
+        <validCheckSum>ANY</validCheckSum>
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT COUNT(*) FROM ${database.defaultSchemaName}.runtime</sqlCheck>
+        </preConditions>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/init-data-runtime.csv"
+                quotchar="'"
+                separator=";"
+                tableName="runtime">
+            <column name="tenant_id" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="type" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+            <column name="script" type="STRING"/>
+            <column name="dockerfile" type="STRING"/>
+            <column name="labels" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+</databaseChangeLog>

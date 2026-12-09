@@ -1,0 +1,117 @@
+{{- if .Values.lowcode.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "graal.fullname" . }}-lowcode
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "lowcode") | nindent 4 }}
+spec:
+  replicas: {{ .Values.lowcode.replicaCount }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  # Sans état et sans client externe : un RollingUpdate classique convient.
+  # `maxUnavailable: 0` parce que graal-api est son SEUL appelant et qu'il
+  # n'aime pas un 502 au milieu d'un export de code.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "graal.selectorLabels" (dict "ctx" . "component" "lowcode") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "graal.labels" (dict "ctx" . "component" "lowcode") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/lowcode-configmap.yaml") . | sha256sum }}
+    spec:
+      # Jeton NON monté : ce service n'a rien à demander à l'API Kubernetes.
+      serviceAccountName: {{ .Values.wiring.workloadServiceAccount }}
+      terminationGracePeriodSeconds: 20
+      # Rien ici ne lit les liens de service (tout passe par le DNS) : on ferme
+      # la même classe de pannes que sur graal-api.
+      enableServiceLinks: false
+      # ⚠️ L'uid est IMPOSÉ ICI parce que `lowcode/Dockerfile` n'a pas de
+      # `USER` : l'image tourne en root par défaut et PodSecurity `restricted`
+      # la refuserait. Correction durable = `USER 10001` dans le Dockerfile
+      # (worktree `assets`). Tant que ce n'est pas fait, ce bloc est la seule
+      # chose qui rend le pod admissible.
+      securityContext:
+        {{- include "graal.podSecurityContext" (dict "ctx" . "uid" .Values.lowcode.runAsUser) | nindent 8 }}
+      containers:
+        - name: lowcode
+          image: {{ include "graal.image" (dict "ctx" . "img" .Values.lowcode.image "name" "lowcode") }}
+          imagePullPolicy: {{ .Values.lowcode.image.pullPolicy }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.lowcode.port }}
+              protocol: TCP
+          {{- if .Values.probes.enabled }}
+          # Sondes dédiées, VÉRIFIÉES au smoke de l'image (chantier lowcode) :
+          # elles répondent et sont exclues des métriques. On ne sonde plus
+          # `/docs` — une sonde qui dépend de la doc OpenAPI générée tombe dès
+          # qu'on désactive la doc en production, ce qui est une bonne pratique.
+          startupProbe:
+            httpGet: { path: {{ .Values.lowcode.probePaths.readiness }}, port: http }
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet: { path: {{ .Values.lowcode.probePaths.readiness }}, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: {{ .Values.lowcode.probePaths.liveness }}, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- end }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "graal.fullname" . }}-lowcode-config
+          # PAS de `secretRef` : ce service n'a besoin d'AUCUN secret. Lui
+          # injecter `graal-app-secrets` « au cas où » donnerait les clés S3 et
+          # Keycloak à un processus qui exécute des visiteurs de DAG fournis par
+          # l'utilisateur.
+          volumeMounts:
+            # `poetry run` et FastAPI écrivent dans des caches sous $HOME ou
+            # /tmp. Un emptyDir, donc rien de persistant et rien à sauvegarder.
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            {{- toYaml .Values.lowcode.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+# INTERNE. Pas de VirtualServer, pas de route publique, pas d'entrée DNS : le
+# seul client est graal-api, dans le même namespace, et l'éditeur low-code de la
+# console passe PAR l'API (proxy `/lowcode`, S4). Exposer ce service
+# publiquement donnerait un générateur de code non authentifié.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "graal.fullname" . }}-lowcode-svc
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "lowcode") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "graal.selectorLabels" (dict "ctx" . "component" "lowcode") | nindent 4 }}
+{{- end }}

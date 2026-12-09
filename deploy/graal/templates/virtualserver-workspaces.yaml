@@ -1,0 +1,61 @@
+{{- /*
+Les espaces de travail (ADR 0028) : UN hôte par espace, `<id>.ws.<hostPrefix><domain>`, servi par
+graal-api (relais vers le Service de l'espace dans graal-run, après un ticket puis un cookie propres à
+l'espace). Une origine par espace : le code d'un espace ne s'exécute jamais sur l'origine de la
+console ni sur celle d'un autre espace. Hôte wildcard (entre guillemets, exigé par NGINX) et
+certificat wildcard émis par l'Issuer DNS-01 du locataire. Prérequis hors chart : un enregistrement
+DNS `*.ws.<hostPrefix><domain>` vers l'ingress.
+*/ -}}
+{{- if .Values.workspaces.enabled }}
+---
+apiVersion: k8s.nginx.org/v1
+kind: VirtualServer
+metadata:
+  name: {{ include "graal.fullname" . }}-workspaces-ingress
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "workspaces") | nindent 4 }}
+spec:
+  host: {{ printf "*.%s" (include "graal.workspacesDomain" .) | quote }}
+  tls:
+    secret: {{ include "graal.fullname" . }}-workspaces-certificate-secret
+    redirect:
+      enable: true
+      code: 301
+    cert-manager:
+      issuer: {{ .Values.tlsIssuer }}
+  upstreams:
+    - name: api
+      service: {{ include "graal.fullname" . }}-api-svc
+      port: 80
+      buffering: false
+      client-max-body-size: "0"
+      next-upstream: "error timeout"
+      next-upstream-tries: 1
+      keepalive: 32
+      # Noyaux Jupyter et code-server vivent sur des WebSocket longs : même plafond que l'API.
+      read-timeout: {{ .Values.api.ingress.longPollTimeout | quote }}
+      send-timeout: {{ .Values.api.ingress.longPollTimeout | quote }}
+  routes:
+    # La façade REST Iceberg (ADR 0029) est INTERNE : un jeton de run ne doit jamais servir hors du
+    # cluster. Cet hôte relaie tout le reste vers graal-api, donc on ferme `/iceberg` ici ; graal-api
+    # refuse aussi toute requête `/iceberg/**` passée par un ingress (X-Real-IP), en défense.
+    - path: "/iceberg"
+      action:
+        return:
+          code: 404
+          type: text/plain
+          body: "Not Found"
+    # Routes INTERNES de graal-api (hook du broker edge, ADR 0085) : même règle que l'hôte
+    # applicatif (_app-vs.tpl). Cet hôte relaie tout le reste vers graal-api.
+    - path: "/internal"
+      action:
+        return:
+          code: 404
+          type: text/plain
+          body: "Not Found"
+    - path: "/"
+      action:
+        proxy:
+          upstream: api
+{{- end }}

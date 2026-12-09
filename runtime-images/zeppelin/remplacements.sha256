@@ -1,0 +1,18 @@
+# Jars de Maven Central qui REMPLACENT ceux de /opt/zeppelin/lib (archive netinst 0.12.1), même
+# artefact, version corrigée (CVE CRITICAL, Trivy, 2026-10-15) :
+#   mina-core 2.0.7 -> 2.0.31 (CVE-2024-52046, CVE-2026-41409, CVE-2026-41635, CVE-2026-47065) ;
+#   bouncycastle 1.80 / 1.80.2 -> 1.86 (CVE-2026-8763 sur bcprov ; bcpkix et bcutil suivent) ;
+#   jersey 3.1.9 -> 3.1.10 (CVE-2025-12383 sur jersey-client ; toute la famille suit, même hk2 3.0.6).
+# Relevé le 2026-10-15 : sha1 publié par Maven Central vérifié, puis sha256 figé ici.
+# sha256  chemin sous https://repo1.maven.org/maven2/
+5322378fd9b7b609490bf373ca26418041aef3f9c27672d06db75564335b56e5  org/apache/mina/mina-core/2.0.31/mina-core-2.0.31.jar
+2af190b300cbb0b35e248ccf5f4a06b6072030aeb3da7a98ec73abe5b4cb371f  org/bouncycastle/bcprov-jdk18on/1.86/bcprov-jdk18on-1.86.jar
+8d8b41a4b149bdae8d331f059a578870954d1e3ff29f8269a9eb3ee19a7e4ef7  org/bouncycastle/bcpkix-jdk18on/1.86/bcpkix-jdk18on-1.86.jar
+1c268e15f785aafb1e4670d8d6e5f856f69475e96c162dadcd1ff9b350e9139f  org/bouncycastle/bcutil-jdk18on/1.86/bcutil-jdk18on-1.86.jar
+96cf86c23b515da20a30a39633a920f12a420d1e5f02c55ef5577ca2694d11c6  org/glassfish/jersey/core/jersey-client/3.1.10/jersey-client-3.1.10.jar
+b8df5de87d48d6abf555f340755a056c8cb29a660af958e959db8a4cb3552b54  org/glassfish/jersey/core/jersey-common/3.1.10/jersey-common-3.1.10.jar
+1b33a9be417b72f7ceef3afe9780781b66122b0f1db78f2f82502988072cfab0  org/glassfish/jersey/core/jersey-server/3.1.10/jersey-server-3.1.10.jar
+fd15e7e37215d772ccdae8d4076c41a11ad3fec9ca88a1f8a8f6dacf4663bb69  org/glassfish/jersey/containers/jersey-container-servlet-core/3.1.10/jersey-container-servlet-core-3.1.10.jar
+aafb666e8bbaa03b4882e212eba4c567faf081d5b6534088cb5d8ec885948673  org/glassfish/jersey/ext/jersey-entity-filtering/3.1.10/jersey-entity-filtering-3.1.10.jar
+00ed71c496a856ac1f73272482a7abe27b5a96b823c29cc08f4b708c8d3e647e  org/glassfish/jersey/inject/jersey-hk2/3.1.10/jersey-hk2-3.1.10.jar
+dd6f32bf4381b71aa17d612014852522e11cd95f3592c533b223b71935c2ccd8  org/glassfish/jersey/media/jersey-media-json-jackson/3.1.10/jersey-media-json-jackson-3.1.10.jar

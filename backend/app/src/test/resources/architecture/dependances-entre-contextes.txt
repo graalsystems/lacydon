@@ -1,0 +1,5 @@
+# Dependances d'un contexte vers un autre contexte, ou de la plateforme vers un contexte, dans le
+# code de graal.systems hors app (les ponts d'app sont le seul endroit ou deux contextes se
+# rencontrent). Format : <plateforme|contexte> <source> -> <cible> : <type source> -> <type cible>.
+# Fige par ModularityTest (module app) le 2026-09-28 : AUCUNE. Toute ligne ajoutee ici est un ecart
+# a justifier en revue ; la liste ne peut que baisser.

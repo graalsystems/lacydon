@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-25-kerberos-identities.xml">
+
+    <!-- 2026-11-25, lot K2 de l'ADR 0114 (PR des ressources) : les realms Kerberos DÉCLARÉS d'un locataire, les identités
+         Kerberos d'un projet, et l'identité que désigne une connexion. AUCUNE valeur sensible : une identité nomme un
+         secret de la plateforme (`secret_id`) ou un Secret d'une infrastructure (`secret_name`, `secret_key`, lot K3),
+         jamais une clé ni un mot de passe. Le realm du KDC géré n'est pas une ligne (projection du KDC). Aucune donnée
+         migrée : les connexions `kerberos_principal` et `kerberos_managed` existantes cohabitent. Trois changesets
+         ADDITIFS, timestamptz d'emblée (ADR 0031), sautés s'ils sont déjà là (MARK_RAN) ; rollback : les retirer dans
+         l'ordre inverse. -->
+
+    <!-- 1. Les realms : clé (locataire, nom). Listes jointes par des virgules (KDC, types de chiffrement, domain_realm) et
+         capaths en CIBLE=INTERMÉDIAIRE : leurs éléments validés n'en portent pas. -->
+    <changeSet author="graal" id="updates-2026-11-25-kerberos-realm">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="kerberos_realm"/>
+            </not>
+        </preConditions>
+        <createTable tableName="kerberos_realm">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_kerberos_realm" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(63)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kdcs" type="VARCHAR(1500)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="enctypes" type="VARCHAR(255)"/>
+            <column name="domain_realm" type="TEXT"/>
+            <column name="capaths" type="TEXT"/>
+            <column name="ticket_lifetime" type="INT"/>
+            <column name="renew_lifetime" type="INT"/>
+            <column name="description" type="TEXT"/>
+            <column name="owner" type="VARCHAR(255)"/>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="kerberos_realm" columnNames="tenant_id, name" constraintName="uq_kerberos_realm_name"/>
+        <rollback>
+            <dropTable tableName="kerberos_realm"/>
+        </rollback>
+    </changeSet>
+
+    <!-- 2. Les identités d'un projet : nom unique dans le projet ; realm_id déclaré du locataire (nul pour `managed`),
+         jamais supprimé sous une identité (RESTRICT) ; colonnes du lot K3 (infrastructure_id, secret_name, secret_key,
+         content) posées dès maintenant, servies en 501 jusqu'à K3. -->
+    <changeSet author="graal" id="updates-2026-11-25-kerberos-identity">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="kerberos_identity"/>
+            </not>
+        </preConditions>
+        <createTable tableName="kerberos_identity">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_kerberos_identity" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="principal" type="VARCHAR(600)"/>
+            <column name="realm_id" type="VARCHAR(255)"/>
+            <column name="source" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="secret_id" type="VARCHAR(255)"/>
+            <column name="infrastructure_id" type="VARCHAR(255)"/>
+            <column name="secret_name" type="VARCHAR(253)"/>
+            <column name="secret_key" type="VARCHAR(253)"/>
+            <column name="content" type="VARCHAR(32)"/>
+            <column name="kvno" type="INT"/>
+            <column name="enctypes_observed" type="VARCHAR(500)"/>
+            <column name="kvno_observed_at" type="TIMESTAMPTZ"/>
+            <column name="expires_at" type="TIMESTAMPTZ"/>
+            <column name="owner" type="VARCHAR(255)"/>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addUniqueConstraint tableName="kerberos_identity" columnNames="tenant_id, project_id, name" constraintName="uq_kerberos_identity_name"/>
+        <addForeignKeyConstraint baseTableName="kerberos_identity" baseColumnNames="realm_id" constraintName="fk_kerberos_identity_realm"
+                                 referencedTableName="kerberos_realm" referencedColumnNames="id" onDelete="RESTRICT"/>
+        <createIndex tableName="kerberos_identity" indexName="ix_kerberos_identity_realm">
+            <column name="tenant_id"/>
+            <column name="realm_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="kerberos_identity"/>
+        </rollback>
+    </changeSet>
+
+    <!-- 3. L'identité qu'une connexion désigne : nulle pour toutes les connexions existantes (comportement inchangé) ;
+         une identité désignée ne se supprime pas (RESTRICT, et 409 KERBEROS_IDENTITY_IN_USE par l'API). -->
+    <changeSet author="graal" id="updates-2026-11-25-connection-kerberos-identity">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="data_connection" columnName="kerberos_identity_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="data_connection">
+            <column name="kerberos_identity_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="data_connection" baseColumnNames="kerberos_identity_id"
+                                 constraintName="fk_data_connection_kerberos_identity"
+                                 referencedTableName="kerberos_identity" referencedColumnNames="id" onDelete="RESTRICT"/>
+        <createIndex tableName="data_connection" indexName="ix_data_connection_kerberos_identity">
+            <column name="kerberos_identity_id"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="data_connection" indexName="ix_data_connection_kerberos_identity"/>
+            <dropForeignKeyConstraint baseTableName="data_connection" constraintName="fk_data_connection_kerberos_identity"/>
+            <dropColumn tableName="data_connection" columnName="kerberos_identity_id"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

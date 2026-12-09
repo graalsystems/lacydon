@@ -1,0 +1,298 @@
+{
+  "$comment": "Barre latérale de la doc de graal Data Platform sur graal.systems : groupes et pages dans l'ordre, libellés FR et EN. `page` est le nom du fichier sans .md, dans fr/ ET en/ ; `site: true` : page rédigée par le site (offre de graal), pas ici.",
+  "groups": [
+    {
+      "label": {
+        "fr": "Démarrer",
+        "en": "Getting started"
+      },
+      "items": [
+        {
+          "page": "index",
+          "label": {
+            "fr": "Vue d’ensemble",
+            "en": "Overview"
+          }
+        },
+        {
+          "page": "editions",
+          "label": {
+            "fr": "Éditions et versions",
+            "en": "Editions and versions"
+          },
+          "site": true
+        },
+        {
+          "page": "concepts",
+          "label": {
+            "fr": "Concepts et vocabulaire",
+            "en": "Concepts and vocabulary"
+          }
+        },
+        {
+          "page": "quickstart",
+          "label": {
+            "fr": "Démarrage rapide",
+            "en": "Quickstart"
+          }
+        },
+        {
+          "page": "examples",
+          "label": {
+            "fr": "Exemples",
+            "en": "Examples"
+          },
+          "site": true
+        },
+        {
+          "page": "scope",
+          "label": {
+            "fr": "Capacités",
+            "en": "Capabilities"
+          }
+        },
+        {
+          "page": "installation",
+          "label": {
+            "fr": "Installation",
+            "en": "Installation"
+          }
+        },
+        {
+          "page": "billing",
+          "label": {
+            "fr": "Facturation et tarifs",
+            "en": "Billing and pricing"
+          }
+        },
+        {
+          "page": "troubleshooting",
+          "label": {
+            "fr": "Dépannage",
+            "en": "Troubleshooting"
+          }
+        }
+      ]
+    },
+    {
+      "label": {
+        "fr": "Guides pas à pas",
+        "en": "Step-by-step guides"
+      },
+      "items": [
+        {
+          "page": "use-cases",
+          "label": {
+            "fr": "Cas d’usage et guides",
+            "en": "Use cases and guides"
+          }
+        },
+        {
+          "page": "guides/csv-to-sql",
+          "label": {
+            "fr": "Un CSV interrogé en SQL",
+            "en": "A CSV queried in SQL"
+          }
+        },
+        {
+          "page": "guides/scheduled-pipeline",
+          "label": {
+            "fr": "Un pipeline planifié",
+            "en": "A scheduled pipeline"
+          }
+        },
+        {
+          "page": "guides/event-triggers-and-backfills",
+          "label": {
+            "fr": "Déclencheurs et backfills",
+            "en": "Triggers and backfills"
+          }
+        },
+        {
+          "page": "guides/spark-job",
+          "label": {
+            "fr": "Un job Spark ou PySpark",
+            "en": "A Spark or PySpark job"
+          }
+        },
+        {
+          "page": "guides/beam-pipeline",
+          "label": {
+            "fr": "Un pipeline Apache Beam",
+            "en": "An Apache Beam pipeline"
+          }
+        },
+        {
+          "page": "guides/dbt-project",
+          "label": {
+            "fr": "Un projet dbt",
+            "en": "A dbt project"
+          }
+        },
+        {
+          "page": "guides/team-notebooks",
+          "label": {
+            "fr": "Notebooks en équipe",
+            "en": "Team notebooks"
+          }
+        },
+        {
+          "page": "guides/train-and-serve-model",
+          "label": {
+            "fr": "Entraîner et servir un modèle",
+            "en": "Train and serve a model"
+          }
+        },
+        {
+          "page": "guides/ai-agent-mcp",
+          "label": {
+            "fr": "Brancher un agent IA",
+            "en": "Connect an AI agent"
+          }
+        },
+        {
+          "page": "guides/automate-cli-terraform",
+          "label": {
+            "fr": "CLI, Terraform et CI",
+            "en": "CLI, Terraform and CI"
+          }
+        },
+        {
+          "page": "guides/secure-project",
+          "label": {
+            "fr": "Sécuriser un projet",
+            "en": "Secure a project"
+          }
+        },
+        {
+          "page": "guides/debug-failed-run",
+          "label": {
+            "fr": "Comprendre un run en échec",
+            "en": "Understand a failed run"
+          }
+        }
+      ]
+    },
+    {
+      "label": {
+        "fr": "Utiliser la Data Platform",
+        "en": "Using the Data Platform"
+      },
+      "items": [
+        {
+          "page": "jobs-and-workflows",
+          "label": {
+            "fr": "Jobs et workflows",
+            "en": "Jobs and workflows"
+          }
+        },
+        {
+          "page": "data-and-sql",
+          "label": {
+            "fr": "Données et SQL",
+            "en": "Data and SQL"
+          }
+        },
+        {
+          "page": "hiveql",
+          "label": {
+            "fr": "Compatibilité HiveQL",
+            "en": "HiveQL compatibility"
+          }
+        },
+        {
+          "page": "catalog",
+          "label": {
+            "fr": "Catalogue de données",
+            "en": "Data catalog"
+          }
+        },
+        {
+          "page": "ml",
+          "label": {
+            "fr": "Machine learning",
+            "en": "Machine learning"
+          }
+        },
+        {
+          "page": "workspaces",
+          "label": {
+            "fr": "Espaces de travail",
+            "en": "Workspaces"
+          }
+        },
+        {
+          "page": "secrets-and-libraries",
+          "label": {
+            "fr": "Secrets et bibliothèques",
+            "en": "Secrets and libraries"
+          }
+        },
+        {
+          "page": "runtime-images",
+          "label": {
+            "fr": "Images de runtime",
+            "en": "Runtime images"
+          }
+        }
+      ]
+    },
+    {
+      "label": {
+        "fr": "Architecture, sécurité et API",
+        "en": "Architecture, security and API"
+      },
+      "items": [
+        {
+          "page": "architecture",
+          "label": {
+            "fr": "Architecture",
+            "en": "Architecture"
+          }
+        },
+        {
+          "page": "sovereignty",
+          "label": {
+            "fr": "Souveraineté et architecture",
+            "en": "Sovereignty and architecture"
+          }
+        },
+        {
+          "page": "security",
+          "label": {
+            "fr": "Sécurité et gouvernance",
+            "en": "Security and governance"
+          }
+        },
+        {
+          "page": "roles-and-permissions",
+          "label": {
+            "fr": "Rôles et permissions",
+            "en": "Roles and permissions"
+          }
+        },
+        {
+          "page": "api",
+          "label": {
+            "fr": "API REST",
+            "en": "REST API"
+          }
+        },
+        {
+          "page": "cli-and-terraform",
+          "label": {
+            "fr": "Ligne de commande et Terraform",
+            "en": "Command line and Terraform"
+          }
+        },
+        {
+          "page": "mcp",
+          "label": {
+            "fr": "Agents IA (MCP)",
+            "en": "AI agents (MCP)"
+          }
+        }
+      ]
+    }
+  ]
+}

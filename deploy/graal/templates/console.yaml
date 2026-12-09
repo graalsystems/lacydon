@@ -1,0 +1,109 @@
+{{- if .Values.console.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "graal.fullname" . }}-console
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "console") | nindent 4 }}
+spec:
+  replicas: {{ .Values.console.replicaCount }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "graal.selectorLabels" (dict "ctx" . "component" "console") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "graal.labels" (dict "ctx" . "component" "console") | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/console-configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ .Values.wiring.workloadServiceAccount }}
+      terminationGracePeriodSeconds: 15
+      # Même raison que sur graal-api : les liens de service injectent des
+      # variables `GRAAL_*` par Service du namespace, et l'entrypoint de cette
+      # image substitue justement le filtre `GRAAL_` dans /env.js.
+      enableServiceLinks: false
+      # nginx-unprivileged tourne en uid 101 (déclaré par `USER 101` dans
+      # web/apps/console/docker/Dockerfile).
+      securityContext:
+        {{- include "graal.podSecurityContext" (dict "ctx" . "uid" 101) | nindent 8 }}
+      containers:
+        - name: console
+          image: {{ include "graal.image" (dict "ctx" . "img" .Values.console.image "name" "console") }}
+          imagePullPolicy: {{ .Values.console.image.pullPolicy }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.console.port }}
+              protocol: TCP
+          {{- if .Values.probes.enabled }}
+          # `/healthz` est servi par la conf nginx de l'image (un `return 200`),
+          # donc il ne dépend d'aucun asset ni d'aucune dépendance.
+          # Le démarrage est porté par la startupProbe (60 s au plus) : readiness et liveness
+          # n'interviennent qu'après elle (check-rendered.py exige les trois sondes, 2026-10-06).
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 6
+          {{- end }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "graal.fullname" . }}-console-config
+          volumeMounts:
+            # L'image attend un /tmp inscriptible : c'est là qu'envsubst écrit
+            # `default.conf` et `env.js`, et que nginx pose ses caches.
+            - name: tmp
+              mountPath: /tmp
+            # Le répertoire de sortie d'envsubst est créé par l'image elle-même
+            # (`docker/entrypoint.d/05-graal-prepare.sh`), qui échoue franchement s'il
+            # n'est pas inscriptible. Le montage `subPath: nginx` qui vivait ici était
+            # une rustine : l'entrypoint amont journalisait son erreur puis sortait en
+            # SUCCÈS, donc aucun bloc `server` n'était rendu et rien n'écoutait.
+          resources:
+            {{- toYaml .Values.console.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "graal.fullname" . }}-console-svc
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "console") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "graal.selectorLabels" (dict "ctx" . "component" "console") | nindent 4 }}
+{{- end }}

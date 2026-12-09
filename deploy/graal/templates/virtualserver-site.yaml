@@ -1,0 +1,98 @@
+{{- if .Values.site.enabled }}
+{{- $host := include "graal.siteHost" . }}
+{{- if eq (include "graal.ingressKind" .) "virtualserver" }}
+---
+# Le site public est sur un hôte SÉPARÉ de la console et de l'API.
+#
+# Pourquoi pas la racine de l'hôte `app.` (ADR 0006) : l'hôte applicatif sert la
+# console, qui a sa propre politique de sécurité de contenu et son `/env.js`.
+# Le site, lui, est public, anonyme, et porte une CSP à empreintes bien plus
+# stricte. Les mélanger obligerait à prendre la plus permissive des deux pour
+# tout le monde.
+#
+# L'hôte est l'APEX du domaine (`graal.systems` en prod, `dev.graal.systems` en
+# dev) : `hostPrefix` + `domain`, sans composant de préfixe — contrairement à
+# `app.`, `identity.` et `mcp.`. C'est pour cela que le helper `graal.host`
+# n'est pas utilisé ici.
+apiVersion: k8s.nginx.org/v1
+kind: VirtualServer
+metadata:
+  name: {{ include "graal.fullname" . }}-site-ingress
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "site") | nindent 4 }}
+spec:
+  host: {{ $host | quote }}
+  {{- include "graal.vsTls" (dict "ctx" . "component" "site") | trim | nindent 2 }}
+  upstreams:
+    - name: site
+      service: {{ include "graal.fullname" . }}-site-svc
+      port: 80
+      keepalive: 32
+      # Le site est statique : une requête qui échoue peut être rejouée sans
+      # effet de bord, contrairement à l'API (voir virtualserver-app.yaml).
+      next-upstream: "error timeout http_502 http_503"
+      next-upstream-tries: 2
+    # SEC-8 (2026-10-06) : le formulaire de contact ouvre un ticket SANS compte, défi ALTCHA compris,
+    # sur l'hôte du site lui-même : la CSP du site reste `connect-src 'self'` et graal-api n'a besoin
+    # d'aucun CORS. Deux chemins exacts, une méthode chacun ; le reste de l'API n'est pas servi ici.
+    # Jamais de `next-upstream` sur un POST (voir virtualserver-app.yaml) ; corps borné (un ticket).
+    - name: api
+      service: {{ include "graal.fullname" . }}-api-svc
+      port: 80
+      next-upstream: "error timeout"
+      next-upstream-tries: 1
+      client-max-body-size: "64k"
+  routes:
+    - path: "=/api/v1/tickets/challenge"
+      matches:
+        - conditions:
+            - variable: $request_method
+              value: GET
+          action:
+            pass: api
+      action:
+        return:
+          code: 405
+          type: text/plain
+          body: "Method Not Allowed"
+    - path: "=/api/v1/tickets"
+      matches:
+        - conditions:
+            - variable: $request_method
+              value: POST
+          action:
+            pass: api
+      action:
+        return:
+          code: 405
+          type: text/plain
+          body: "Method Not Allowed"
+    - path: "/"
+      action:
+        pass: site
+{{- if .Values.site.ingress.wwwRedirect }}
+---
+# `www.<hôte du site>` → 301 vers l'hôte du site, chemin et requête conservés.
+# Aucun upstream : ce VirtualServer ne sert rien. `http://www.graal.systems/x`
+# fait deux sauts (80 → 443 sur www par `tls.redirect`, puis www → apex) : le
+# certificat de `www.` est nécessaire de toute façon pour le second.
+apiVersion: k8s.nginx.org/v1
+kind: VirtualServer
+metadata:
+  name: {{ include "graal.fullname" . }}-site-www-ingress
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "site") | nindent 4 }}
+spec:
+  host: {{ printf "www.%s" $host | quote }}
+  {{- include "graal.vsTls" (dict "ctx" . "component" "site-www") | trim | nindent 2 }}
+  routes:
+    - path: "/"
+      action:
+        redirect:
+          url: {{ printf "https://%s${request_uri}" $host | quote }}
+          code: 301
+{{- end }}
+{{- end }}
+{{- end }}

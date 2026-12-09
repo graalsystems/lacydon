@@ -1,0 +1,37 @@
+# Pod conforme au profil restricted : doit être admis dans graal-run et se terminer (Succeeded).
+# Même securityContext que la macro attendue dans les templates du scheduler (plan §2).
+# ${CHECK_IMAGE} est substitué par dev/k3d/up.sh (image poussée dans le registre local).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: psa-check-restricted
+  namespace: graal-run
+  labels:
+    app.kubernetes.io/part-of: graal
+    graal.systems/check: psa
+spec:
+  serviceAccountName: graal-runner
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: check
+      image: ${CHECK_IMAGE}
+      command: ["sh", "-c", "id && echo graal-psa-restricted-ok"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 32Mi

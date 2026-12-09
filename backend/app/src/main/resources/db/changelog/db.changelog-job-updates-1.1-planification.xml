@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.1-planification.xml">
+
+    <!--
+    R2.3 (ADR 0018) : la planification des jobs passe DANS graal-api. Une ligne par job planifie,
+    portant sa PROCHAINE echeance. Le planificateur reserve les lignes echues par
+    `SELECT … FOR UPDATE SKIP LOCKED`, avance `next_fire_at`, puis cree le run : deux repliques ne
+    declenchent jamais la meme echeance. Remplace le CronJob Kubernetes `batch/v1beta1`, supprime
+    de l'API depuis Kubernetes 1.25.
+
+    TIMESTAMP WITH TIME ZONE et non ${timestamp.type} : un `timestamp` nu est converti selon le fuseau
+    de la SESSION, et une échéance relue revenait décalée de 2 h (mesuré, test du 2026-09-30). Les
+    comparaisons restaient justes, la valeur non : pour une table d'échéances, ce n'est pas tolérable.
+    -->
+    <changeSet author="Vincent DEVILLERS" id="updates-1.1-job-schedule-1-table">
+        <createTable tableName="job_schedule">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="job_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="cron" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="timezone" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="infrastructure_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="device_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="next_fire_at" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_fired_at" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="true"/>
+            </column>
+            <column name="updated" type="TIMESTAMP WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="job_schedule" columnNames="tenant_id, job_id" constraintName="pk_job_schedule"/>
+        <createIndex tableName="job_schedule" indexName="idx_job_schedule_next_fire_at">
+            <column name="next_fire_at"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

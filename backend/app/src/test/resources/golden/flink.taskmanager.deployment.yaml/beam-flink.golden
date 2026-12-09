@@ -1,0 +1,91 @@
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ftm-runkey
+  namespace: graal-run
+  labels:
+    instance_type: "Standard_General_G8_v1"
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+    flink_role: taskmanager
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      run_id: run-id
+      flink_role: taskmanager
+  template:
+    metadata:
+      labels:
+        pod_type: flink-taskmanager
+        tenant_id: energie-demo
+        project_id: project-id
+        job_id: job-id
+        run_id: run-id
+        flink_role: taskmanager
+        graal.systems/run-id: run-id
+        graal.systems/tenant: "energie-demo"
+        graal.systems/project: "project-id"
+    spec:
+      serviceAccountName: graal-runner
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: flink-scripts
+          configMap:
+            defaultMode: 493
+            name: runkey-flink-configmap
+        - name: tmp-volume
+          emptyDir: {}
+      containers:
+        - name: flink-taskmanager
+          image: registry.example.com/graal-runtime/flink:1
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          args:
+            - /graal/taskmanager.sh
+
+          env:
+            - name: "OTEL_SERVICE_NAME"
+              value: "graal-run"
+            - name: "OTEL_TRACES_EXPORTER"
+              value: "none"
+            - name: "OTEL_METRICS_EXPORTER"
+              value: "none"
+            - name: "OTEL_LOGS_EXPORTER"
+              value: "none"
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          resources:
+            limits:
+              cpu: 4
+              memory: 16384M
+            requests:
+              cpu: 4
+              memory: 16384M
+          volumeMounts:
+            - name: flink-scripts
+              mountPath: /graal/taskmanager.sh
+              subPath: taskmanager.sh
+              readOnly: true
+            - name: tmp-volume
+              mountPath: /tmp

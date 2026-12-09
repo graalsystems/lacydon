@@ -1,0 +1,20 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-run-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  run.sh: |-
+    #!/bin/bash
+    set -o errexit
+    [ -w "${HOME:-/nonexistent}" ] || export HOME=/tmp/graal-home
+    mkdir -p "$HOME" /workspace/out
+    export GRAAL_SAS_SYSPARM='arg0 arg1 run-arg0'
+    cd /workspace
+    graal-sas run 'main.sas' --out /workspace/out --files /workspace --secrets /workspace/secrets/unseal.properties --project-git 'https://git.example/equipe/sas-energie.git' '--git-revision=v1.2.0' '--git-subdir=projet' '--git-user=lecteur' --project-dir /workspace/project

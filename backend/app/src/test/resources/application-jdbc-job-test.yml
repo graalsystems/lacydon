@@ -1,0 +1,19 @@
+spring:
+  r2dbc:
+    type: postgresql
+#    url: r2dbc:postgresql://localhost:${host.port:5432}/sa
+    url: r2dbc:postgresql:failover://unknown:${host.port:5432},localhost:${host.port:5432}/master
+    username: sa
+    password: changeme
+
+  liquibase:
+    change-log: classpath:/db/changelog/db.changelog-job-master.xml
+    drop-first: false
+    contexts: local
+    default-schema: s_system
+    liquibase-schema: s_system
+
+logging:
+  level:
+    root: INFO
+    org.springframework.boot.autoconfigure.logging: DEBUG

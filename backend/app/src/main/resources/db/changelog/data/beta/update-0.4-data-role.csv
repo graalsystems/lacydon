@@ -1,0 +1,4 @@
+id;type;name;description;created;updated;metadata
+0000-0000-0000-0041;internal;Endpoint Owner;Endpoint Owner;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0042;internal;Endpoint Contributor;Endpoint Contributor;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0043;internal;Endpoint Reader;Endpoint Reader;2021-05-06T17:30:00;2021-05-06T17:30:00;{}

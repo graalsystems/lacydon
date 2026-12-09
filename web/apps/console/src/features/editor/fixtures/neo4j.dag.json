@@ -1,0 +1,122 @@
+{
+  "id": "neo4j",
+  "tasks": [
+    {
+      "id": "personnes",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "neo4j",
+        "connector": {
+          "type": "neo4j",
+          "options": {
+            "connection": "7f3a2b10-4c5d-4e6f-8a9b-0c1d2e3f4a5b"
+          }
+        },
+        "structure": [
+          {
+            "name": "id",
+            "type": "int64"
+          },
+          {
+            "name": "nom",
+            "type": "str"
+          }
+        ],
+        "object": {
+          "type": "neo4j",
+          "mode": "nodes",
+          "label": "Personne",
+          "properties": ["id", "nom"],
+          "limit": 5000
+        }
+      }
+    },
+    {
+      "id": "liens",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "neo4j",
+        "connector": {
+          "type": "neo4j",
+          "options": {
+            "connection": "7f3a2b10-4c5d-4e6f-8a9b-0c1d2e3f4a5b"
+          }
+        },
+        "structure": [
+          {
+            "name": "source",
+            "type": "int64"
+          },
+          {
+            "name": "target",
+            "type": "int64"
+          },
+          {
+            "name": "depuis",
+            "type": "int64"
+          }
+        ],
+        "object": {
+          "type": "neo4j",
+          "mode": "relationships",
+          "relationship": "CONNAIT",
+          "from_label": "Personne",
+          "from_key": "id",
+          "to_label": "Personne",
+          "to_key": "id",
+          "properties": ["depuis"]
+        }
+      }
+    },
+    {
+      "id": "fusion",
+      "type": "write",
+      "dependency": ["personnes"],
+      "params": {
+        "type": "neo4j",
+        "connector": {
+          "type": "neo4j",
+          "options": {
+            "connection": "7f3a2b10-4c5d-4e6f-8a9b-0c1d2e3f4a5b"
+          }
+        },
+        "object": {
+          "type": "neo4j",
+          "database": "graphe",
+          "mode": "nodes",
+          "label": "Personne",
+          "properties": ["nom"],
+          "key": "id",
+          "batch_size": 200,
+          "create_constraint": true
+        }
+      }
+    },
+    {
+      "id": "relations",
+      "type": "write",
+      "dependency": ["liens"],
+      "params": {
+        "type": "neo4j",
+        "connector": {
+          "type": "neo4j",
+          "options": {
+            "connection": "7f3a2b10-4c5d-4e6f-8a9b-0c1d2e3f4a5b"
+          }
+        },
+        "object": {
+          "type": "neo4j",
+          "mode": "relationships",
+          "relationship": "CONNAIT",
+          "from_label": "Personne",
+          "from_key": "id",
+          "to_label": "Personne",
+          "to_key": "id",
+          "properties": ["depuis"]
+        }
+      }
+    }
+  ]
+}

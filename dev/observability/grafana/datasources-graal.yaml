@@ -1,0 +1,20 @@
+# Sources de données du profil local `observability`, AJOUTÉES à celles de l'image (Prometheus
+# `prometheus`, Tempo `tempo`, Loki `loki`, Pyroscope — inchangées). Une seule chose : Prometheus
+# devient la source PAR DÉFAUT, celle que prend la variable `${datasource}` des tableaux de bord de
+# graal (le rôle du datasource VictoriaMetrics sur une plateforme qui en a un).
+# Monté en `zz-graal.yaml` pour être lu APRÈS grafana-datasources.yaml de l'image : lu avant (ordre
+# alphabétique), il était écrasé — mesuré le 2026-10-19, isDefault restait faux.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    uid: prometheus
+    url: http://127.0.0.1:9090
+    isDefault: true
+    editable: true
+    jsonData:
+      timeInterval: 60s
+      exemplarTraceIdDestinations:
+        - name: trace_id
+          datasourceUid: tempo
+          urlDisplayLabel: "Trace: $${__value.raw}"

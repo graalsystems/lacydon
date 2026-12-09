@@ -1,0 +1,20 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: continuous-job-job-id
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+    type: "continuous-job"
+spec:
+  selector:
+    app: runkey-continuous-job
+  ports:
+  - protocol: TCP
+    port: 8080 # listening port of incoming traffic
+    targetPort: 8080 # port on which traffic should be forwarded to
+    name: http-intern

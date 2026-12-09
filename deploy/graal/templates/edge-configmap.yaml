@@ -1,0 +1,126 @@
+{{- if .Values.edge.enabled }}
+{{- /* Configuration du broker edge (ADR 0085, lot E3) : voir templates/edge.yaml. Fichier séparé pour que le
+   StatefulSet porte sa somme de contrôle (checksum/config). */ -}}
+{{- $fullname := include "graal.fullname" . }}
+{{- $e := .Values.edge }}
+{{- $hookPort := int $e.hookPort | default 80 }}
+{{- $hook := printf "http://%s-api-svc.%s.svc:%v/internal/edge/broker" $fullname .Release.Namespace $hookPort }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-edge-config
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "edge") | nindent 4 }}
+data:
+  # Monté sur /etc/rabbitmq ENTIER : il masque `conf.d/10-defaults.conf` de l'image, qui pose
+  # `loopback_users.guest = false` et, chargé APRÈS rabbitmq.conf, l'emporterait.
+  rabbitmq.conf: |
+    # ── Écouteurs : AMQP pour graal-api, MQTT sur WebSocket en CLAIR pour l'Ingress ──
+    # Ni MQTT TCP 1883 ni TLS ici : le TLS est terminé par l'Ingress (WSS 443, /mqtt).
+    listeners.tcp.default = {{ $e.amqpPort }}
+    mqtt.listeners.tcp = none
+    web_mqtt.tcp.port = {{ $e.webMqttPort }}
+    web_mqtt.ws_path = /mqtt
+    # web_mqtt coupe une WebSocket muette après ~60 s : avec un keep alive MQTT de 60 s la marge
+    # n'est que de quelques secondes, à 90 s la connexion tombe toutes les ~65 s (banc E0, mesuré).
+    web_mqtt.ws_opts.idle_timeout = 180000
+
+    # ── MQTT 5 (protocole §1) ──
+    mqtt.allow_anonymous = false
+    mqtt.vhost = {{ $e.vhost }}
+    mqtt.exchange = amq.topic
+    # Files de session classiques (1 nœud). Pour un cluster : mqtt.durable_queue_type = quorum, à
+    # mesurer au banc avant (non mesuré le 2026-10-19).
+    # Sans lui, RabbitMQ plafonne l'expiration de session à 86400 s (mesuré au banc E0).
+    mqtt.max_session_expiry_interval_seconds = {{ int $e.maxSessionExpirySeconds }}
+    # L'enveloppe signée est bornée à 1 Mio (graal-api, agent) ; au-delà, le broker refuse
+    # le paquet au lieu de le pousser dans la file quorum.
+    mqtt.max_packet_size_authenticated = {{ int $e.maxPacketSizeAuthenticated }}
+
+    # ── Authentification : le compte interne d'abord, puis les boîtiers délégués ──
+    auth_backends.1 = internal
+    auth_backends.2 = cache
+    auth_cache.cached_backend = http
+    auth_cache.cache_ttl = {{ int $e.authCacheTtlMs }}
+    auth_http.http_method = post
+    # Route INTERNE de graal-api, par le Service : l'Ingress la refuse (404, _app-vs.tpl) et
+    # graal-api aussi dès qu'elle porte des en-têtes de relais (EdgeHandler).
+    auth_http.user_path = {{ $hook }}/user
+    auth_http.vhost_path = {{ $hook }}/vhost
+    auth_http.resource_path = {{ $hook }}/resource
+    auth_http.topic_path = {{ $hook }}/topic
+    loopback_users.guest = true
+
+    # ── Définitions (compte interne, vhost, policy) écrites par l'init-container ──
+    definitions.import_backend = local_filesystem
+    definitions.local.path = /run/graal-edge/definitions.json
+
+    # ── Ressources : RabbitMQ ne lit PAS la limite mémoire du cgroup ──
+    vm_memory_high_watermark.absolute = {{ $e.memoryHighWatermark }}
+    disk_free_limit.absolute = {{ $e.diskFreeLimit }}
+
+    # Journal sur stdout seulement (deploy/CLAUDE.md, règle 3).
+    log.console = true
+    log.console.level = info
+    log.file = false
+  enabled_plugins: |
+    [rabbitmq_mqtt,rabbitmq_web_mqtt,rabbitmq_auth_backend_http,rabbitmq_auth_backend_cache].
+  # `@@HASH@@` est remplacé par l'init-container. Droits de graal-api : déclarer la file
+  # `graal.edge.*`, publier sur `amq.topic`, lier et consommer `graal.edge.*` (protocole §1) ;
+  # SUPPRIMER les files de session MQTT d'un device (`mqtt-subscription-graal-<d>qos1`, Will) :
+  # c'est ce qui coupe la connexion d'un device révoqué (dette 61 ; mesuré sur 4.3.6, compte sans
+  # tag : connexion Web MQTT coupée en 0,01 s ; un nom hors de ces motifs reste refusé).
+  # La POLICY borne la file des événements côté broker : `delivery-limit` est le garde contre
+  # un message empoisonné (RabbitMQ retient le MIN de la policy et de l'argument
+  # `x-delivery-limit` de la déclaration — mesuré) ; `max-length-bytes` + `reject-publish`
+  # protège le PVC — un boîtier dont la publication est refusée la rejoue depuis sa file locale.
+  # ⚠️ Mesuré sur 4.3.6 : seul un `basic.reject(requeue=true)` (ou un consommateur qui meurt)
+  # compte une livraison ; un `basic.nack(requeue=true)` — ce que fait Spring AMQP par défaut —
+  # n'est JAMAIS compté, et la limite ne se déclenche pas.
+  definitions.template.json: |
+    {
+      "vhosts": [{"name": {{ $e.vhost | toJson }}}],
+      "users": [{"name": {{ $e.username | toJson }}, "password_hash": "@@HASH@@",
+                 "hashing_algorithm": "rabbit_password_hashing_sha256", "tags": []}],
+      "permissions": [{"user": {{ $e.username | toJson }}, "vhost": {{ $e.vhost | toJson }},
+                       "configure": "^(graal\\.edge\\..*|mqtt-subscription-graal-[A-Za-z0-9_-]+qos[01]|mqtt-will-graal-[A-Za-z0-9_-]+)$",
+                       "write": "^(amq\\.topic|graal\\.edge\\..*)$",
+                       "read": "^(amq\\.topic|graal\\.edge\\..*)$"}],
+      "policies": [{"vhost": {{ $e.vhost | toJson }}, "name": "graal-edge-events",
+                    "pattern": "^graal\\.edge\\.events$", "apply-to": "quorum_queues", "priority": 10,
+                    "definition": {"delivery-limit": {{ int $e.eventsQueue.deliveryLimit }},
+                                   "max-length-bytes": {{ int64 $e.eventsQueue.maxLengthBytes }},
+                                   "overflow": "reject-publish"}}]
+    }
+  render-definitions.sh: |
+    set -eu
+    umask 077
+    # Le cookie Erlang doit rester PRIVÉ (0400), sinon RabbitMQ refuse de démarrer. Or kubelet applique
+    # le fsGroup du pod à chaque montage du PVC et ouvre le fichier au groupe : le broker de dev est
+    # tombé en CrashLoopBackOff au premier redémarrage (2026-10-23, « Cookie file … must be accessible
+    # by owner only »). Remis en 0400 ici, après kubelet et avant RabbitMQ, à chaque démarrage.
+    cookie=/var/lib/rabbitmq/.erlang.cookie
+    if [ -f "$cookie" ]; then chmod 0400 "$cookie"; fi
+    # Sentinelle construite à l'exécution : Helm efface la chaîne littérale du rendu (ADR 0005,
+    # voir graal.secretPreflightFor).
+    sentinel="$(printf '<no%svalue>' ' ')"
+    p="${EDGE_BROKER_PASSWORD:-}"
+    if [ -z "$p" ] || [ "$p" = "$sentinel" ]; then
+      echo "edge: clé {{ $e.passwordKey }} absente ou égale à la sentinelle dans {{ include "graal.appSecretsName" . }}." >&2
+      {{- if .Values.existingSecret }}
+      echo "edge: l'ajouter au Secret fourni {{ .Values.existingSecret }} (backend/ENV.md)." >&2
+      {{- else }}
+      echo "edge: la poser dans Infisical, projet graal, env {{ .Values.environment }}, dossier /app (backend/ENV.md)." >&2
+      {{- end }}
+      exit 1
+    fi
+    d=/run/graal-edge
+    # rabbit_password_hashing_sha256 : base64(sel de 4 octets ‖ SHA-256(sel ‖ mot de passe)).
+    head -c 4 /dev/urandom > "$d/salt"
+    h="$( { cat "$d/salt"; printf '%s' "$p"; } | openssl dgst -sha256 -binary | cat "$d/salt" - | base64 -w0 )"
+    rm -f "$d/salt"
+    sed "s|@@HASH@@|$h|" /etc/rabbitmq/definitions.template.json > "$d/definitions.json"
+    echo "edge: définitions écrites (utilisateur {{ $e.username }}, vhost {{ $e.vhost }})."
+{{- end }}

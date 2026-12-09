@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-09-kerberos-kdcproxy.xml">
+
+    <!-- 2026-11-09, lot KG2c (ADR 0114, addendum) : la clé de routage du relais HTTPS KKDCP d'un KDC géré
+         (POST /api/v1/kerberos/kdcproxy/<proxy_id>). 128 bits aléatoires en hexadécimal (32 caractères), posés par
+         graal-api à la création (SecureRandom) ; les KDC EXISTANTS reçoivent la leur ici, une par ligne : le défaut
+         volatil est évalué pour chaque ligne au moment de l'ajout de la colonne (PostgreSQL réécrit la table).
+         gen_random_uuid() est natif depuis PostgreSQL 13 et tiré de pg_strong_random ; deux UUID v4 (244 bits
+         aléatoires) passés par SHA-256, 128 bits gardés. Unique : un proxy_id ne mène qu'à UN KDC.
+         Colonne ADDITIVE. Rollback : la supprimer. -->
+    <changeSet author="graal" id="updates-2026-11-09-kerberos-kdc-proxy-id">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="kerberos_kdc" columnName="proxy_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="kerberos_kdc">
+            <column name="proxy_id" type="VARCHAR(32)"
+                    defaultValueComputed="substr(encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text, 'UTF8')), 'hex'), 1, 32)">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <addUniqueConstraint tableName="kerberos_kdc" columnNames="proxy_id" constraintName="uq_kerberos_kdc_proxy_id"/>
+        <rollback>
+            <dropUniqueConstraint tableName="kerberos_kdc" constraintName="uq_kerberos_kdc_proxy_id"/>
+            <dropColumn tableName="kerberos_kdc" columnName="proxy_id"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

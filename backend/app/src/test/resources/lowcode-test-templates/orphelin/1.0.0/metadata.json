@@ -1,0 +1,2 @@
+{"name": "orphelin", "version": "1.0.0", "description": "un emplacement sans paramètre",
+ "parameters": [{"name": "path", "type": "string", "description": "p", "example": "x"}]}

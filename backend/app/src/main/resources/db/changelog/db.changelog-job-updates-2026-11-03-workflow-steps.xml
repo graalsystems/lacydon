@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-03-workflow-steps.xml">
+
+    <!-- 2026-11-03 (ADR 0102): outputs of a step attempt, state of an external step (http, agent, inference,
+         catalog, sensor, approval) with its next poll and its lease, and the named lock it holds. Additive. -->
+    <changeSet author="graal" id="updates-2026-11-03-workflow-run-step-outputs">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="workflow_run_step" columnName="outputs"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="workflow_run_step">
+            <column name="outputs" type="TEXT"/>
+            <column name="progress" type="TEXT"/>
+            <column name="state" type="TEXT"/>
+            <column name="next_poll_at" type="TIMESTAMPTZ"/>
+            <column name="lease_until" type="TIMESTAMPTZ"/>
+            <column name="lock_name" type="VARCHAR(128)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-2026-11-03-workflow-run-step-lock-index" dbms="postgresql">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="workflow_run_step" indexName="idx_workflow_run_step_lock"/>
+            </not>
+        </preConditions>
+        <sql>create index if not exists idx_workflow_run_step_lock on ${database.defaultSchemaName}.workflow_run_step (tenant_id, lock_name) where lock_name is not null</sql>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-2026-11-03-workflow-settings">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="workflow" columnName="max_parallel_tasks"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="workflow">
+            <column name="max_parallel_tasks" type="INT"/>
+            <column name="inputs" type="TEXT"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

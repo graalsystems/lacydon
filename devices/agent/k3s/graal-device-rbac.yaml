@@ -1,0 +1,121 @@
+# Ce que la plateforme exige du k3s d'un device (ADR 0027, « Ce que la plateforme exige d'un device »).
+# Miroir de dev/k3d/manifests/ (lui-même miroir de ce que la plateforme de l'exploitant fournit au locataire graal) : quand
+# l'un change, l'autre suit. À appliquer UNE fois sur le device, par l'installateur :
+#
+#   k3s kubectl apply -f graal-device-rbac.yaml
+#
+# graal-api reçoit un jeton du SA graal/graal-api (graal-device-agent.sh kubeconfig), borné au
+# namespace des runs par le Role graal-scheduler. JAMAIS cluster-admin : le legacy liait un jeton
+# d'amorçage à cluster-admin, donc donnait à graal-api (et à qui lit sa base) tout le device.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: graal
+  labels:
+    app.kubernetes.io/part-of: graal
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+---
+# Le nom DOIT être celui de GRAAL_RUN_NAMESPACE côté plateforme (défaut graal-run) : l'ordonnanceur
+# crée tout dans ce namespace, il n'en lit aucun dans la cible.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: graal-run
+  labels:
+    app.kubernetes.io/part-of: graal
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: graal-api
+  namespace: graal
+  labels:
+    app.kubernetes.io/part-of: graal
+---
+# Identité des pods de job (GRAAL_RUNNER_SERVICE_ACCOUNT) : aucun droit, jeton non monté.
+# Le SA `default` de graal-run ne monte pas de jeton : un pod qui ne nomme pas son SA n'a aucun
+# accès à l'apiserver du device (revue du 2026-10-01, point 12).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: default
+  namespace: graal-run
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: graal-runner
+  namespace: graal-run
+  labels:
+    app.kubernetes.io/part-of: graal
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: graal-scheduler
+  namespace: graal-run
+  labels:
+    app.kubernetes.io/part-of: graal
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["configmaps", "services", "persistentvolumeclaims"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Le Secret d'un run (ADR 0025) naît et meurt avec son Job : create, jamais update ni patch
+  # (revue du 2026-10-01, point 12).
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  - apiGroups: ["events.k8s.io"]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: graal-scheduler
+  namespace: graal-run
+  labels:
+    app.kubernetes.io/part-of: graal
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: graal-scheduler
+subjects:
+  - kind: ServiceAccount
+    name: graal-api
+    namespace: graal
+---
+# FACULTATIF — seulement si Akri et le service de métadonnées sont installés : graal-api lit les
+# Endpoints de ces deux services au lancement d'un run (graal.devices.edge.* / graal.devices.video.*).
+# Sans ce droit, il journalise « absent — accès refusé (403) » et le run part sans VIDEO_BROKER_IP.
+# Décommenter et adapter les namespaces aux propriétés de la plateforme.
+#---
+#apiVersion: rbac.authorization.k8s.io/v1
+#kind: Role
+#metadata: {name: graal-read-endpoints, namespace: addons-dev-device}
+#rules: [{apiGroups: [""], resources: ["endpoints"], verbs: ["get"]}]
+#---
+#apiVersion: rbac.authorization.k8s.io/v1
+#kind: RoleBinding
+#metadata: {name: graal-read-endpoints, namespace: addons-dev-device}
+#roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: graal-read-endpoints}
+#subjects: [{kind: ServiceAccount, name: graal-api, namespace: graal}]

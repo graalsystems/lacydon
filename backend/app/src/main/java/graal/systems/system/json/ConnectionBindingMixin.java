@@ -1,0 +1,24 @@
+package graal.systems.system.json;
+
+/*-
+ * #%L
+ * Graal Platform
+ * %%
+ * Copyright (C) 2024 GraalSystems
+ * SPDX-License-Identifier: Apache-2.0
+ * #L%
+ */
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
+
+/** Forme de {@code ConnectionBinding} au contrat (ADR 0109) : snake_case, champs vides omis. */
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
+public abstract class ConnectionBindingMixin {
+    @JsonProperty("connection_id")
+    private String connectionId;
+    @JsonProperty("role")
+    private String role;
+    @JsonProperty("prefix")
+    private String prefix;
+}

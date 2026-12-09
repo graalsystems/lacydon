@@ -1,0 +1,30 @@
+id;tenant_id;remote_user_id;username;password;firstname;lastname;email;created;updated;metadata
+0000-0000-0000-0000;graal-admin;;admin;***************;Admin;ADMIN;admin@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "key": "value"
+
+
+}'
+bf89212e-84f4-11ec-a8a3-0242ac120002;ba8981e4-426f-43c6-be96-16cfedad8b76;;vincent;***************;Vincent;D.;vincent@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+"key": "value"
+}'
+bf892354-84f4-11ec-a8a3-0242ac120002;ba8981e4-426f-43c6-be96-16cfedad8b76;;bassirou;***************;Bassirou;K.;bassirou@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+"key": "value"
+}'
+bf89248a-84f4-11ec-a8a3-0242ac120002;ba8981e4-426f-43c6-be96-16cfedad8b76;;arthur;***************;Arthur;T.;arthur@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+"key": "value"
+}'
+df8925a2-84f4-11ec-a8a3-0242ac120002;ba8981e4-426f-43c6-be96-16cfedad8b76;;issam;***************;Issam;H.;issam@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+"key": "value"
+}'
+bf8925b6-84f4-11ec-a8a3-0242ac120002;ba8981e4-426f-43c6-be96-16cfedad8b76;;johan;***************;Johan;J.;johan@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+"key": "value"
+}'
+bf8925b6-84f4-11ec-a8a3-0242ac120102;ba8981e4-426f-43c6-be96-16cfedad8b76;;thomas;***************;Thomas;T.;utilisateur@example.com;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+"key": "value"
+}'
+bf8925b6-84f4-11ec-a8a3-0242ac120102;ba8981e4-426f-43c6-be96-16cfedad8b76;;thomas;***************;Thomas;T.;utilisateur@example.com;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+"key": "value"
+}'
+af8925a2-84f4-11ec-a8a3-0242ac120002;44eb32a2-84f1-11ec-a8a3-0242ac120002;;admin;***************;Admin;Admin;admin@graal.systems;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+"key": "value"
+}'

@@ -1,0 +1,22 @@
+---
+# Le realm `admin`, rendu par `tpl` pour que les URLs des clients suivent les
+# values. Monté sur /opt/keycloak/data/import (keycloakx.extraVolumes) et importé
+# par `kc.sh start --import-realm`.
+#
+# ⚠️ `--import-realm` n'importe QUE les realms ABSENTS. Après le premier
+# démarrage, toute modification de ce fichier est IGNORÉE EN SILENCE : le
+# ConfigMap change, le pod redémarre, et le realm vivant ne bouge pas. Les
+# changements ultérieurs passent par la console ou l'API d'administration, ou par
+# un réimport délibéré sur une base vide.
+# (Ophélie a réglé ce point avec un Job PostSync qui rejoue les exports par
+# l'API ; graal ne l'a pas — c'est une dette connue, voir deploy/CLAUDE.md.)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: graal-keycloak-realm-import
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graalKeycloak.labels" . | nindent 4 }}
+data:
+  realm-export.admin.json: |
+{{ tpl (.Files.Get "realm-export.admin.json") . | indent 4 }}

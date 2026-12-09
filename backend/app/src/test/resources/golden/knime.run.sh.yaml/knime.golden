@@ -1,0 +1,37 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-run-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  run.sh: |-
+    #!/bin/bash
+    # user.home de la JVM vient de /etc/passwd (/home/graal, rootfs en lecture seule) et non de $HOME :
+    # KNIME y écrivait ~/.knime (« Read-only file system », run de dev du 2026-12-06). -Duser.home ci-dessous.
+    export HOME=/tmp/knime-home
+    mkdir -p "$HOME" /tmp/knime-workspace
+    cd /workspace
+    echo "Using /workspace, containing:"
+    ls /workspace
+    WORKFLOW='/workspace/workflow.knwf'
+    if [ ! -f "$WORKFLOW" ]; then
+      echo "knime : archive du workflow introuvable : $WORKFLOW" >&2
+      exit 2
+    fi
+    PREFERENCES=()
+    : > /tmp/knime-preferences.epf
+    printf '%s=%s\n' '/instance/org.knime.workbench.core/logging.logfile.location' '/tmp' >> /tmp/knime-preferences.epf
+    PREFERENCES=(-preferences=/tmp/knime-preferences.epf)
+    echo "knime : batch de $WORKFLOW (tas 5734 Mio)"
+    knime -nosplash -consoleLog -reset -nosave -data /tmp/knime-workspace \
+      -application org.knime.product.KNIME_BATCH_APPLICATION \
+      -workflowFile="$WORKFLOW" "${PREFERENCES[@]}" -vmargs -Xmx5734m -Duser.home="$HOME"
+    EXIT_CODE=$?
+    echo "Exit with status $EXIT_CODE"
+    exit $EXIT_CODE

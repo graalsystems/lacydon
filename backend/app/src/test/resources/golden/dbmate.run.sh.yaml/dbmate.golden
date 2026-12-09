@@ -1,0 +1,103 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-run-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  run.sh: |-
+    #!/bin/bash
+    [ -w "${HOME:-/nonexistent}" ] || export HOME=/tmp/graal-home
+    export PYTHONDONTWRITEBYTECODE=1
+    mkdir -p "$HOME" /tmp/graal-dbmate
+    REPO=/workspace/repo
+    if [ ! -d "$REPO/.git" ]; then
+      echo "dbmate : le dépôt n'a pas été cloné dans $REPO (voir le journal de l'init-container git-clone)" >&2
+      exit 2
+    fi
+    if [ -f /workspace/secrets/unseal.properties ]; then
+      COUNT=0
+      while IFS= read -r LINE || [ -n "$LINE" ]; do
+        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
+        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+        case "$LINE" in *=*) ;; *) continue ;; esac
+        NAME=${LINE%%=*}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        export "$NAME=${LINE#*=}"
+        COUNT=$((COUNT + 1))
+      done < /workspace/secrets/unseal.properties
+      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+    fi
+    if [ -d /var/run/graal-connection-tokens ]; then
+      for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
+        [ -f "$GRAAL_TOKEN_FILE" ] || continue
+        NAME=${GRAAL_TOKEN_FILE##*/}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        IFS= read -r VALUE < "$GRAAL_TOKEN_FILE" || [ -n "$VALUE" ] || continue
+        export "$NAME=$VALUE"
+      done
+      unset GRAAL_TOKEN_FILE VALUE
+    fi
+    if [ -z "${DATABASE_URL:-}" ]; then
+      echo "dbmate : aucune base visée (liaison destination, env ou secret DATABASE_URL)" >&2
+      exit 2
+    fi
+    MIGRATIONS="$REPO/"'database/migrations'
+    if [ ! -d "$MIGRATIONS" ]; then
+      echo "dbmate : dossier des migrations absent du dépôt : $MIGRATIONS (option migrations_dir)" >&2
+      exit 2
+    fi
+    cat > /tmp/graal-dbmate/graal-results.py <<'GRAAL_DBMATE_RESULTS'
+    import json, re, sys
+    command = sys.argv[1]
+    exit_code = int(sys.argv[2])
+    applied, rolled = [], []
+    summary = {}
+    try:
+        with open("/tmp/graal-dbmate/out.txt", errors="replace") as f:
+            for line in f:
+                line = line.rstrip("\n")
+                m = re.match(r"^Applied: (\S+) in ", line)
+                if m:
+                    applied.append(m.group(1))
+                    continue
+                m = re.match(r"^Rolled back: (\S+) in ", line)
+                if m:
+                    rolled.append(m.group(1))
+                    continue
+                m = re.match(r"^(Applied|Pending): (\d+)$", line)
+                if m:
+                    summary[m.group(1).lower()] = int(m.group(2))
+    except OSError:
+        pass
+    payload = {"tool": "dbmate", "command": command, "exit_code": exit_code,
+               "status": "complete" if exit_code == 0 else "failed"}
+    if command == "status":
+        payload.update(summary)
+    elif command == "rollback":
+        payload["rolled_back"] = len(rolled)
+        payload["migrations"] = rolled[:200]
+    else:
+        payload["applied"] = len(applied)
+        payload["migrations"] = applied[:200]
+    print("GRAAL_RUN_RESULTS " + json.dumps(payload), flush=True)
+    GRAAL_DBMATE_RESULTS
+
+    echo "dbmate : dépôt $(cat /workspace/.graal-git-commit 2>/dev/null || echo '?'), migrations $MIGRATIONS, commande "'up'
+    dbmate --env-file /dev/null --migrations-dir "$MIGRATIONS" --no-dump-schema 'up' 2>&1 | tee /tmp/graal-dbmate/out.txt
+    EXIT_CODE=${PIPESTATUS[0]}
+    python3 -I /tmp/graal-dbmate/graal-results.py 'up' "$EXIT_CODE" || echo "dbmate : résultats non émis (sans effet sur le run)"
+    if [ "$EXIT_CODE" -eq 0 ]; then
+      cd "$REPO" || exit 2
+      export PYTHONPATH="$REPO/"'database/scripts'""
+      echo "dbmate : script après les migrations : "'database/scripts/apply_role_passwords.py'
+      python3 'database/scripts/apply_role_passwords.py'
+      EXIT_CODE=$?
+    fi
+    echo "Exit with status $EXIT_CODE"
+    exit $EXIT_CODE

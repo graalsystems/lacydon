@@ -1,0 +1,35 @@
+---
+# Le thème de connexion « graal » (source : web/tools/keycloak-theme/graal), livré au pod en
+# ConfigMap et monté sur /opt/keycloak/themes/graal/login (keycloakx.extraVolumes).
+#
+# Une clé de ConfigMap ne peut pas contenir de `/` : les sous-chemins du thème sont encodés
+# `resources__css__graal.css` ici, et redéployés par `items[].path` dans values.yaml. Les deux
+# listes DOIVENT rester alignées — `deploy/check-charts.sh` compare le dossier `theme/` à la source
+# et vérifie que chaque fichier est monté ; un fichier oublié ne casse rien au rendu, il manque
+# juste sur la page de connexion, en silence.
+#
+# Les polices (`.woff2`) sont BINAIRES : une clé `data:` doit être de l'UTF-8 valide, l'API les
+# refuserait (ou le YAML casserait). Elles passent donc en `binaryData:` (base64) ; le montage
+# `items[]` ne fait pas la différence.
+#
+# `deploy/keycloak/theme/` est une COPIE de `web/tools/keycloak-theme/` : Helm ne lit pas hors du
+# chart (les liens symboliques sortants sont ignorés au chargement). La copie est contrôlée, pas
+# maintenue à la main : `web/tools/keycloak-theme/sync-to-chart.sh`.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: graal-keycloak-theme-graal
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graalKeycloak.labels" . | nindent 4 }}
+data:
+{{- range $chemin, $_ := .Files.Glob "theme/graal/login/**" }}
+{{- if not (hasSuffix ".woff2" $chemin) }}
+  {{ $chemin | trimPrefix "theme/graal/login/" | replace "/" "__" }}: |
+{{ $.Files.Get $chemin | indent 4 }}
+{{- end }}
+{{- end }}
+binaryData:
+{{- range $chemin, $_ := .Files.Glob "theme/graal/login/**/*.woff2" }}
+  {{ $chemin | trimPrefix "theme/graal/login/" | replace "/" "__" }}: {{ $.Files.Get $chemin | b64enc }}
+{{- end }}

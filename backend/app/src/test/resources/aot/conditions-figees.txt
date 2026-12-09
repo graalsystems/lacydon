@@ -1,0 +1,27 @@
+# Conditions sur PROPRIÉTÉ que l'AOT de Spring figerait au build (chantier natif, ADR 0107).
+# Une ligne par occurrence : <chemin sous src/main/java> <TAB> <annotation>. Lue par AotFrozenConditionsTest.
+# Cette liste ne peut que BAISSER : un drapeau passé en @RuntimeFlag en retire sa ligne (ECARTS_UPDATE=true) ;
+# une condition nouvelle se pose en @RuntimeFlag, ou s'inscrit ici à la main, motif dans le commit.
+# Depuis le lot 2 (2026-11-05), le balayage lit aussi @ConditionalOnExpression et les @Conditional maison, et les
+# annotations qualifiées : deux conditions figées qu'il ne voyait pas y sont inscrites (Stripe, magasin MLflow).
+#
+# Lots 3 à 6 (2026-11-05) : tous les drapeaux de modules sont en @RuntimeFlag, les conditions hors modules en
+# @RuntimeCondition, les bouchons écrits à la main en @RuntimeFlagFallback — RuntimeFlagGate les décide au démarrage.
+# Ne reste que ce qui est FIGÉ PAR CHOIX, et pourquoi :
+#   TracePropagationConfiguration — jumelle de l'auto-configuration du traçage de Spring Boot
+#     (@ConditionalOnEnabledTracingExport), elle-même évaluée au build par l'AOT : management.tracing.export.enabled
+#     se pose donc AU BUILD d'une image AOT ou native, comme les autres propriétés d'auto-configuration de Boot.
+#   R2dbcConfiguration.PostgresR2dbcConfiguration — sa DataSource JDBC est OBSERVÉE par des @ConditionalOnBean de Boot
+#     (santé JDBC…), évalués à l'analyse : la retirer au démarrage laisse ces auto-configurations sans bean (mesuré
+#     le 2026-11-05 : « dbHealthContributor : 'beans' must not be empty », plus rien ne démarre). spring.r2dbc.type
+#     n'est posé nulle part : elle est absente partout ; à poser au build si on la veut.
+#   (graal.shared.jdbc-core, figé jusqu'au 2026-11-05 parce que R2dbcConfiguration est observée par l'auto-configuration
+#     R2DBC de Boot, n'est plus un drapeau : le socle est importé sans condition, ADR 0107 lot 6.)
+#   ProtectedLiquibaseConfiguration — son bean « liquibase » est DÉTECTÉ par l'initialisation de base de Boot, qui en
+#     fait au build un dependsOn des beans R2DBC (mesuré en mode AOT le 2026-11-05 : « A component required a bean
+#     named 'liquibase' », plus rien ne démarre). Garde-fou jamais activé (spring.liquibase.ensure.enabled n'est posé
+#     nulle part) : figé éteint.
+#   RuntimeFlagDecisionsContextTest refuse toute définition décidée au démarrage qu'une condition sur bean a regardée.
+graal/systems/app/telemetry/TracePropagationConfiguration.java	@ConditionalOnBooleanProperty(name = "management.tracing.export.enabled", havingValue = false)
+graal/systems/jdbc/r2dbc/R2dbcConfiguration.java	@ConditionalOnProperty(prefix = "spring.r2dbc", name = "type", havingValue = "postgresql")
+graal/systems/jdbc/r2dbc/ProtectedLiquibaseConfiguration.java	@ConditionalOnProperty(prefix = "spring.liquibase.ensure", name = "enabled", matchIfMissing = false)

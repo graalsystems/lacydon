@@ -1,0 +1,10 @@
+# Écritures qui rendent 5xx à un Tenant Administrator avec un corps plausible (NoServerErrorOnWritesTest, 2026-10-05).
+# Une ligne = une dépendance ABSENTE DU HARNAIS, jamais un défaut du code. méthode chemin<TAB>statut<TAB>pourquoi.
+# Cette liste NE PEUT QUE BAISSER.
+#
+# — Le harnais n'a pas d'administration Keycloak (elle répond 404) : ces écritures ne peuvent qu'échouer ici.
+#   Leur chemin réel est prouvé sur k3d (seed, suites live).
+POST /users	500	crée le compte Keycloak de l'utilisateur
+POST /identities	500	crée le client Keycloak de l'identité
+POST /identities/{identityId}/secret	500	régénère le secret du client Keycloak (rotateIdentitySecret)
+POST /applications	500	crée le client Keycloak de l'application

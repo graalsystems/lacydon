@@ -1,0 +1,27 @@
+id;tenant_id;name;scope;description;created;updated;banner;labels;metadata
+68e69fda-84f0-11ec-a8a3-0242ac120002-system;68e69fda-84f0-11ec-a8a3-0242ac120002;Internal project;Internal project;system;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{}';'{}'
+20d3840b-4224-44fb-b303-1cee4e0a2efa;68e69fda-84f0-11ec-a8a3-0242ac120002;'Data Integration & co';user;Data integration with various jobs;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+}';'{
+  "key": "value"
+}'
+examples;68e69fda-84f0-11ec-a8a3-0242ac120002;'Examples & Tutos';user;Some examples with Flink and Spark;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+}';'{
+  "key": "value"
+}'
+others;68e69fda-84f0-11ec-a8a3-0242ac120002;Others;user;Default project;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+ "env": "production"
+}';'{
+  "key": "value"
+}'
+lbc-20d3840b-4224-44fb-b303-1cee4e0a2efa;957f3e66-84f1-11ec-a8a3-0242ac120002;'Data Integration & co';user;Data integration with various jobs;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+}';'{
+  "key": "value"
+}'
+lbc-examples;957f3e66-84f1-11ec-a8a3-0242ac120002;'Examples & Tutos';user;Some examples with Flink and Spark;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+}';'{
+  "key": "value"
+}'
+lbc-others;957f3e66-84f1-11ec-a8a3-0242ac120002;Others;user;Default project;2021-05-06T17:30:00;2021-05-06T17:30:00;;'{
+}';'{
+  "key": "value"
+}'

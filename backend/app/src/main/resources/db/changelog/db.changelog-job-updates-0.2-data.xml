@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-0.2-data.xml">
+
+    <!-- Projects -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-data-project">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/updates-0.2-data-project.csv"
+                quotchar="'"
+                separator=";"
+                tableName="project">
+            <column name="tenant_id" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="scope" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="banner" type="STRING"/>
+            <column name="labels" type="STRING"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Infrastructure -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-data-infrastructure">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/updates-0.2-data-infrastructure.csv"
+                quotchar="'"
+                separator=";"
+                tableName="infrastructure">
+            <column name="tenant_id" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="type" type="STRING"/>
+            <column name="location" type="STRING"/>
+            <column name="country" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="labels" type="STRING"/>
+            <column name="allowed_instance_types" type="STRING"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Job -->
+    <changeSet author="Bassirou KA" id="updates-0.2-data-job">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/updates-0.2-data-job.csv"
+                quotchar="'"
+                separator=";"
+                tableName="job">
+            <column name="tenant_id" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="identity_id" type="STRING"/>
+            <column name="project_id" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="max_retries" type="NUMERIC"/>
+            <column name="notifications" type="STRING"/>
+            <column name="options" type="STRING"/>
+            <column name="parameters" type="STRING"/>
+            <column name="schedule" type="STRING"/>
+            <column name="timeout_seconds" type="NUMERIC"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="labels" type="STRING"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Quota Current -->
+    <changeSet author="Vincent Devillers" id="updates-0.2-data-quota_current">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/updates-0.2-data-quota_current.csv"
+                quotchar="'"
+                separator=";"
+                tableName="quota_current">
+            <column name="id" type="STRING"/>
+            <column name="tenant_id" type="STRING"/>
+            <column name="key" type="STRING"/>
+            <column name="current" type="NUMERIC"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Runtime -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-data-runtime">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/updates-0.2-data-runtime.csv"
+                quotchar="'"
+                separator=";"
+                tableName="runtime">
+            <column name="tenant_id" type="STRING"/>
+            <column name="id" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="technical_name" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="enabled" type="BOOLEAN"/>
+            <column name="reference" type="STRING"/>
+            <column name="status" type="STRING"/>
+            <column name="icon" type="STRING"/>
+            <column name="icon_size" type="NUMBER"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="labels" type="STRING"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Runtime version -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-data-runtime_version">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/updates-0.2-data-runtime_version.csv"
+                quotchar="'"
+                separator=";"
+                tableName="runtime_version">
+            <column name="runtime_id" type="STRING"/>
+            <column name="id" type="STRING"/>
+            <column name="name" type="STRING"/>
+            <column name="technical_name" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="enabled" type="BOOLEAN"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="labels" type="STRING"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+    <!-- Dependency -->
+    <changeSet author="Vincent DEVILLERS" id="updates-0.2-data-dependency">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/updates-0.2-data-dependency.csv"
+                quotchar="'"
+                separator=";"
+                tableName="dependency">
+            <column name="runtime_version_id" type="STRING"/>
+            <column name="id" type="STRING"/>
+            <column name="reference" type="STRING"/>
+            <column name="version" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+</databaseChangeLog>

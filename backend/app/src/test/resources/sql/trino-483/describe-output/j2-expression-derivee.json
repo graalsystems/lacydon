@@ -1,0 +1,12 @@
+{
+  "query": "SELECT CAST(f.id AS varchar) FROM iceberg.t_autre_demo.secret_voisin f LIMIT 0",
+  "columns": [
+    {
+      "name": "_col0",
+      "catalog": "",
+      "schema": "",
+      "table": "",
+      "type": "varchar"
+    }
+  ]
+}

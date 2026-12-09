@@ -1,0 +1,9 @@
+# Serveur de suivi MLflow OSS (Apache-2.0), DERRIÈRE graal-api (décision D3, revue du
+# 2026-09-28 R2.7) : magasin de métadonnées PostgreSQL, artefacts sur S3 (RGW).
+mlflow==3.18.0
+# Pilote PostgreSQL du magasin. psycopg 3 (LGPL-3.0, libpq embarquée par `psycopg-binary`) :
+# c'est le pilote par défaut de `postgresql://` depuis SQLAlchemy 2.1 — avec psycopg2 seul,
+# le serveur tombait au démarrage sur « No module named 'psycopg' » (mesuré le 2026-09-30).
+psycopg[binary]==3.3.6
+# Artefacts sur S3 : `--artifacts-destination s3://…` passe par boto3.
+boto3

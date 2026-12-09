@@ -1,0 +1,296 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: r-runkey
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+    graal.systems/run-id: run-id
+    graal.systems/tenant: "energie-demo"
+    graal.systems/project: "project-id"
+    graal.systems/member: service
+    type: spark
+  ownerReferences:
+    - apiVersion: batch/v1
+      kind: Job
+      name: runkey-job
+      uid: 00000000-0000-4000-8000-00000000c0de
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    graal.systems/run-id: run-id
+    graal.systems/member: master
+  ports:
+    - name: master
+      port: 7077
+      targetPort: 7077
+    - name: master-ui
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: runkey-master
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+    graal.systems/run-id: run-id
+    graal.systems/tenant: "energie-demo"
+    graal.systems/project: "project-id"
+    graal.systems/member: master
+    type: spark
+  ownerReferences:
+    - apiVersion: batch/v1
+      kind: Job
+      name: runkey-job
+      uid: 00000000-0000-4000-8000-00000000c0de
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 7200
+  template:
+    metadata:
+      labels:
+        pod_type: spark-master
+        tenant_id: energie-demo
+        project_id: project-id
+        job_id: job-id
+        run_id: run-id
+        graal.systems/run-id: run-id
+        graal.systems/tenant: "energie-demo"
+        graal.systems/project: "project-id"
+        graal.systems/member: master
+        type: spark
+    spec:
+      serviceAccountName: graal-runner
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      restartPolicy: Never
+      hostname: master
+      subdomain: r-runkey
+      enableServiceLinks: false
+      volumes:
+        - name: tmp-volume
+          emptyDir: {}
+        - name: workspace-volume
+          emptyDir: {}
+      containers:
+        - name: master
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          image: registry.example.com/graal-runtime/apachesqoop-distribue:1
+          imagePullPolicy: IfNotPresent
+          command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master",
+                    "--host", "master.r-runkey.graal-run.svc.cluster.local", "--port", "7077", "--webui-port", "8080"]
+          env:
+            - name: "OTEL_SERVICE_NAME"
+              value: "graal-run"
+            - name: "OTEL_TRACES_EXPORTER"
+              value: "none"
+            - name: "OTEL_METRICS_EXPORTER"
+              value: "none"
+            - name: "OTEL_LOGS_EXPORTER"
+              value: "none"
+            - name: SPARK_NO_DAEMONIZE
+              value: "true"
+            - name: SPARK_DAEMON_MEMORY
+              value: 512m
+            - name: SPARK_LOG_DIR
+              value: /tmp
+            - name: SPARK_MASTER_OPTS
+              value: "-Dspark.authenticate=true -Dspark.network.crypto.enabled=true -Djava.io.tmpdir=/tmp"
+            - name: _SPARK_AUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: key-run-credentials
+                  key: SPARK_AUTH_SECRET
+          ports:
+            - name: master
+              containerPort: 7077
+            - name: master-ui
+              containerPort: 8080
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1024M
+            requests:
+              cpu: 250m
+              memory: 1024M
+          volumeMounts:
+            - name: tmp-volume
+              mountPath: /tmp
+            - name: workspace-volume
+              mountPath: /workspace
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: runkey-worker
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+    graal.systems/run-id: run-id
+    graal.systems/tenant: "energie-demo"
+    graal.systems/project: "project-id"
+    graal.systems/member: worker
+    type: spark
+  ownerReferences:
+    - apiVersion: batch/v1
+      kind: Job
+      name: runkey-job
+      uid: 00000000-0000-4000-8000-00000000c0de
+spec:
+  completionMode: Indexed
+  completions: 2
+  parallelism: 2
+  backoffLimit: 0
+  activeDeadlineSeconds: 7200
+  template:
+    metadata:
+      labels:
+        pod_type: spark-worker
+        tenant_id: energie-demo
+        project_id: project-id
+        job_id: job-id
+        run_id: run-id
+        graal.systems/run-id: run-id
+        graal.systems/tenant: "energie-demo"
+        graal.systems/project: "project-id"
+        graal.systems/member: worker
+        type: spark
+    spec:
+      serviceAccountName: graal-runner
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      restartPolicy: Never
+      enableServiceLinks: false
+      volumes:
+        - name: tmp-volume
+          emptyDir: {}
+        - name: workspace-volume
+          emptyDir: {}
+      containers:
+        - name: worker
+          securityContext:
+            allowPrivilegeEscalation: false
+            privileged: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          image: registry.example.com/graal-runtime/apachesqoop-distribue:1
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker --cores 2 --memory 4569m --host "$POD_IP" --work-dir /workspace/work spark://master.r-runkey.graal-run.svc.cluster.local:7077 &
+              worker=$!
+              trap 'kill -TERM $worker 2>/dev/null' TERM INT
+              (
+                seen=" "
+                while :; do
+                  alive=0
+                  kill -0 $worker 2>/dev/null && alive=1
+                  for f in /workspace/work/*/*/stdout /workspace/work/*/*/stderr; do
+                    [ -f "$f" ] || continue
+                    case "$seen" in *" $f "*) continue ;; esac
+                    seen="$seen$f "
+                    if [ $alive = 1 ]; then
+                      (
+                        exec 3< "$f"
+                        part=""
+                        last=0
+                        while :; do
+                          kill -0 $worker 2>/dev/null || last=1
+                          while IFS= read -r l <&3; do printf '%s\n' "$part$l"; part=""; done
+                          part="$part$l"
+                          [ $last = 1 ] && break
+                          sleep 0.5
+                        done
+                        [ -z "$part" ] || printf '%s\n' "$part"
+                      ) &
+                    else
+                      while IFS= read -r l || [ -n "$l" ]; do printf '%s\n' "$l"; done < "$f"
+                    fi
+                  done
+                  [ $alive = 1 ] || break
+                  sleep 1
+                done
+                wait
+              ) &
+              copy=$!
+              wait $worker
+              code=$?
+              if kill -0 $worker 2>/dev/null; then wait $worker; code=$?; fi
+              wait $copy
+              exit $code
+          env:
+            - name: "OTEL_SERVICE_NAME"
+              value: "graal-run"
+            - name: "OTEL_TRACES_EXPORTER"
+              value: "none"
+            - name: "OTEL_METRICS_EXPORTER"
+              value: "none"
+            - name: "OTEL_LOGS_EXPORTER"
+              value: "none"
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: SPARK_NO_DAEMONIZE
+              value: "true"
+            - name: SPARK_DAEMON_MEMORY
+              value: 256m
+            - name: SPARK_LOG_DIR
+              value: /tmp
+            - name: SPARK_LOCAL_DIRS
+              value: /tmp
+            - name: SPARK_WORKER_OPTS
+              value: "-Dspark.authenticate=true -Dspark.network.crypto.enabled=true -Djava.io.tmpdir=/tmp"
+            - name: _SPARK_AUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: key-run-credentials
+                  key: SPARK_AUTH_SECRET
+          resources:
+            limits:
+              cpu: 2
+              memory: 8192M
+            requests:
+              cpu: 2
+              memory: 8192M
+          volumeMounts:
+            - name: tmp-volume
+              mountPath: /tmp
+            - name: workspace-volume
+              mountPath: /workspace

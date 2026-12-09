@@ -1,0 +1,13 @@
+# Environnement uv (le lock, lui, est versionné)
+.venv/
+
+# Sorties des tests e2e
+tests/e2e/output/
+
+# Vestige du handler de fichier supprimé de logging.conf : si un poste
+# retombe sur une vieille config, le log ne doit toujours pas être commité.
+*.log
+
+# Classpaths des tests d'exécution Java/Flink (tests/unit/dag/java/classpath/)
+.spark-classpath.txt
+.flink-classpath.txt

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-27-flux-externe.xml">
+
+    <!--
+    ADR 0096 (2026-10-27) : un flux EXTERNE se déclare (StreamManager, type `external`) — il n'est déployé
+    nulle part, il n'a donc ni infrastructure ni options de moteur, et un Kafka sans authentification n'a ni
+    identifiant ni mot de passe. Ces quatre colonnes étaient NOT NULL (job-updates-1.0) : la déclaration
+    sortait en 500 dès le dépôt (« Value must not be null » puis la contrainte), mesuré par
+    DataResourceRightsContextTest. Même correctif que l'entrepôt de type trino (job-updates-1.2-datawarehouse).
+    Additif : on relâche une contrainte, aucune donnée n'est modifiée. `identity_id` reste obligatoire.
+    -->
+    <changeSet author="graal" id="updates-2026-10-27-stream-external-nullable-columns">
+        <dropNotNullConstraint tableName="stream" columnName="infrastructure_id" columnDataType="VARCHAR(255)"/>
+        <dropNotNullConstraint tableName="stream" columnName="options" columnDataType="TEXT"/>
+        <dropNotNullConstraint tableName="stream" columnName="username" columnDataType="VARCHAR(255)"/>
+        <dropNotNullConstraint tableName="stream" columnName="password" columnDataType="VARCHAR(255)"/>
+        <rollback/>
+    </changeSet>
+
+</databaseChangeLog>

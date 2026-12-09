@@ -1,0 +1,55 @@
+{
+  "id": "dag1",
+  "tasks": [
+    {
+      "id": "task1",
+      "type": "read",
+      "params": {
+        "type": "sql",
+        "object": {
+          "url": "postgresql://sql-container",
+          "port": "5432",
+          "db": "graal_sql",
+          "schema_db": "public",
+          "table": "customers",
+          "user": "graal",
+          "password": "${secret:sql1}",
+          "type": "jdbc"
+        },
+        "connector": {
+          "type": "sql"
+        },
+        "structure": [
+          {
+            "name": "id",
+            "type": "int32"
+          },
+          {
+            "name": "name",
+            "type": "str"
+          },
+          {
+            "name": "email",
+            "type": "str"
+          }
+        ]
+      }
+    },
+    {
+      "id": "task2",
+      "type": "write",
+      "dependency": ["task1"],
+      "params": {
+        "type": "file",
+        "object": {
+          "header": false,
+          "type": "csv",
+          "path": "/mnt/result/data"
+        },
+        "connector": {
+          "type": "local"
+        }
+      }
+    }
+  ]
+}

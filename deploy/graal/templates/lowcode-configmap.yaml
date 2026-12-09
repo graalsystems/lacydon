@@ -1,0 +1,25 @@
+{{- if .Values.lowcode.enabled }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "graal.fullname" . }}-lowcode-config
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "lowcode") | nindent 4 }}
+data:
+  # Le moteur low-code transforme un DAG en code (Pandas / PySpark / …). Il ne
+  # parle ni à la base, ni à Keycloak, ni au stockage objet : il reçoit un DAG et
+  # rend du texte. D'où une configuration quasi vide — et c'est ce qui permet de
+  # le laisser sans aucun secret.
+  PORT: {{ .Values.lowcode.port | quote }}
+  {{- with .Values.lowcode.logging }}
+  {{- if .format }}
+  # `json` : une ligne JSON par événement, trace_id compris (lowcode/src/etl/log.py).
+  LOG_FORMAT: {{ .format | quote }}
+  {{- end }}
+  {{- end }}
+{{- range $k, $v := .Values.lowcode.config }}
+  {{ $k }}: {{ $v | quote }}
+{{- end }}
+{{- end }}

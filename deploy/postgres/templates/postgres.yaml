@@ -1,0 +1,126 @@
+---
+# CR de l'opérateur Zalando, forme minimale : pas de connection pooler, pas de
+# sauvegarde logique.
+apiVersion: acid.zalan.do/v1
+kind: postgresql
+metadata:
+  name: {{ .Values.clusterName }}
+  namespace: {{ .Values.namespace }}
+  annotations:
+    # PostgreSQL se synchronise avant tout le reste de cette Application…
+    argocd.argoproj.io/sync-wave: "-2"
+    # …et n'est JAMAIS pruné ni supprimé avec l'Application (Delete=false) : supprimer le CR supprime les données. Retirer le
+    # cluster est une opération manuelle délibérée.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+  labels:
+    env: {{ .Values.environment }}
+spec:
+  teamId: default
+  enableMasterLoadBalancer: {{ .Values.enableMasterLoadBalancer | default false }}
+{{- if .Values.allowedSourceRanges }}
+  allowedSourceRanges:
+    {{- toYaml .Values.allowedSourceRanges | nindent 4 }}
+{{- end }}
+  numberOfInstances: {{ .Values.instances }}
+  dockerImage: {{ .Values.dockerImage }}
+  enableShmVolume: true
+  postgresql:
+    version: {{ .Values.postgresVersion | default "17" | quote }}
+    parameters:
+      {{- range $key, $val := .Values.postgresql.parameters }}
+      {{ $key }}: {{ $val | quote }}
+      {{- end }}
+  volume:
+    size: {{ .Values.volume.size }}
+    {{- /* Vide = la StorageClass PAR DÉFAUT du cluster (champ omis). Par défaut,
+    `local-path` — nommée par values.yaml, donc une dépendance à un objet
+    cluster-scoped : sur un autre cluster, la poser à sa classe réelle. */}}
+    {{- with .Values.volume.storageClass }}
+    storageClass: {{ . }}
+    {{- end }}
+  {{- /* ADR 0084 / 0087 : la base du catalogue Iceberg REST (Polaris), ajoutée seulement quand il est armé — un
+       rôle et une base que personne ne lit n'ont rien à faire sur un cluster (ni leur Secret). */}}
+  {{- $users := deepCopy .Values.users }}
+  {{- $databases := deepCopy .Values.databases }}
+  {{- if .Values.catalogueRest.enabled }}
+  {{- range $db, $owner := .Values.catalogueRest.databases }}
+  {{- $_ := set $databases $db $owner }}
+  {{- $_ := set $users $owner (list) }}
+  {{- end }}
+  {{- end }}
+  users:
+    {{- toYaml $users | nindent 4 }}
+  databases:
+    {{- toYaml $databases | nindent 4 }}
+  # ⚠️ `| quote` OBLIGATOIRE sur les quatre. La CRD `postgresql` de Zalando type
+  # ces champs en `string`, PAS en int-or-string comme le fait un podSpec
+  # standard : `cpu: 2` (un nombre YAML) est REFUSÉ par l'apiserver, alors que
+  # `cpu: 500m` passe tout seul puisqu'il n'est pas convertible en nombre. Sans
+  # les guillemets, la valeur 2 casse et la valeur 500m marche — exactement le
+  # genre d'écart qu'on ne voit qu'en prod. Attrapé par
+  # `deploy/check-charts.sh` le 2026-09-24, grâce au catalogue de schémas CRD.
+  resources:
+    requests:
+      cpu: {{ .Values.resources.requests.cpu | quote }}
+      memory: {{ .Values.resources.requests.memory | quote }}
+    limits:
+      cpu: {{ .Values.resources.limits.cpu | quote }}
+      memory: {{ .Values.resources.limits.memory | quote }}
+  {{- $cloneSecret := .Values.clone.secretName | default .Values.walgSecretName }}
+{{- if .Values.clone.enabled }}
+  {{- if not $cloneSecret }}
+  {{- fail "graal-postgres: clone.enabled exige les identifiants S3 du cluster SOURCE — `walgSecretName` ou `clone.secretName`. Le `pod-config` partagé ne fournit AUCUNE variable CLONE_AWS_* : sans elles, le clone n'a pas de quoi lire le bucket (docs/runbooks/restauration-postgres.md)." }}
+  {{- end }}
+  # Restauration à un point dans le temps (docs/runbooks/restauration-postgres.md).
+  # Spilo lit `spilo/<cluster SOURCE>/wal/17`, rejoue le dernier base backup
+  # antérieur à `timestamp`, puis les WAL jusqu'à `timestamp`.
+  clone:
+    cluster: {{ required "graal-postgres: clone.cluster est requis (le cluster SOURCE)" .Values.clone.cluster | quote }}
+    timestamp: {{ required "graal-postgres: clone.timestamp est requis, en RFC 3339 AVEC décalage (ex. 2026-10-02T09:41:00+00:00)" .Values.clone.timestamp | quote }}
+{{- end }}
+  # `spec.env` SURCHARGE le `pod-config` global de l'opérateur, et c'est la seule
+  # voie qui produise un vrai `secretKeyRef` : tout ce qui passe par la
+  # configuration de l'opérateur est recopié EN CLAIR dans le spec du pod
+  # (une clé WAL partagée y figurerait).
+  env:
+    # Base backup et rétention propres à ce cluster (surchargent le 10:00 / 5 du
+    # `pod-config` partagé).
+    - name: BACKUP_SCHEDULE
+      value: {{ .Values.backup.schedule | quote }}
+    - name: BACKUP_NUM_TO_RETAIN
+      value: {{ .Values.backup.retain | quote }}
+  {{- if .Values.walgSecretName }}
+    # Identité S3 propre au cluster. Le nom porte le suffixe d'environnement parce
+    # que Spilo construit le même chemin interne `spilo/<cluster>/wal/<version>` en
+    # dev et en prod : un bucket sans suffixe serait écrit AUX MÊMES CHEMINS par
+    # les deux — écrasé, pas partagé.
+    - name: WAL_S3_BUCKET
+      valueFrom:
+        secretKeyRef: {name: {{ .Values.walgSecretName }}, key: WAL_S3_BUCKET}
+    - name: AWS_ACCESS_KEY_ID
+      valueFrom:
+        secretKeyRef: {name: {{ .Values.walgSecretName }}, key: AWS_ACCESS_KEY_ID}
+    - name: AWS_SECRET_ACCESS_KEY
+      valueFrom:
+        secretKeyRef: {name: {{ .Values.walgSecretName }}, key: AWS_SECRET_ACCESS_KEY}
+  {{- end }}
+  {{- with .Values.extraEnv }}
+    # Réglages Spilo propres à ce cluster (values-demo-source.yaml : archivage coupé).
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- if .Values.clone.enabled }}
+    # Le clone lit le bucket du cluster SOURCE, et Spilo n'emploie pour cela que
+    # les variables préfixées `CLONE_` : le `pod-config` n'en pose aucune pour S3
+    # (ni bucket, ni clés, ni endpoint). Sans elles, aucun base backup trouvé.
+    - name: CLONE_WAL_S3_BUCKET
+      valueFrom:
+        secretKeyRef: {name: {{ $cloneSecret }}, key: WAL_S3_BUCKET}
+    - name: CLONE_AWS_ACCESS_KEY_ID
+      valueFrom:
+        secretKeyRef: {name: {{ $cloneSecret }}, key: AWS_ACCESS_KEY_ID}
+    - name: CLONE_AWS_SECRET_ACCESS_KEY
+      valueFrom:
+        secretKeyRef: {name: {{ $cloneSecret }}, key: AWS_SECRET_ACCESS_KEY}
+    - name: CLONE_AWS_ENDPOINT
+      value: {{ required "graal-postgres: clone.endpoint est requis (VIP S3 du RGW)" .Values.clone.endpoint | quote }}
+  {{- end }}

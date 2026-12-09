@@ -1,0 +1,272 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.0.xml">
+
+    <!--
+    table and field naming convention: singular, hungarian case (lower case separated by '_'. ex: table 'roles', column 'userid' or 'detailed_message'
+    id are generated from:
+    - Sequence: <<sequence>>-0-sequence
+    - Table: <<table>>-1-table
+    - Index: <<table>>-2-index-<<index number>>
+    - Constraint: <<table>>-3-constraint-<<constraint number>>
+    - Foreign key: <<table>>-4-fk-<<foreign key number>>
+
+    More on: http://www.sqlstyle.guide/
+     -->
+
+    <!-- Add column for job -->
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-job">
+        <addColumn tableName="job">
+            <column name="is_continuous" type="BOOLEAN">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- Add column for run -->
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-job-run">
+        <addColumn tableName="run">
+            <column name="is_continuous" type="BOOLEAN">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- Add default value for job -->
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-job-default-value">
+        <addDefaultValue tableName="job" columnName="is_continuous" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <!-- Add default value for run -->
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-run-default-value">
+        <addDefaultValue tableName="run" columnName="is_continuous" defaultValueBoolean="false"/>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-update-run-default-value">
+        <update tableName="run">
+            <column name="is_continuous" value="false"/>
+        </update>
+        <addNotNullConstraint tableName="run" columnName="is_continuous" columnDataType="BOOLEAN"/>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-update-job-default-value">
+        <update tableName="job">
+            <column name="is_continuous" value="false"/>
+        </update>
+        <addNotNullConstraint tableName="job" columnName="is_continuous" columnDataType="BOOLEAN"/>
+    </changeSet>
+
+    <!-- Add missing value for infrastructure -->
+    <!-- S0 : identifiants S3 remplacés par des paramètres Liquibase ${S3_ACCESS_KEY_ID} / ${S3_SECRET_ACCESS_KEY}
+         (à fournir via spring.liquibase.parameters.* ; voir backend/ENV.md). -->
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-infrastructure-2-value-default">
+        <update tableName="infrastructure">
+            <column name="metadata"
+                    valueComputed="jsonb_set(COALESCE(NULLIF(metadata, ''), '{}')::jsonb, '{custom-blob-storage-access-secret}', '&quot;${S3_SECRET_ACCESS_KEY}&quot;')::text"/>
+            <where>id='default'</where>
+        </update>
+        <update tableName="infrastructure">
+            <column name="metadata"
+                    valueComputed="jsonb_set(COALESCE(NULLIF(metadata, ''), '{}')::jsonb, '{custom-blob-storage-access-id}', '&quot;${S3_ACCESS_KEY_ID}&quot;')::text"/>
+            <where>id='default'</where>
+        </update>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-infrastructure-2-value-default-2">
+        <update tableName="infrastructure">
+            <column name="metadata"
+                    valueComputed="jsonb_set(COALESCE(NULLIF(metadata, ''), '{}')::jsonb, '{custom-blob-storage-region}', '&quot;us-east-1&quot;')::text"/>
+            <where>id='default'</where>
+        </update>
+        <update tableName="infrastructure">
+            <column name="metadata"
+                    valueComputed="jsonb_set(COALESCE(NULLIF(metadata, ''), '{}')::jsonb, '{custom-blob-storage-path-style-access}', '&quot;true&quot;')::text"/>
+            <where>id='default'</where>
+        </update>
+    </changeSet>
+
+    <!-- Add column owner -->
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-owner">
+        <addColumn tableName="job">
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="run">
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="project">
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="bridge">
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="bucket">
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="gateway">
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-owner-2">
+        <addColumn tableName="workflow_run">
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-owner-3">
+        <addColumn tableName="workflow">
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- Add column for modelversion -->
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-modelversion">
+        <addColumn tableName="modelversion">
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- Experiment Run Params-->
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-experiment-run-param-1-table">
+        <createTable tableName="param">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_experiment_run_param_id"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_experiment_run_param_id"/>
+            </column>
+            <column name="experiment_id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_experiment_run_param_id"/>
+            </column>
+            <column name="run_id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_experiment_run_param_id"/>
+            </column>
+            <column name="key" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="value" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+
+        </createTable>
+    </changeSet>
+
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-experiment-run-param-unique">
+        <addUniqueConstraint columnNames="tenant_id,project_id,experiment_id,run_id,key"
+                             tableName="param"
+                             constraintName="unique_run_param"/>
+    </changeSet>
+
+    <!-- Add column for infrastructure -->
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-infrastructure-1-coordinates">
+        <addColumn tableName="modelversion">
+            <column name="latitude" type="DECIMAL">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="modelversion">
+            <column name="longitude" type="DECIMAL">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- Add column for infrastructure (fix) -->
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-infrastructure-1-coordinates-fix">
+        <dropColumn tableName="modelversion" columnName="latitude"/>
+        <dropColumn tableName="modelversion" columnName="longitude"/>
+        <addColumn tableName="infrastructure">
+            <column name="latitude" type="DECIMAL">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <addColumn tableName="infrastructure">
+            <column name="longitude" type="DECIMAL">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- Stream-->
+    <changeSet author="Vincent DEVILLERS" id="updates-1.0-stream-1-table">
+        <createTable tableName="stream">
+            <column name="id" type="VARCHAR(255)">
+                <constraints primaryKey="true" primaryKeyName="pk_stream_id"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="identity_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="type" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="infrastructure_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="options" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="password" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="username" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="labels" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="metadata" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+</databaseChangeLog>

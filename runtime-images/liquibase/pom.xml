@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  Dépendances de l'image liquibase, résolues au build (étape `deps` du Dockerfile) puis
+  vérifiées une à une contre lib.sha256. Ce POM ne produit rien : il sert seulement à
+  `dependency:copy-dependencies`.
+
+  Liquibase reste en 4.33.0, la DERNIÈRE 4.x : à partir de 5.0, Liquibase Community passe sous
+  FSL-1.1-ALv2 (LICENSE.txt du tag v5.0.4 ; le tag v5.0.0 porte même un contrat de licence
+  commercial), bien que le POM de liquibase-core 5.x déclare encore « Apache License 2.0 ».
+  On n'utilise pas l'archive officielle (354 Mo) : elle embarque liquibase-commercial (Pro, sous
+  licence propriétaire) et une douzaine de pilotes dont plusieurs non libres (DB2, Oracle).
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>systems.graal.runtime</groupId>
+    <artifactId>liquibase-image-deps</artifactId>
+    <version>1</version>
+    <packaging>pom</packaging>
+
+    <dependencies>
+        <!-- Apache-2.0 -->
+        <dependency>
+            <groupId>org.liquibase</groupId>
+            <artifactId>liquibase-core</artifactId>
+            <version>4.33.0</version>
+        </dependency>
+        <!-- Apache-2.0 ; optionnel dans liquibase-core, indispensable à la ligne de commande -->
+        <dependency>
+            <groupId>info.picocli</groupId>
+            <artifactId>picocli</artifactId>
+            <version>4.7.7</version>
+        </dependency>
+        <!-- BSD-2-Clause -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>42.7.13</version>
+        </dependency>
+        <!-- LGPL-2.1-or-later (pilote non modifié, chargé tel quel) -->
+        <dependency>
+            <groupId>org.mariadb.jdbc</groupId>
+            <artifactId>mariadb-java-client</artifactId>
+            <version>3.5.10</version>
+        </dependency>
+    </dependencies>
+
+    <!-- Dépôt de PLUGINS volontairement INJOIGNABLE. maven-dependency-plugin 3.8.1 (épinglé
+         ci-dessous, appelé par ses coordonnées complètes) et toute sa fermeture (219 .jar/.pom)
+         sont posés d'avance dans le dépôt local par l'étape `deps` du Dockerfile, depuis la
+         liste exacte plugins.sha256 (curl, puis sha256sum -c AVANT toute exécution de Maven).
+         Un plugin ou une dépendance de plugin absent de cette liste fait donc échouer le build
+         au lieu d'être téléchargé et exécuté sans vérification. Les dépendances de l'image,
+         elles, viennent du dépôt `central` normal (<repositories>) : jamais exécutées au build,
+         et comparées ensuite à lib.sha256. -->
+    <pluginRepositories>
+        <pluginRepository>
+            <id>central</id>
+            <url>file:///nonexistent/graal-maven-plugins-preseeded</url>
+            <releases><enabled>true</enabled></releases>
+            <snapshots><enabled>false</enabled></snapshots>
+        </pluginRepository>
+    </pluginRepositories>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+            </plugin>
+        </plugins>
+    </build>
+</project>

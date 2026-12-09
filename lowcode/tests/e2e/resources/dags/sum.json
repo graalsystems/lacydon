@@ -1,0 +1,72 @@
+{
+  "id": "dag1",
+  "tasks": [
+    {
+      "id": "task1",
+      "type": "read",
+      "params": {
+        "type": "file",
+        "object": {
+          "header": true,
+          "type": "csv",
+          "path": "/mnt/data/data_test"
+        },
+        "connector": {
+          "type": "local"
+        },
+        "structure":[
+          {
+            "name": "name",
+            "type": "str"
+          },
+          {
+            "name": "gender",
+            "type": "str"
+          },
+          {
+            "name": "age",
+            "type": "int32"
+          },
+          {
+            "name": "city",
+            "type": "str"
+          },
+          {
+            "name": "bool",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "id": "task2",
+      "type": "aggregation",
+      "dependency": ["task1"],
+      "params": {
+        "group_columns": ["gender"],
+        "aggregations": [
+          {
+            "type": "sum",
+            "columns": ["age"]
+          }
+        ]
+      }
+    },
+    {
+      "id": "task5",
+      "type": "write",
+      "dependency": ["task2"],
+      "params": {
+        "type": "file",
+        "object": {
+          "header": false,
+          "type": "csv",
+          "path": "/mnt/result/data"
+        },
+        "connector": {
+          "type": "local"
+        }
+      }
+    }
+  ]
+}

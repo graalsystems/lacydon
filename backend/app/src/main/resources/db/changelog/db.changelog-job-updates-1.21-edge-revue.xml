@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.21-edge-revue.xml">
+
+    <!--
+    Revue sécurité de l'edge (2026-10-19). ADDITIF : deux colonnes nullables (ou à défaut), deux index.
+
+      run.finished_at             le moment où la FIN du run a été prise en compte (événement complete,
+                                  failed ou killed) : posée par UNE instruction conditionnelle
+                                  (JobRepositoryAdapter.transitionRun), elle rend les effets de fin
+                                  (résultats, usage, notifications, déclencheurs) uniques — un device qui
+                                  rejoue sa fin, ou deux répliques, n'en relancent aucun. Les runs déjà
+                                  terminaux sont marqués finis à la migration (leurs effets ont eu lieu).
+      device_run_log.received_at  l'heure PLATEFORME de réception d'une ligne : la rétention s'y applique
+                                  (l'heure `at` vient du device)
+      edge_broker_nonce           les nonces des jetons broker déjà présentés (protocole v1 §5) : un jeton ne
+                                  sert qu'à UN CONNECT (RabbitMQ appelle /user deux fois par CONNECT : deux
+                                  présentations dans les 30 s, jamais plus) ; purgés après leur échéance
+    Rollback : supprimer les colonnes, les index et la table.
+    -->
+    <changeSet author="graal" id="updates-1.21-edge-revue-1-run-finished-at">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="run" columnName="finished_at"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="run">
+            <column name="finished_at" type="TIMESTAMPTZ">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <update tableName="run">
+            <column name="finished_at" valueComputed="updated"/>
+            <where>lower(status) in ('cancelled', 'complete', 'completed', 'error', 'failed', 'killed', 'succeeded')</where>
+        </update>
+        <rollback>
+            <dropColumn tableName="run" columnName="finished_at"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-1.21-edge-revue-2-run-log-received-at">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="device_run_log" columnName="received_at"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="device_run_log">
+            <column name="received_at" type="TIMESTAMPTZ" defaultValueComputed="now()">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <createIndex tableName="device_run_log" indexName="device_run_log_4_index_2">
+            <column name="received_at"/>
+        </createIndex>
+        <createIndex tableName="device_message" indexName="device_message_2_index_4">
+            <column name="updated"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="device_message" indexName="device_message_2_index_4"/>
+            <dropIndex tableName="device_run_log" indexName="device_run_log_4_index_2"/>
+            <dropColumn tableName="device_run_log" columnName="received_at"/>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-1.21-edge-revue-3-broker-nonce">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="edge_broker_nonce"/>
+            </not>
+        </preConditions>
+        <createTable tableName="edge_broker_nonce">
+            <column name="device_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="nonce" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="first_seen" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="uses" type="INTEGER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="expires_at" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="edge_broker_nonce" columnNames="device_id,nonce" constraintName="pk_edge_broker_nonce"/>
+        <createIndex tableName="edge_broker_nonce" indexName="edge_broker_nonce_3_index_1">
+            <column name="expires_at"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="edge_broker_nonce"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.8-roles-espaces.xml">
+
+    <!-- 2026-10-16 (fix/roles-espaces, ADR 0028) : mesuré sur dev le 2026-10-15, claire (Tenant
+         Privileged d'energie-demo) n'avait AUCUN droit /workspace/* : créer un espace Jupyter,
+         VS Code, RStudio ou une session (WorkspaceManager et SessionManager exigent
+         /workspace/create sur le LOCATAIRE) lui était refusé. Aucun rôle de locataire hors Tenant
+         Administrator (/*) ne portait /workspace/create, et le Tenant Developer, qui crée ses projets,
+         ne pouvait pas y créer de workflow (WorkflowManager exige /workflow/create sur le locataire
+         EN PLUS de /project/edit sur le projet).
+         Décision : /workspace/create seulement, pour Tenant Privileged et Tenant Developer — le
+         créateur devient Workspace Owner de SON espace (/workspace/* sur lui, WorkspaceManager), et
+         l'ADR 0028 §9 tient la portée « par espace » : un /workspace/edit sur le locataire ouvrirait
+         à chacun l'espace de ses collègues (y entrer, c'est y exécuter du code). Tenant Member : rien
+         (il ne crée rien, /lowcode/read mis à part). /workflow/create pour le Tenant Developer, qui
+         devient Workflow Owner du sien. Identifiants dans une plage propre (0000-0000-0028-*) :
+         loadUpdateData est clé sur `id`. Contexte graal, additif, comme iam-updates-1.5. -->
+    <changeSet author="graal" id="update-1.8-roles-espaces-data-permission" context="graal">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/update-1.8-roles-espaces-data-permission.csv"
+                quotchar="'"
+                separator=";"
+                tableName="permission">
+            <column name="role_id" type="STRING"/>
+            <column name="permission" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+</databaseChangeLog>

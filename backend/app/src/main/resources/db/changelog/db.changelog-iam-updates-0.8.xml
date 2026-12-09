@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-0.8.xml">
+
+    <!-- R2.4 (revue du 2026-09-28, §1.10) : le journal d'audit des ACTIONS, humaines et d'agents.
+         Une ligne par operation d'ecriture de l'API (POST, PUT, PATCH, DELETE) et par refus RBAC,
+         ecrite par AuditActionWebFilter. Aucune donnee sensible : ni corps, ni query, ni jeton.
+
+         ADDITIF, et SANS ROLLBACK DESTRUCTIF : le rollback de chaque changeSet est vide, un
+         `liquibase rollback` ne supprime jamais le journal (le rollback automatique d'un
+         createTable serait un DROP TABLE). -->
+    <changeSet author="graal" id="updates-0.8-audit_action-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="audit_action"/>
+            </not>
+        </preConditions>
+        <createTable tableName="audit_action">
+            <column name="id" type="VARCHAR(36)">
+                <constraints primaryKey="true" primaryKeyName="pk_audit_action" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- UTC, sans fuseau comme les 99 autres colonnes de date (dette 9 de backend/CLAUDE.md) -->
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="principal_type" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="principal_id" type="VARCHAR(255)"/>
+            <column name="principal_name" type="VARCHAR(255)"/>
+            <column name="azp" type="VARCHAR(255)"/>
+            <column name="project_id" type="VARCHAR(255)"/>
+            <column name="resource_type" type="VARCHAR(64)"/>
+            <column name="resource_id" type="VARCHAR(255)"/>
+            <column name="action" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="operation_id" type="VARCHAR(255)"/>
+            <column name="method" type="VARCHAR(10)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="path" type="VARCHAR(2048)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="result" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="http_status" type="INTEGER"/>
+            <column name="request_id" type="VARCHAR(255)"/>
+            <column name="ip" type="VARCHAR(64)"/>
+        </createTable>
+        <!-- L'ordre de lecture ET de pagination : (created, id) decroissants, par locataire. -->
+        <createIndex tableName="audit_action" indexName="idx_audit_action_tenant_created">
+            <column name="tenant_id"/>
+            <column name="created" descending="true"/>
+            <column name="id" descending="true"/>
+        </createIndex>
+        <createIndex tableName="audit_action" indexName="idx_audit_action_tenant_principal">
+            <column name="tenant_id"/>
+            <column name="principal_id"/>
+        </createIndex>
+        <rollback>
+            <!-- Volontairement vide : un journal d'audit ne se supprime pas par un rollback. -->
+        </rollback>
+    </changeSet>
+
+    <!-- En ajout SEUL, tenu par la base et pas seulement par le code : UPDATE, DELETE et TRUNCATE
+         sont refuses par un declencheur. Garde-fou contre une erreur de code ou une requete a la
+         main ; ce n'est pas une preuve contre le proprietaire de la base, qui peut retirer le
+         declencheur. -->
+    <changeSet author="graal" id="updates-0.8-audit_action-2-append-only" dbms="postgresql">
+        <sql splitStatements="false">
+            create or replace function s_iam.audit_action_append_only() returns trigger
+            language plpgsql as $$
+            begin
+                raise exception 'audit_action est en ajout seul : % refuse', tg_op;
+            end;
+            $$;
+        </sql>
+        <sql>
+            create trigger audit_action_no_update_no_delete
+                before update or delete on s_iam.audit_action
+                for each row execute function s_iam.audit_action_append_only()
+        </sql>
+        <sql>
+            create trigger audit_action_no_truncate
+                before truncate on s_iam.audit_action
+                for each statement execute function s_iam.audit_action_append_only()
+        </sql>
+        <rollback>
+            <!-- Volontairement vide, comme la table. -->
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

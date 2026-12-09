@@ -1,0 +1,251 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * graal — apparence de la page de connexion (acte 2 de la démo : « le login est aux couleurs du client »).
+ * Direction « nuit électrique » (2026-10-02, la même que la page de connexion de la console,
+ * web/apps/console/src/styles/app.css) : fond en aurore granuleuse, angles droits, filets teintés de
+ * l'accent, carte à ombre décalée, bouton principal en dégradé indigo en Geist Mono, titre en Geist 300.
+ * Toutes les teintes viennent du bloc généré ci-dessous, mêlées par color-mix().
+ * Aucune police distante, aucun script : Geist et Geist Mono sont livrées avec le thème
+ * (resources/fonts/, OFL-1.1 — LICENSE-OFL.txt), rien ne sort du poste pendant la connexion.
+ */
+
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../fonts/geist-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+@font-face {
+  font-family: "Geist Mono Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../fonts/geist-mono-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+:root,
+.pf-v5-theme-dark,
+body#keycloak-bg {
+  /* <graal-tokens> — GÉNÉRÉ par web/tools/keycloak-theme/gen-colors.mjs depuis
+     web/packages/tokens/src/tokens.css (thème graal, sombre). Ne pas éditer à la main :
+     `node web/tools/keycloak-theme/gen-colors.mjs`, puis sync-to-chart.sh. */
+  --graal-background: #0c0d10;
+  --graal-surface-1: #111316;
+  --graal-surface-2: #17191e;
+  --graal-surface-3: #1f2227;
+  --graal-border: #25282d;
+  --graal-input: #5f636d;
+  --graal-foreground: #edeef1;
+  --graal-muted: #a0a5ae;
+  --graal-primary: #665edf;
+  --graal-primary-foreground: #ffffff;
+  --graal-ring: #aeb3fd;
+  --graal-danger: #ff6363;
+  --graal-danger-subtle: #29191b;
+  --graal-signal: #665edf;
+  --graal-agent: #dd8fe9;
+  --graal-info: #60a5fa;
+  --graal-magenta: #e282da;
+  --graal-cyan: #56d3da;
+  /* </graal-tokens> */
+  --graal-primary-hover: color-mix(in oklab, var(--graal-primary) 88%, var(--graal-background));
+  --graal-line: color-mix(in oklch, var(--graal-signal) 26%, var(--graal-border));
+  /* Dégradé du bouton : la formule de la console en sombre (blanc ≥ 4,8:1 sur toute la longueur). */
+  --graal-btn-from: color-mix(
+    in oklch,
+    color-mix(in oklch, var(--graal-signal) 75%, var(--graal-agent)) var(--graal-btn-shade, 88%),
+    var(--graal-background)
+  );
+  --graal-btn-to: color-mix(
+    in oklch,
+    color-mix(in oklch, var(--graal-signal) 65%, var(--graal-info)) var(--graal-btn-shade, 88%),
+    var(--graal-background)
+  );
+  /* Angles droits partout (champs, menus, alertes). */
+  --pf-v5-global--BorderRadius--sm: 0;
+  --pf-v5-global--BorderRadius--lg: 0;
+
+  /* PatternFly 5 : on repeint les variables globales, les composants suivent. */
+  --pf-v5-global--primary-color--100: var(--graal-primary);
+  --pf-v5-global--primary-color--200: var(--graal-primary-hover);
+  --pf-v5-global--primary-color--dark-100: var(--graal-primary);
+  --pf-v5-global--link--Color: var(--graal-foreground);
+  --pf-v5-global--link--Color--hover: var(--graal-foreground);
+  --pf-v5-global--BackgroundColor--100: var(--graal-surface-1);
+  --pf-v5-global--BackgroundColor--200: var(--graal-background);
+  --pf-v5-global--BackgroundColor--dark-100: var(--graal-surface-1);
+  --pf-v5-global--BackgroundColor--dark-200: var(--graal-background);
+  --pf-v5-global--Color--100: var(--graal-foreground);
+  --pf-v5-global--Color--200: var(--graal-muted);
+  --pf-v5-global--Color--dark-100: var(--graal-foreground);
+  --pf-v5-global--BorderColor--100: var(--graal-line);
+  --pf-v5-global--danger-color--100: var(--graal-danger);
+  --pf-v5-global--FontFamily--text: "Geist Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --pf-v5-global--FontFamily--heading: "Geist Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --pf-v5-global--FontFamily--monospace: "Geist Mono Variable", ui-monospace, Menlo, monospace;
+  /* Keycloak (styles.css du thème v2) : la barre de 4 px en haut de la carte — retirée (l’ombre décalée la remplace). */
+  --keycloak-card-top-color: transparent;
+  color-scheme: dark;
+}
+
+/* Aurore : indigo, magenta, turquoise, à l'intensité de la page de connexion de la console. */
+body#keycloak-bg {
+  min-height: 100vh;
+  background-color: var(--graal-background);
+  background-image:
+    radial-gradient(
+      55% 65% at 92% 4%,
+      color-mix(in oklch, var(--graal-magenta) 40%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      50% 60% at 4% 96%,
+      color-mix(in oklch, var(--graal-cyan) 30%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      75% 80% at 55% 22%,
+      color-mix(in oklch, var(--graal-signal) 34%, transparent),
+      transparent 78%
+    );
+  background-attachment: fixed;
+  color: var(--graal-foreground);
+  font-family: var(--pf-v5-global--FontFamily--text);
+}
+
+/* Grain : bruit fractal en SVG (aucune couleur : la matrice ne garde que la luminance). */
+body#keycloak-bg::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+  opacity: 0.18;
+}
+
+/* Le fond de PatternFly couvrirait l'aurore : transparent. */
+.pf-v5-c-login,
+.pf-v5-c-login__container {
+  background: transparent;
+  position: relative;
+  z-index: 1;
+}
+
+/* Le logo remplace le nom du realm dans l'en-tête ; le texte reste pour les lecteurs d'écran. */
+#kc-header-wrapper,
+.pf-v5-c-brand {
+  display: block;
+  width: 12rem;
+  height: 4.5rem;
+  margin: 0 auto 0.5rem;
+  /* graal-logo-graphite.svg : wordmark clair, anneaux du sigle en lime, GÉNÉRÉ par gen-colors.mjs.
+     graal-logo.svg est en `currentColor`, qu'une image de fond ne sait pas résoudre (rendu noir). */
+  background: url("../img/graal-logo-graphite.svg") no-repeat center / contain;
+  color: var(--graal-foreground);
+  font-size: 0;
+  line-height: 0;
+}
+
+.pf-v5-c-login__main {
+  background: var(--graal-surface-1);
+  border: 1px solid var(--graal-line);
+  border-radius: 0;
+  /* Ombre portée décalée et nette, à l'accent (`.card-offset` de la console). */
+  box-shadow: 6px 6px 0 0 color-mix(in oklch, var(--graal-signal) 45%, transparent);
+}
+.pf-v5-c-login__main-header,
+.pf-v5-c-login__main-body,
+.pf-v5-c-login__main-footer {
+  background: transparent;
+}
+.pf-v5-c-login__main-header .pf-v5-c-title,
+.pf-v5-c-login__main-header h1,
+#kc-page-title {
+  font-family: var(--pf-v5-global--FontFamily--heading);
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  color: var(--graal-foreground);
+}
+
+.pf-v5-c-form-control,
+.pf-v5-c-form-control > input,
+input.pf-v5-c-form-control {
+  background: var(--graal-surface-2);
+  color: var(--graal-foreground);
+  border-color: var(--graal-input);
+  border-radius: 0;
+}
+/* Focus : l'anneau de l'accent clair (ring). */
+.pf-v5-c-form-control:focus-within,
+.pf-v5-c-form-control > input:focus {
+  border-color: var(--graal-ring);
+  box-shadow: 0 0 0 1px var(--graal-ring);
+}
+.pf-v5-c-button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--graal-ring);
+  outline-offset: 2px;
+}
+
+.pf-v5-c-button.pf-m-primary {
+  background-color: var(--graal-primary);
+  background-image: linear-gradient(100deg, var(--graal-btn-from) 0%, var(--graal-btn-to) 100%);
+  color: var(--graal-primary-foreground);
+  font-family: var(--pf-v5-global--FontFamily--monospace);
+  font-weight: 500;
+  border-radius: 0;
+}
+.pf-v5-c-button.pf-m-primary:hover,
+.pf-v5-c-button.pf-m-primary:focus {
+  --graal-btn-shade: 80%;
+  background-image: linear-gradient(100deg, var(--graal-btn-from) 0%, var(--graal-btn-to) 100%);
+  color: var(--graal-primary-foreground);
+}
+.pf-v5-c-button {
+  border-radius: 0;
+}
+
+/* Liens monochromes : ils se distinguent par leur soulignement, pas par une couleur. */
+#keycloak-bg a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pf-v5-c-login__main-footer-band,
+.pf-v5-c-login__footer,
+#kc-info {
+  color: var(--graal-muted);
+}
+.pf-v5-c-alert.pf-m-danger {
+  --pf-v5-c-alert--BackgroundColor: var(--graal-danger-subtle);
+  --pf-v5-c-alert__title--Color: var(--graal-foreground);
+}
+
+/* Le sélecteur de langue (menu PatternFly) : sombre, comme le reste. */
+.pf-v5-c-menu-toggle {
+  --pf-v5-c-menu-toggle--BackgroundColor: var(--graal-surface-2);
+  --pf-v5-c-menu-toggle--Color: var(--graal-foreground);
+  --pf-v5-c-menu-toggle--hover--Color: var(--graal-foreground);
+  --pf-v5-c-menu-toggle--before--BorderTopColor: var(--graal-input);
+  --pf-v5-c-menu-toggle--before--BorderRightColor: var(--graal-input);
+  --pf-v5-c-menu-toggle--before--BorderBottomColor: var(--graal-input);
+  --pf-v5-c-menu-toggle--before--BorderLeftColor: var(--graal-input);
+}
+.pf-v5-c-menu {
+  --pf-v5-c-menu--BackgroundColor: var(--graal-surface-2);
+  --pf-v5-c-menu__item--Color: var(--graal-foreground);
+  --pf-v5-c-menu__list-item--hover--BackgroundColor: var(--graal-surface-3);
+}
+
+/* Le sélecteur de langue est un <select> natif habillé par PatternFly : on le repeint aussi. */
+#kc-locale select,
+select.pf-v5-c-form-control,
+.pf-v5-c-form-control select {
+  background-color: var(--graal-surface-2);
+  color: var(--graal-foreground);
+  border-color: var(--graal-input);
+}

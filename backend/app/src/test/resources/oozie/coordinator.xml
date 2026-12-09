@@ -1,0 +1,8 @@
+<coordinator-app xmlns="uri:oozie:coordinator:0.4" name="ventes-chaque-jour" frequency="${coord:days(1)}"
+                 start="2026-01-01T02:30Z" end="2027-01-01T00:00Z" timezone="Europe/Paris">
+    <action>
+        <workflow>
+            <app-path>${nameNode}/apps/ventes</app-path>
+        </workflow>
+    </action>
+</coordinator-app>

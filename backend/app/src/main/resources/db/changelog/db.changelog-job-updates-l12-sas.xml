@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-l12-sas.xml">
+
+    <!-- 2026-10-10, lot L12 (ADR 0052) : le type `sas` tourne sur graal-sas (image graal-runtime/sas).
+         1. La version de runtime seedée `sas2.44.0` (image legacy 2.44.0, sans rapport avec un moteur
+            existant) est désactivée, et `sas1.0.0` (graal-sas 1.0.0) la remplace là où le runtime sas
+            existe (bases déjà migrées comprises : les CSV de 0.2 ne se rejouent pas).
+         2. Le job d'exemple `examples-sas-1` perd son `docker_image` Docker Hub, que l'allowlist des
+            registres refuse (400 IMAGE_REGISTRY_NOT_ALLOWED) : son image vient du résolveur.
+         Additif, idempotent ; rollback : réactiver 2.44.0, retirer 1.0.0. -->
+    <changeSet author="graal" id="updates-l12-sas-1-runtime-version">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">select count(*) from ${database.defaultSchemaName}.runtime_version where id = 'sas1.0.0'</sqlCheck>
+        </preConditions>
+        <sql>
+            insert into ${database.defaultSchemaName}.runtime_version (id, runtime_id, description, name, technical_name, enabled, created, updated, metadata)
+            select 'sas1.0.0', 'sas', 'graal-sas 1.0.0 : sous-ensemble publié du langage SAS, sans licence SAS', '1.0.0', '1.0.0', true,
+                   current_timestamp, current_timestamp, '{}'
+            where exists (select 1 from ${database.defaultSchemaName}.runtime_version where runtime_id = 'sas');
+            update ${database.defaultSchemaName}.runtime_version set enabled = false, updated = current_timestamp where id = 'sas2.44.0';
+        </sql>
+        <rollback>
+            <sql>
+                delete from ${database.defaultSchemaName}.runtime_version where id = 'sas1.0.0';
+                update ${database.defaultSchemaName}.runtime_version set enabled = true where id = 'sas2.44.0';
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-l12-sas-2-example-job-image" dbms="postgresql">
+        <sql>
+            update ${database.defaultSchemaName}.job
+               set options = regexp_replace(options, '\s*"docker_image"\s*:\s*"docker\.io/graalsystems/sas:[^"]*",', '', 'g')
+             where id = 'examples-sas-1' and options like '%docker.io/graalsystems/sas:%';
+        </sql>
+        <rollback/>
+    </changeSet>
+
+</databaseChangeLog>

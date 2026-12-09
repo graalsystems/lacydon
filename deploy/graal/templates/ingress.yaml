@@ -1,0 +1,167 @@
+{{- if eq (include "graal.ingressKind" .) "ingress" }}
+{{- /*
+┌─ INGRESS STANDARD (networking.k8s.io/v1) — LE PROFIL « KUBERNETES VANILLA » ──┐
+│ Les MÊMES hôtes, les MÊMES routes et les MÊMES Services que les VirtualServer │
+│ de virtualserver-*.yaml, sans la CRD de NGINX Inc. ni ses drapeaux de         │
+│ contrôleur (`-enable-cert-manager`, `-enable-snippets`) : c'est ce qui fait   │
+│ tourner graal sur n'importe quel contrôleur conforme (INSTALL.md).            │
+│                                                                                │
+│ Ce qu'un Ingress standard NE SAIT PAS dire, et qui passe en annotations       │
+│ `nginx.ingress.kubernetes.io/*` (ingress-nginx) — ignorées ailleurs, à        │
+│ reproduire par `ingress.annotations` sur un autre contrôleur :                │
+│   - le délai de silence du websocket et du suivi de logs (`api.ingress.       │
+│     longPollTimeout`) ; sans lui, 60 s et « les logs s'arrêtent » ;           │
+│   - l'absence de plafond de corps (téléversements : c'est l'API qui décide) ; │
+│   - le flux SSE du MCP, qui ne doit pas être mis en tampon ;                  │
+│   - la redirection `www.` du site.                                            │
+│ Le non-rejeu d'un POST (`next-upstream` des VirtualServer) est le défaut      │
+│ d'ingress-nginx : `proxy_next_upstream` n'y rejoue jamais une méthode non     │
+│ idempotente.                                                                   │
+└────────────────────────────────────────────────────────────────────────────────┘
+*/}}
+{{- $timeout := .Values.api.ingress.longPollTimeout | toString | trimSuffix "s" }}
+{{- $appHost := include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host) }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "graal.fullname" . }}-app-ingress
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "app") | nindent 4 }}
+  {{- include "graal.ingressAnnotations" (dict "ctx" . "nginx" (dict "proxy-body-size" "0" "proxy-buffering" "off" "proxy-request-buffering" "off" "proxy-read-timeout" $timeout "proxy-send-timeout" $timeout)) | trim | nindent 2 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts: [{{ $appHost | quote }}]
+      secretName: {{ include "graal.tlsSecret" (dict "ctx" . "component" "app") }}
+    {{- range $domain := .Values.customDomains }}
+    # Domaine personnalisé d'un locataire (F9.11) : son propre certificat.
+    - hosts: [{{ $domain.host | quote }}]
+      secretName: {{ include "graal.domainTlsSecret" (dict "ctx" $ "domain" $domain) }}
+    {{- end }}
+  {{- end }}
+  rules:
+  {{- $hosts := list $appHost }}
+  {{- range $domain := .Values.customDomains }}{{ $hosts = append $hosts $domain.host }}{{ end }}
+  {{- range $host := $hosts }}
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          # Les préfixes de l'API AVANT `/` — un Ingress ordonne par longueur de
+          # préfixe, pas par ordre d'écriture, mais l'ordre de lecture reste celui
+          # du VirtualServer.
+          - path: {{ $.Values.api.ingress.basePath | quote }}
+            pathType: Prefix
+            backend:
+              service: { name: {{ include "graal.fullname" $ }}-api-svc, port: { number: 80 } }
+          - path: "/mlflow"
+            pathType: Prefix
+            backend:
+              service: { name: {{ include "graal.fullname" $ }}-api-svc, port: { number: 80 } }
+          # Websocket de notifications (dette 16), même règle que le VirtualServer.
+          - path: "/push"
+            pathType: Exact
+            backend:
+              service: { name: {{ include "graal.fullname" $ }}-api-svc, port: { number: 80 } }
+          {{- if $.Values.edge.enabled }}
+          # Broker de l'edge (ADR 0085) : MQTT sur WebSocket, chemin exact. Le délai de silence est
+          # celui de cet Ingress (`api.ingress.longPollTimeout`, ≥ 3600 s attendus : keep-alive
+          # MQTT 60 s), tampon coupé par les mêmes annotations.
+          # ⚠️ `/internal` (hook du broker) n'a PAS de refus ici : un Ingress standard ne sait pas
+          # rendre un 404 sans backend. Il tombe sur `/` ; console coupée, c'est graal-api qui le
+          # refuse (404 dès qu'un en-tête de relais X-Real-IP / X-Forwarded-For est présent).
+          - path: "/mqtt"
+            pathType: Exact
+            backend:
+              service: { name: {{ include "graal.fullname" $ }}-edge-svc, port: { number: {{ $.Values.edge.webMqttPort }} } }
+          {{- end }}
+          - path: "/"
+            pathType: Prefix
+            backend:
+              {{- if $.Values.console.enabled }}
+              service: { name: {{ include "graal.fullname" $ }}-console-svc, port: { number: 80 } }
+              {{- else }}
+              service: { name: {{ include "graal.fullname" $ }}-api-svc, port: { number: 80 } }
+              {{- end }}
+  {{- end }}
+{{- if .Values.site.enabled }}
+{{- $siteHost := include "graal.siteHost" . }}
+{{- $nginx := dict }}
+{{- if .Values.site.ingress.wwwRedirect }}
+{{- $_ := set $nginx "from-to-www-redirect" "true" }}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "graal.fullname" . }}-site-ingress
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "site") | nindent 4 }}
+  {{- include "graal.ingressAnnotations" (dict "ctx" . "nginx" $nginx) | trim | nindent 2 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    # `www.` dans le MÊME certificat : ingress-nginx ne redirige `www.` → apex que
+    # s'il sait servir `www.` en TLS.
+    - hosts: [{{ $siteHost | quote }}{{ if .Values.site.ingress.wwwRedirect }}, {{ printf "www.%s" $siteHost | quote }}{{ end }}]
+      secretName: {{ include "graal.tlsSecret" (dict "ctx" . "component" "site") }}
+  {{- end }}
+  rules:
+    - host: {{ $siteHost | quote }}
+      http:
+        paths:
+          # SEC-8 (2026-10-06) : le formulaire de contact du site ouvre un ticket sans compte, défi
+          # ALTCHA compris, sur le MÊME hôte (CSP `connect-src 'self'`, aucun CORS). Les deux seuls
+          # chemins de l'API servis ici, en correspondance exacte.
+          - path: "/api/v1/tickets/challenge"
+            pathType: Exact
+            backend:
+              service: { name: {{ include "graal.fullname" . }}-api-svc, port: { number: 80 } }
+          - path: "/api/v1/tickets"
+            pathType: Exact
+            backend:
+              service: { name: {{ include "graal.fullname" . }}-api-svc, port: { number: 80 } }
+          - path: "/"
+            pathType: Prefix
+            backend:
+              service: { name: {{ include "graal.fullname" . }}-site-svc, port: { number: 80 } }
+{{- end }}
+{{- if .Values.mcp.enabled }}
+{{- $mcpHost := include "graal.host" (dict "ctx" . "prefix" "mcp" "override" .Values.mcp.ingress.host) }}
+{{- $mcpTimeout := .Values.mcp.ingress.readTimeout | toString | trimSuffix "s" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "graal.fullname" . }}-mcp-ingress
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "mcp") | nindent 4 }}
+  {{- include "graal.ingressAnnotations" (dict "ctx" . "nginx" (dict "proxy-buffering" "off" "proxy-body-size" .Values.mcp.ingress.clientMaxBodySize "proxy-read-timeout" $mcpTimeout "proxy-send-timeout" $mcpTimeout)) | trim | nindent 2 }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts: [{{ $mcpHost | quote }}]
+      secretName: {{ include "graal.tlsSecret" (dict "ctx" . "component" "mcp") }}
+  {{- end }}
+  rules:
+    - host: {{ $mcpHost | quote }}
+      http:
+        paths:
+          - path: "/"
+            pathType: Prefix
+            backend:
+              service: { name: {{ include "graal.fullname" . }}-mcp-svc, port: { number: 80 } }
+{{- end }}
+{{- end }}

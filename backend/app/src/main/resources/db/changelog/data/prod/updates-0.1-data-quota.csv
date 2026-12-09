@@ -1,0 +1,13 @@
+id;tenant_id;key;level;scope;name;description;sku;limit
+1;;run.max.parallel;job;default;Parallel runs;Max number of parallel runs;;100
+2;;run.max.parallel;job;sku;Parallel runs;Max number of running parallel runs;basic;1000
+3;platform-demo-azure;run.max.parallel;job;tenant;Parallel runs;Max number of running parallel runs;;5000
+4;;users.max;tenant;default;Max users;Max users in a single tenant;;100
+5;;jobs.max;tenant;default;Max jobs;Max jobs in a single tenant;;1000
+6;;job.memory.max;job;default;Max memory for job;Max memory consumed by a single job (in GB);;10
+7;;job.cpu.max;job;default;Max CPU for job;Max CPU consumed by a single job (in vCPU);;4
+8;;library.size.max;artefact;default;Max library size;Max library size (in MB);;100
+9;;network.gateway.max;gateway;default;Max gateways;Max gateway in a single tenant;;1
+10;;firewall.rules.max;firewall;default;Max firewall rules;Max firewall rules in a single tenant;;200
+11;;runtime.max;runtime;default;Max runtimes;Max runtimes in a single tenant;;200
+12;;runtime.size.max;runtime;default;Max runtime size;Max runtime size (in GB);;40

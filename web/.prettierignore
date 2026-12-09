@@ -1,0 +1,17 @@
+node_modules
+dist
+coverage
+playwright-report
+test-results
+pnpm-lock.yaml
+**/routeTree.gen.ts
+packages/api/src/generated
+packages/api/contract
+packages/tokens/logos
+packages/tokens/CONTRAST.md
+apps/console/public/mockServiceWorker.js
+# Générés par une commande Astro (`astro sync` au typecheck, `copy-favicon` au build) et
+# gitignorés : absents d'un checkout propre, présents dès qu'un build a tourné — et présents en
+# CI, où typecheck s'exécute AVANT format. Sans ces lignes, `format:check` refuse des fichiers
+# que personne n'écrit. Même piège que `dev/.env` pour gitleaks.
+**/.astro

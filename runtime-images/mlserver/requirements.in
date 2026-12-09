@@ -1,0 +1,16 @@
+# Serveur et runtimes des endpoint.type sklearn, xgboost, lightgbm, mlflow
+# (orchestrateur-runs.md §4.3). Pas de mlserver-alibi-* : Alibi est sous BSL 1.1.
+mlserver==1.7.1
+mlserver-sklearn==1.7.1
+mlserver-xgboost==1.7.1
+mlserver-lightgbm==1.7.1
+mlserver-mlflow==1.7.1
+# MLServer 1.7.1 (juin 2025) précède pandas 3 (codec pandas non testé en amont avec 3.x).
+pandas<3
+# uvloop 0.22 casse les workers d'inférence de MLServer 1.7.1 : `asyncio.get_event_loop()`
+# lève "There is no current event loop" dans Worker._ignore_signals, le modèle ne se
+# charge pas (constaté le 2026-09-28). 0.21.0 = la version du poetry.lock amont de 1.7.1.
+uvloop==0.21.0
+# mlflow (tiré par mlserver-mlflow) aligné sur les images mlflow, python-ml, python et jupyter :
+# 3.18.0 corrige CVE-2026-116692 (>= 3.17.0) et accepte le pyarrow 26 du socle jupyter (CRITICAL, scan du 2026-11-07). Monter ensemble.
+mlflow==3.18.0

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 LAYER4
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-0.7.xml">
+
+    <!-- R2.1 (revue du 2026-09-28) : l'appartenance d'un utilisateur a un groupe. Sans elle, une
+         affectation de role a un groupe (principal_type = 'group') n'etait evaluee pour personne :
+         la table `group` existait, rien ne disait qui en fait partie. Additive : rien n'est modifie. -->
+    <changeSet author="graal" id="updates-0.7-group_member-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="group_member"/>
+            </not>
+        </preConditions>
+        <createTable tableName="group_member">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="group_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="group_member" columnNames="tenant_id, group_id, user_id"
+                       constraintName="pk_group_member"/>
+        <createIndex tableName="group_member" indexName="idx_group_member_user">
+            <column name="tenant_id"/>
+            <column name="user_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

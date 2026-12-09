@@ -1,0 +1,572 @@
+# deploy/keycloak — valeurs partagées. Les surcharges d'environnement ne touchent
+# que `hostname`, `urls`, `realm` et `global.graal.*`.
+#
+# ⚠️ POURQUOI UN BLOC `global` : `keycloakx.extraEnv` est une CHAÎNE brute, donc
+# non fusionnable en profondeur — une surcharge d'environnement devrait la
+# recopier ENTIÈRE, et c'est exactement ainsi qu'un overlay finit par pointer la
+# base d'un autre environnement. Le sous-chart passe cette chaîne à `tpl . $`, où
+# `$` est SON contexte : ses valeurs, plus `global`. On range donc dans `global`
+# les seules valeurs dont `extraEnv` a besoin, et le bloc lui-même n'est écrit
+# qu'UNE fois, ici.
+
+environment: dev
+namespace: graal
+
+# Hôte public d'identité (doit rester égal à global.graal.identityUrl).
+hostname: identity.dev.graal.systems
+
+tlsIssuer: graal-issuer
+# Secret de certificat écrit par cert-manager pour l'hôte d'identité — ou, sans
+# cert-manager, le Secret `kubernetes.io/tls` que vous fournissez sous ce nom.
+tlsSecretName: graal-identity-certificate-secret
+
+# ── Métadonnées OAuth du connecteur claude.ai (VirtualServer seulement) ──────
+# `true` route SEUL `GET /.well-known/oauth-authorization-server/realms/<realm>` vers le serveur MCP
+# de graal, qui sert le document de Keycloak avec l'inscription (`registration_endpoint`) remplacée par
+# la sienne, en liste blanche. À armer avec `mcp.oauth.enabled` de deploy/graal : sans lui, le MCP
+# répond 404 à ce chemin. `host` = l'hôte PUBLIC du MCP (mcp.<domaine>), imposé en `Host`.
+mcpUpstream:
+  enabled: false
+  service: graal-mcp-svc
+  port: 80
+  host: ""
+
+# ── Exposition : le profil d'installation (mêmes clés que deploy/graal) ──────
+# Défaut : VirtualServer NGINX Inc. + cert-manager (Issuer namespacé).
+# Kubernetes standard : `kind: ingress` (values-vanilla.example.yaml, INSTALL.md).
+ingress:
+  # `virtualserver` | `ingress` (networking.k8s.io/v1). Toute autre valeur échoue.
+  kind: virtualserver
+  # `ingress` seulement : `spec.ingressClassName` (vide = classe par défaut).
+  className: ""
+  # `ingress` seulement : annotations ajoutées (et qui gagnent).
+  annotations: {}
+  tls:
+    # ⚠️ `false` impose `http://` dans `global.graal.identityUrl` ET dans
+    # `hostname`/`urls` : Keycloak fige le schéma de KC_HOSTNAME, et derrière un
+    # ingress qui envoie `X-Forwarded-Proto: https` il répond 403 partout.
+    enabled: true
+    certManager:
+      enabled: true
+      # `ingress` seulement : `Issuer` | `ClusterIssuer`.
+      issuerKind: Issuer
+  # `ingress` seulement. Ce que le navigateur et les clients OIDC doivent
+  # joindre — et RIEN d'autre : `/` n'est pas routé, il rend le 404 du
+  # contrôleur. C'est l'équivalent PORTABLE du `server-snippets` du
+  # VirtualServer (`location = "/" { return 404; }`), qui exige
+  # `-enable-snippets` côté NGINX Inc. et qu'ingress-nginx refuse par défaut.
+  # `/admin` reste servi, comme sur le VirtualServer : la console
+  # d'administration (realm `master`) est le seul accès d'exploitation.
+  paths:
+    - /realms
+    - /resources
+    - /admin
+
+# Valeurs substituées dans le fichier de realm par `tpl`.
+urls:
+  console: https://app.dev.graal.systems
+  identity: https://identity.dev.graal.systems
+
+realm:
+  # Utilisateur `platform-admin` du realm plateforme. Son mot de passe est le
+  # placeholder ${PLATFORM_ADMIN_PASSWORD}, substitué À L'IMPORT depuis
+  # l'environnement du pod (clé Infisical /app). Ce n'est pas un compte de
+  # démonstration : c'est le seul moyen d'entrer dans la console d'admin de graal
+  # avant que le premier tenant existe.
+  seedUsers: true
+  # Clients de service `graal-seed` (scripts de seed et de smoke). Vrai en dev,
+  # à passer à false en prod : un compte de service porteur de `platform-admin`
+  # dont le secret sert à des scripts n'a rien à faire en production.
+  seedClients: true
+  # Grant `password` (ROPC) du client `graal-ui` du realm `admin`. `false` sur dev et prod : c'est un
+  # contournement du navigateur. Vrai seulement là où un SCRIPT doit obtenir un jeton d'utilisateur
+  # sans navigateur (k3d : seed, smoke, MCP). Depuis la réconciliation du realm (ADR 0034), la valeur
+  # de ce fichier S'APPLIQUE au realm vivant toutes les deux minutes : un grant ouvert à la main
+  # ailleurs est refermé.
+  uiDirectAccessGrants: false
+  platformAdminEmail: "platform-admin@graal.systems"
+  # ⚠️ ÉTEINT : aucun domaine d'expéditeur n'est encore délégué à graal.systems
+  # chez le fournisseur d'envoi. Allumer SANS domaine vérifié donne un Keycloak qui
+  # accepte « mot de passe oublié » et n'envoie rien : l'échec est SILENCIEUX.
+  # Allumer dans la même PR que la vérification du domaine et les clés
+  # SMTP_USERNAME / SMTP_PASSWORD dans Infisical /app.
+  smtp:
+    enabled: false
+    host: "smtp.sendgrid.net"
+    port: "587"
+    from: "no-reply@graal.systems"
+    fromDisplayName: "graal"
+
+# Consommé par `keycloakx.extraEnv` via `tpl . $` (voir l'en-tête).
+global:
+  graal:
+    identityUrl: https://identity.dev.graal.systems
+    postgresCluster: graal-postgres-cluster
+    postgresUser: keycloak
+    postgresDatabase: keycloak
+    appSecretsName: graal-app-secrets
+    # `KC_FEATURES`. Vide = aucune fonctionnalité de plus. Dev : `token-exchange:v1,admin-fine-grained-authz:v1`
+    # (échange RFC 8693 externe -> interne pour le parcours « Talk to your data » ; V1 = preview déprécié, la V2 standard
+    # ne prend pas un jeton d'un autre émetteur). Ne PAS l'armer en prod sans la décision du bloc « prod » de la PR.
+    features: ""
+    # Sans opérateur Infisical : le Secret applicatif que VOUS créez (mêmes clés que celui
+    # de deploy/graal — c'est le MÊME Secret). Vide = `appSecretsName`.
+    existingSecret: ""
+    # `zalando` (deploy/postgres, défaut) | `external` (votre PostgreSQL).
+    database:
+      provider: zalando
+      external:
+        host: ""
+        port: 5432
+        # Paramètres JDBC ajoutés à l'URL, sans le `?` (ex. `sslmode=require`).
+        # Vide = défaut du pilote pgjdbc (`prefer`).
+        jdbcParams: ""
+        # Secret (créé par vous) du rôle `postgresUser` sur `postgresDatabase`.
+        existingSecret: ""
+        usernameKey: username
+        passwordKey: password
+    # ── SSO Windows par SPNEGO (lot K7, ADR 0114 décision 7) : INSTALLATION MONO-LOCATAIRE SEULEMENT ──
+    # Jamais en SaaS (dev, prod de graal) : la keytab et le `krb5.conf` sont ceux de LA JVM de Keycloak, partagés
+    # par tous les realms (docs/design/kerberos.md §3.3, E-b). Éteint, le rendu est inchangé à l'octet près.
+    # Allumé, le chart AJOUTE deux montages aux `extraVolumes` / `extraVolumeMounts` ci-dessous (realm et thème
+    # restent) : la keytab `HTTP/<hostname>@REALM` sous `/opt/keycloak/kerberos/<keytabKey>` (chemin à saisir dans
+    # le fournisseur Kerberos ou LDAP de Keycloak) et le `krb5.conf` sur `/etc/krb5.conf` (lu par la JVM).
+    # Guide : docs/guides/sso-windows-mono-locataire.md ; banc : dev/smoke/sso-spnego.sh.
+    # Ici parce que `extraVolumes` est une chaîne passée à `tpl` dans le contexte du SOUS-chart, qui ne voit que
+    # ses valeurs et `global` (même raison que l'en-tête de ce fichier).
+    kerberos:
+      enabled: false
+      # Secret de la keytab, CRÉÉ PAR L'EXPLOITANT (`kubectl create secret generic … --from-file=http.keytab=…`) :
+      # jamais dans git, jamais rendu par ce chart (règle 4). Requis quand `enabled`.
+      keytabSecretName: ""
+      keytabKey: http.keytab
+      # Le `krb5.conf` : SOIT son contenu ici (ConfigMap `graal-keycloak-krb5` rendue par ce chart), SOIT le nom
+      # d'une ConfigMap que vous fournissez. Exactement l'un des deux quand `enabled`.
+      krb5Conf: ""
+      krb5ConfigMapName: ""
+      krb5ConfigMapKey: krb5.conf
+    # ── Autorités de certification supplémentaires de Keycloak (2026-11-28 ; ADR 0114, précision du 2026-11-27) ──
+    # Cas d'usage premier : l'autorité du certificat LDAPS d'un Active Directory (fédération LDAP « Active Directory »
+    # en `ldaps://`, `useTruststoreSpi: always` ; l'AD refuse la liaison simple en clair). Éteint, le rendu est
+    # inchangé à l'octet près. Allumé, le chart AJOUTE un montage en lecture seule sous `/opt/keycloak/truststores/`
+    # (un fichier par clé) et la variable `KC_TRUSTSTORE_PATHS` qui cite ces fichiers (puis `additionalPaths`).
+    # Keycloak 26.7 AJOUTE à cette liste, de lui-même, le CA du ServiceAccount s'il est monté
+    # (`truststore-kubernetes-enabled`) et `conf/truststores` s'il n'est pas vide, par-dessus le magasin de la JVM :
+    # rien de ce qu'il fait déjà n'est remplacé (lu dans KeycloakRecorder.configureTruststore et TruststoreBuilder
+    # de l'image, 2026-11-28). Realm, thème et Kerberos restent montés. Fichier sans extension .p12/.pfx/.pkcs12 =
+    # lu comme PEM (un fichier peut porter une chaîne). Keycloak ne relit le magasin qu'au démarrage.
+    # Exemple : values-truststore.example.yaml ; guide : docs/guides/sso-windows-mono-locataire.md §5.2.
+    truststore:
+      enabled: false
+      # Trois sources, EXACTEMENT une quand `enabled` :
+      # - `certificates` : nom de fichier -> certificat(s) PEM. Des certificats PUBLICS : le chart les rend dans la
+      #   ConfigMap `graal-keycloak-truststore` (une clé privée y est refusée) ;
+      # - `configMapName` : votre ConfigMap (trust-manager, bundle d'entreprise…), avec `keys` ;
+      # - `secretName` : votre Secret (ex. le `ca.crt` d'un Secret TLS — seules les clés de `keys` sont montées,
+      #   une clé `*.key` est refusée), avec `keys`. Jamais rendu par ce chart (règle 4).
+      certificates: {}
+      configMapName: ""
+      secretName: ""
+      # Les clés de `configMapName` / `secretName` à monter ; chacune devient /opt/keycloak/truststores/<clé>.
+      keys: []
+      # Chemins absolus AJOUTÉS à KC_TRUSTSTORE_PATHS après ceux du montage (un magasin que vous montez ailleurs).
+      additionalPaths: []
+
+keycloakx:
+  fullnameOverride: graal-keycloak
+
+  # DÉLIBÉRÉMENT PAS d'annotation `secrets.infisical.com/auto-reload` ici,
+  # contrairement aux Deployments de deploy/graal. Keycloak ne lit les clés de
+  # `graal-app-secrets` qu'à l'IMPORT DU REALM : redémarrer un Keycloak déjà
+  # importé ne change rien. Or l'opérateur Infisical réagit par SECRET et non par
+  # clé : l'annotation ferait tomber la page de login de tout le monde à chaque
+  # rotation sans rapport (une clé S3, par exemple), pour aucun bénéfice.
+
+  http:
+    relativePath: "/"
+
+  image:
+    # Depuis le 2026-11-12 : image DÉRIVÉE (runtime-images/keycloak, #827, #828, #830 ; ADR 0116) = Keycloak 26.7.5
+    # (4 CRITICAL de 26.7.4 corrigées) + ca-certificates 2026.2.92 et racines eMudhra retirées (CVE-2026-114406,
+    # CVE-2026-114820). runtime-keycloak-z4dmv : SIGNED=true, CRITICAL 0. Prouvée sur dev (#831) : 2 répliques,
+    # cluster Infinispan reformé, préflight 17/0, connexion de claire par la console (e2e live), jeton
+    # platform-admin. Avec un digest, le sous-chart rend repo@digest et ignore tag. Retour arrière :
+    # repository <proxy de quay.io>/keycloak/keycloak, tag "26.7.4", sans digest.
+    # Même version que la boucle locale (dev/compose.yaml, 26.7.5) : un écart rend les imports indébuggables.
+    # `repository` : OBLIGATOIRE, AUCUN défaut (DP-1, 2026-11-12) — le dépôt `graal-runtime/keycloak` de VOTRE
+    # registre, référence COMPLÈTE (le sous-chart vendoré ne sait pas préfixer un registre) ; tag et digest
+    # ci-dessous valent pour toute copie de l'image. Vide : templates/garde-image.yaml fait échouer le rendu.
+    repository: ""
+    # 2026-12-05 (#1008) : JDK 21.0.12.1.1 → 21.0.13.1.2 (CVE-2026-114938, CRITICAL). runtime-keycloak-5s2sz :
+    # SIGNED=true, CRITICAL 0. Retour arrière : tag 10e3a301…, digest sha256:a3d6d851637a8a6bc9cb85b9b9298552618338f647e5cdfd16efa659fb7fcc42.
+    tag: "c3086b437ecb3b371549d30f4e851a2c3131b9c6"
+    digest: "sha256:f70b64a42f5e753f3a34d36a94031c94944a9e2e39ab3104da8ae4b1048fe26b"
+    pullPolicy: IfNotPresent
+
+  imagePullSecrets:
+    - name: graal-pull-harbor
+
+  # ── Haute disponibilité (registre F9.3, 2026-10-10) ──────────────────────────
+  # UNE réplique par DÉFAUT, et c'est le défaut d'une installation vanilla : un seul Keycloak tient
+  # dans n'importe quel cluster d'essai. `values-dev.yaml` et `values-prod.yaml` passent à DEUX, avec
+  # le PodDisruptionBudget ci-dessous — une installation de production chez un client fait de même
+  # (INSTALL.md, « Haute disponibilité »). Deux répliques ne demandent RIEN à l'API Kubernetes : le
+  # cache distribué Infinispan découvre ses membres par la BASE (pile `jdbc-ping`, voir `cache`).
+  replicas: 1
+
+  # Cache distribué : `default` fait émettre au sous-chart `KC_CACHE=ispn` et
+  # `KC_CACHE_STACK=jdbc-ping` (relu dans le StatefulSet rendu le 2026-10-10). La découverte JGroups
+  # passe par la table `JGROUPS_PING` de la base `keycloak` — ni KUBE_PING, ni Service headless, ni
+  # droit `pods/list` (d'où `allowReadPods: false` plus bas). Le trafic JGroups (TCP 7800, et 57800
+  # pour la détection d'échec) va de pod à pod DANS le namespace : la default-deny de la
+  # plateforme hôte doit laisser passer l'intra-namespace. ÉPINGLÉ ici pour qu'une montée du
+  # sous-chart qui changerait ce défaut se voie au diff, pas en production.
+  cache:
+    stack: default
+
+  # PodDisruptionBudget du sous-chart (`podDisruptionBudget`, rendu dès qu'il n'est pas vide) :
+  # `maxUnavailable: 1` dans les overlays À DEUX répliques seulement. À une seule, il bloquerait le
+  # drain d'un nœud sans rien protéger — `templates/garde-ha.yaml` refuse donc le rendu d'un PDB à
+  # moins de deux répliques (même règle que `api.podDisruptionBudget` de deploy/graal).
+  podDisruptionBudget: {}
+
+  # Anti-affinité DOUCE. Le défaut du sous-chart est une anti-affinité REQUISE par nœud
+  # (`requiredDuringScheduling…`, topologyKey hostname) : sur un cluster à un nœud (k3d, une
+  # installation d'essai), la seconde réplique resterait `Pending` pour toujours. Préférée : les
+  # répliques sur des nœuds (puis des zones) différents quand c'est possible, sur le même sinon —
+  # même politique que `api.antiAffinity: soft` de deploy/graal.
+  affinity: |
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                {{- include "keycloak.selectorLabels" . | nindent 12 }}
+            topologyKey: kubernetes.io/hostname
+        - weight: 50
+          podAffinityTerm:
+            labelSelector:
+              matchLabels:
+                {{- include "keycloak.selectorLabels" . | nindent 12 }}
+            topologyKey: topology.kubernetes.io/zone
+
+  # `command` explicite : il l'emporte sur les arguments générés par le
+  # sous-chart, et les options CLI de Keycloak l'emportent sur les variables
+  # d'environnement. C'est ce qui fige le comportement quelle que soit la
+  # version du sous-chart.
+  command:
+    - "/opt/keycloak/bin/kc.sh"
+    - "start"
+    - "--hostname=$(KC_HOSTNAME)"
+    # `xforwarded` et NON `forwarded` : l'ingress NGINX envoie X-Forwarded-*,
+    # pas l'en-tête RFC 7239 `Forwarded`. Avec le mauvais mode, Keycloak se croit
+    # en HTTP sur son IP de pod et fabrique des URLs de redirection fausses.
+    - "--proxy-headers=xforwarded"
+    - "--http-enabled=true"
+    - "--import-realm"
+
+  # Aligné sur le `command` ci-dessus : les deux disent la même chose, donc une
+  # lecture du YAML rendu ne peut pas induire en erreur.
+  proxy:
+    enabled: true
+    mode: xforwarded
+    http:
+      enabled: true
+
+  # ── Garde-fous (CLAUDE.md règle 4) ─────────────────────────────────────────
+  # Ce sont déjà les défauts du sous-chart 7.1.9 ; on les ÉPINGLE pour qu'une
+  # montée de version qui changerait un défaut soit attrapée par
+  # `deploy/check-charts.sh` et non par l'admission du cluster.
+  rbac:
+    create: false          # sinon : Role → refusé (namespaceResourceBlacklist)
+    rules: []
+  networkPolicy:
+    enabled: false         # les NetworkPolicy sont posées par la plateforme hôte
+  secrets: {}              # sinon : Secret rendu par le chart → interdit
+  database: {}             # laissé vide : tout passe par extraEnv, donc aucun
+                           # Secret `-database` n'est créé par le sous-chart
+  serviceAccount:
+    create: true
+    allowReadPods: false   # `true` ferait créer un Role + RoleBinding
+    # Keycloak n'a RIEN à demander à l'API Kubernetes : son cache distribué
+    # découvre les membres par la BASE (`KC_CACHE_STACK=jdbc-ping`, émis par le
+    # sous-chart pour `cache.stack: default`), pas par KUBE_PING — donc aucune
+    # liste de pods, à une comme à deux répliques. (Ce commentaire disait le
+    # contraire, « jdbc-ping n'est pas activé », jusqu'au 2026-10-10 : faux depuis
+    # le sous-chart 7.x, relu dans le StatefulSet rendu.) Un jeton monté sans
+    # aucun Role permet quand même d'énumérer l'API (MULTI-TENANCY §6.4).
+    automountServiceAccountToken: false
+
+  # PodSecurity `restricted` : l'image Keycloak tourne en uid 1000 ; on complète
+  # ce que les défauts du sous-chart ne posent pas.
+  #
+  # ┌─ L'UID EST POSÉ AU NIVEAU DU POD, ET LES DÉFAUTS DU SOUS-CHART SONT RETIRÉS (2026-10-10) ──┐
+  # │ OpenShift (`restricted-v2`, registre F9.5) exige qu'aucun UID ni fsGroup ne soit fixé. Or  │
+  # │ le sous-chart pose `podSecurityContext.fsGroup: 1000` et `securityContext.runAsUser: 1000`  │
+  # │ par DÉFAUT, et une surcouche d'installateur ne peut PAS retirer une valeur par défaut d'un  │
+  # │ sous-chart : Helm 3.16 ré-applique le défaut du sous-chart après le `null` de l'utilisateur │
+  # │ (mesuré le 2026-10-10, par -f comme par --set). Seul le values.yaml de CE chart le peut —   │
+  # │ d'où les deux `null` ci-dessous, et l'uid reposé au niveau du POD, clé que le sous-chart ne │
+  # │ définit pas et qu'une surcouche peut donc retirer (values-openshift.example.yaml).          │
+  # │ Identité effective inchangée : uid 1000, GID primaire 0 (celui de l'utilisateur `keycloak`  │
+  # │ de l'image). `fsGroup` ne servait à rien : aucun PVC, les ConfigMaps montés sont en 0644.   │
+  # └─────────────────────────────────────────────────────────────────────────────────────────────┘
+  podSecurityContext:
+    fsGroup: null          # retire le défaut du sous-chart (voir l'encadré)
+    runAsUser: 1000
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    runAsUser: null        # retire le défaut du sous-chart : l'uid est posé au niveau du pod
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop: ["ALL"]
+
+  extraEnv: |
+    {{- $g := $.Values.global.graal }}
+    {{- $app := $g.existingSecret | default $g.appSecretsName }}
+    {{- $db := $g.database | default dict }}
+    {{- $ext := $db.external | default dict }}
+    {{- $externe := eq ($db.provider | default "zalando") "external" -}}
+    - name: KC_HOSTNAME
+      value: {{ $g.identityUrl }}
+    - name: KC_DB
+      value: postgres
+    {{- with $g.features }}
+    # Fonctionnalités Keycloak (liste séparée par des virgules), vide par défaut. Dev : l'échange de jeton
+    # externe -> interne de Choregos (deploy/keycloak/echange-choregos.sh). Changer cette valeur redémarre Keycloak.
+    - name: KC_FEATURES
+      value: {{ . | quote }}
+    {{- end }}
+    {{- if $externe }}
+    # Base FOURNIE par l'installateur (global.graal.database.external).
+    - name: KC_DB_URL
+      value: jdbc:postgresql://{{ required "keycloak: global.graal.database.external.host est requis quand database.provider vaut `external`." $ext.host }}:{{ $ext.port | default 5432 }}/{{ $g.postgresDatabase }}{{ with $ext.jdbcParams }}?{{ . }}{{ end }}
+    - name: KC_DB_USERNAME
+      valueFrom:
+        secretKeyRef:
+          name: {{ required "keycloak: global.graal.database.external.existingSecret est requis quand database.provider vaut `external` — le Secret (créé par vous) du rôle Keycloak." $ext.existingSecret }}
+          key: {{ $ext.usernameKey | default "username" }}
+    - name: KC_DB_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: {{ $ext.existingSecret }}
+          key: {{ $ext.passwordKey | default "password" }}
+    {{- else }}
+    - name: KC_DB_URL
+      value: jdbc:postgresql://{{ $g.postgresCluster }}:5432/{{ $g.postgresDatabase }}
+    # Identifiants GÉNÉRÉS par l'opérateur Zalando. Ni Infisical ni git n'en ont
+    # de copie : la rotation reste possible sans toucher au coffre.
+    - name: KC_DB_USERNAME
+      valueFrom:
+        secretKeyRef:
+          name: {{ $g.postgresUser }}.{{ $g.postgresCluster }}.credentials.postgresql.acid.zalan.do
+          key: username
+    - name: KC_DB_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: {{ $g.postgresUser }}.{{ $g.postgresCluster }}.credentials.postgresql.acid.zalan.do
+          key: password
+    {{- end }}
+    # (KC_HEALTH_ENABLED est déjà posé par le sous-chart via `health.enabled` :
+    # le redéclarer ici ferait une variable en double dans le podSpec.)
+    # ⚠️ LES MÊMES CLÉS QUE CELLES QUE LIT graal-api (backend/ENV.md) : le
+    # compte d'amorçage du realm `master` EST le compte de provisionnement du
+    # backend. Deux clés distinctes donneraient deux mots de passe dont un seul
+    # marche, et l'autre échouerait en 401 au premier `create-realm`.
+    - name: KC_BOOTSTRAP_ADMIN_USERNAME
+      valueFrom:
+        secretKeyRef:
+          name: {{ $app }}
+          key: KEYCLOAK_ADMIN_USERNAME
+    - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: {{ $app }}
+          key: KEYCLOAK_ADMIN_PASSWORD
+    # Substituées par Keycloak DANS le fichier de realm (placeholders ${VAR}),
+    # au moment de l'import. Aucune n'apparaît dans le YAML rendu.
+    - name: PLATFORM_ADMIN_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: {{ $app }}
+          key: PLATFORM_ADMIN_PASSWORD
+    - name: GRAAL_SEED_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: {{ $app }}
+          key: GRAAL_SEED_CLIENT_SECRET
+    - name: GRAAL_INTERNAL_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: {{ $app }}
+          key: GRAAL_INTERNAL_CLIENT_SECRET
+    - name: KEYCLOAK_FEDERATED_CLIENT_SECRET
+      valueFrom:
+        secretKeyRef:
+          name: {{ $app }}
+          key: KEYCLOAK_FEDERATED_CLIENT_SECRET
+    {{- $ts := $g.truststore | default dict }}
+    {{- if $ts.enabled }}
+    {{- $chemins := list }}
+    {{- if $ts.certificates }}
+    {{- range $k, $_ := $ts.certificates }}
+    {{- $chemins = append $chemins (printf "/opt/keycloak/truststores/%s" $k) }}
+    {{- end }}
+    {{- else }}
+    {{- range $ts.keys }}
+    {{- $chemins = append $chemins (printf "/opt/keycloak/truststores/%s" .) }}
+    {{- end }}
+    {{- end }}
+    {{- range $ts.additionalPaths }}
+    {{- $chemins = append $chemins . }}
+    {{- end }}
+    # Autorités supplémentaires (global.graal.truststore) : Keycloak y AJOUTE le magasin de la JVM, le CA du
+    # ServiceAccount s'il est monté et conf/truststores s'il n'est pas vide (templates/truststore.yaml).
+    - name: KC_TRUSTSTORE_PATHS
+      value: {{ join "," $chemins | quote }}
+    {{- end }}
+
+  # Empreinte du thème de connexion : Keycloak met ses thèmes en cache, un ConfigMap modifié sans
+  # redémarrage du pod ne change donc rien à la page. Cette annotation du pod change avec le thème,
+  # le StatefulSet redéploie. GÉNÉRÉE par web/tools/keycloak-theme/sync-to-chart.sh (vérifiée par
+  # --check, donc par deploy/check-charts.sh) : ne pas éditer à la main.
+  podAnnotations:
+    graal.systems/theme-sha: "5201ae7d80959e83"
+
+  extraVolumeMounts: |
+    - name: realm-import
+      mountPath: /opt/keycloak/data/import
+    # Thème de connexion « graal » (templates/theme-configmap.yaml). Le realm `admin` le
+    # référence (`loginTheme`), et graal-api le pose sur chaque realm tenant
+    # (GRAAL_KEYCLOAK_LOGIN_THEME). Un thème référencé mais absent laisse Keycloak sur son
+    # thème par défaut, sans erreur : c'est pour ça que check-charts.sh vérifie le montage.
+    - name: graal-theme
+      mountPath: /opt/keycloak/themes/graal/login
+      readOnly: true
+    {{- $krb := $.Values.global.graal.kerberos | default dict }}
+    {{- if $krb.enabled }}
+    # SSO SPNEGO (global.graal.kerberos) : la keytab de l'exploitant et le krb5.conf de la JVM.
+    - name: graal-kerberos-keytab
+      mountPath: /opt/keycloak/kerberos
+      readOnly: true
+    - name: graal-kerberos-krb5
+      mountPath: /etc/krb5.conf
+      subPath: krb5.conf
+      readOnly: true
+    {{- end }}
+    {{- $ts := $.Values.global.graal.truststore | default dict }}
+    {{- if $ts.enabled }}
+    # Autorités supplémentaires (global.graal.truststore) : un fichier par clé, cités par KC_TRUSTSTORE_PATHS.
+    - name: graal-truststore
+      mountPath: /opt/keycloak/truststores
+      readOnly: true
+    {{- end }}
+
+  extraVolumes: |
+    - name: realm-import
+      configMap:
+        name: graal-keycloak-realm-import
+    - name: graal-theme
+      configMap:
+        name: graal-keycloak-theme-graal
+        # Un fichier par entrée : la clé encode le sous-chemin (`__` pour `/`), `path` le rétablit.
+        # Liste tenue alignée sur web/tools/keycloak-theme/graal/login par sync-to-chart.sh --check.
+        items:
+          - key: theme.properties
+            path: theme.properties
+          - key: resources__css__graal.css
+            path: resources/css/graal.css
+          - key: resources__img__graal-logo.svg
+            path: resources/img/graal-logo.svg
+          - key: resources__img__graal-logo-graphite.svg
+            path: resources/img/graal-logo-graphite.svg
+          # Geist / Geist Mono (sous-ensemble latin, OFL-1.1) : en `binaryData`, voir theme-configmap.yaml.
+          - key: resources__fonts__geist-latin-wght-normal.woff2
+            path: resources/fonts/geist-latin-wght-normal.woff2
+          - key: resources__fonts__geist-mono-latin-wght-normal.woff2
+            path: resources/fonts/geist-mono-latin-wght-normal.woff2
+          - key: resources__fonts__LICENSE-OFL.txt
+            path: resources/fonts/LICENSE-OFL.txt
+          - key: messages__messages_fr.properties
+            path: messages/messages_fr.properties
+          - key: messages__messages_en.properties
+            path: messages/messages_en.properties
+    {{- $krb := $.Values.global.graal.kerberos | default dict }}
+    {{- if $krb.enabled }}
+    # SSO SPNEGO (global.graal.kerberos). 0440 : lisible par le GID 0 (GID primaire de l'uid 1000 de l'image,
+    # `fsGroup: null`) ou par le fsGroup que pose OpenShift ; jamais par les autres.
+    - name: graal-kerberos-keytab
+      secret:
+        secretName: {{ $krb.keytabSecretName }}
+        defaultMode: 0440
+        items:
+          - key: {{ $krb.keytabKey | default "http.keytab" }}
+            path: {{ $krb.keytabKey | default "http.keytab" }}
+    - name: graal-kerberos-krb5
+      configMap:
+        {{- if $krb.krb5ConfigMapName }}
+        name: {{ $krb.krb5ConfigMapName }}
+        items:
+          - key: {{ $krb.krb5ConfigMapKey | default "krb5.conf" }}
+            path: krb5.conf
+        {{- else }}
+        name: graal-keycloak-krb5
+        items:
+          - key: krb5.conf
+            path: krb5.conf
+        {{- end }}
+    {{- end }}
+    {{- $ts := $.Values.global.graal.truststore | default dict }}
+    {{- if $ts.enabled }}
+    # Autorités supplémentaires (global.graal.truststore) : des certificats publics, 0444 ; seules les clés citées
+    # sont projetées (d'un Secret TLS, `ca.crt` et jamais `tls.key`).
+    - name: graal-truststore
+      {{- if $ts.secretName }}
+      secret:
+        secretName: {{ $ts.secretName }}
+        defaultMode: 0444
+        items:
+          {{- range $ts.keys }}
+          - key: {{ . }}
+            path: {{ . }}
+          {{- end }}
+      {{- else }}
+      configMap:
+        name: {{ $ts.configMapName | default "graal-keycloak-truststore" }}
+        defaultMode: 0444
+        items:
+          {{- if $ts.configMapName }}
+          {{- range $ts.keys }}
+          - key: {{ . }}
+            path: {{ . }}
+          {{- end }}
+          {{- else }}
+          {{- range $k, $_ := $ts.certificates }}
+          - key: {{ $k }}
+            path: {{ $k }}
+          {{- end }}
+          {{- end }}
+      {{- end }}
+    {{- end }}
+
+  resources:
+    requests:
+      cpu: 300m
+      memory: 768Mi
+    limits:
+      cpu: "1"
+      memory: 1536Mi
+
+  # L'ingress est le VirtualServer de CE chart, pas celui du sous-chart.
+  ingress:
+    enabled: false
+
+  dbchecker:
+    enabled: false
+
+  serviceMonitor:
+    enabled: false

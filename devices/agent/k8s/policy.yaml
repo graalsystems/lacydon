@@ -1,0 +1,28 @@
+# Politique locale du site : ce que CE boîtier accepte d'exécuter (graal_edge_agent/policy.py).
+# Hors politique : ack `rejected`, raison nommée. Sans politique, TOUT run est refusé.
+# install.sh la pose UNE fois (absente seulement) : une politique modifiée sur le site survit aux
+# réinstallations. La modifier : k3s kubectl -n graal-edge edit configmap graal-edge-policy
+# (l'agent relit le fichier quand il change, sans redémarrage).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: graal-edge-policy
+  namespace: graal-edge
+  labels:
+    app.kubernetes.io/name: graal-edge-agent
+    app.kubernetes.io/part-of: graal
+data:
+  policy.yaml: |
+    # Images des runs : celles du projet public des runtimes de la plateforme, par digest (install.sh pose ses
+    # registres ; à la main, les nommer ici : une liste vide refuse tout run).
+    allowed_registries: []
+    allowed_types: [python, docker, bash, notebook]
+    require_digest: true
+    max_cpu: "2"
+    max_memory: 4Gi
+    max_timeout_s: 86400
+    default_cpu: 500m
+    default_memory: 512Mi
+    default_timeout_s: 3600
+    run_as_user: 10001
+    service_ingress_cidrs: []

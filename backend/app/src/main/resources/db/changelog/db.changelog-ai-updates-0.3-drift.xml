@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-ai-updates-0.3-drift.xml">
+
+    <!-- Le suivi de dérive (F7.5, ADR 0080) : les entrées journalisées d'un modèle servi. Le serving
+         (POST /endpoints/{id}/samples) les écrit ; GET /endpoints/{id}/drift les compare. -->
+    <changeSet author="graal" id="ai-drift-1-inference-sample">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="inference_sample"/>
+            </not>
+        </preConditions>
+        <createTable tableName="inference_sample">
+            <column name="id" type="VARCHAR(64)">
+                <constraints primaryKey="true" primaryKeyName="pk_inference_sample" nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="endpoint_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)"/>
+            <column name="ts" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="features" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="prediction" type="TEXT"/>
+        </createTable>
+        <createIndex tableName="inference_sample" indexName="ix_inference_sample_endpoint">
+            <column name="tenant_id"/>
+            <column name="endpoint_id"/>
+            <column name="ts"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

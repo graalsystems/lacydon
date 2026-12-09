@@ -1,0 +1,35 @@
+# Le namespace ou VIVENT les charges — c'est la que sont poses le compte de
+# service, le Role et la liaison.
+runNamespace: graal-run
+# Le namespace ou vit graal-api, le SEUL sujet de la liaison.
+platformNamespace: graal
+# Le compte de service que PORTENT les charges lancees. Son token n'est pas
+# monte : une charge n'a rien a demander a l'API.
+runnerServiceAccount: graal-runner
+# Le compte de service de graal-api, dans `platformNamespace`. C'est lui qui
+# recoit le droit de creer des charges — pas les charges elles-memes.
+apiServiceAccount: graal-api
+# Nom du Role.
+roleName: graal-scheduler
+# Mode KUBECONFIG (templates/kubeconfig-account.yaml) : creer le compte
+# `apiServiceAccount` et son Secret de jeton dans le namespace des runs, pour
+# qu'une infrastructure graal s'y connecte par kubeconfig au lieu de l'identite
+# de pod de graal-api. Exige `platformNamespace == runNamespace`. Eteint par
+# defaut : `graal-run` n'en a pas besoin (graal-api y agit avec son propre compte).
+kubeconfigAccount:
+  enabled: false
+# ENTREPOTS GERES (ADR 0100 de graal) : ajoute au Role `statefulsets` (get list watch
+# create patch delete) et `persistentvolumeclaims` (get list watch delete), pour que
+# graal-api deploie une base (StatefulSet + PVC) dans ce namespace. Eteint par defaut :
+# `graal-run` (partage, code d'utilisateur) ne doit jamais porter de base longue.
+managedDatabases: false
+# MOTEURS SQL DEDIES, ROTATION (ADR 0113 de graal, 2026-11-07) : ajoute au Role
+# `patch` sur `secrets`, pour que graal-api reecrive le Secret d'un moteur arrete a
+# son demarrage. Eteint par defaut : graal-api refuse `graal-run` comme cible d'un
+# moteur, et aucun moteur n'est prevu dans `graal-demo`.
+managedSqlEngines: false
+# ADOPTION EN GERE D'UN CLUSTER ZALANDO (decision du 2026-11-14, ADR 0119 de graal) :
+# ajoute au Role `get/list/watch/create/patch/delete` sur `postgresqls.acid.zalan.do`.
+# L'operateur fait le reste avec ses propres droits. Eteint par defaut : seul un
+# namespace d'infrastructure fiable du locataire porte des bases longues.
+managedZalandoClusters: false

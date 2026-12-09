@@ -1,0 +1,56 @@
+{{- if eq (include "graalKeycloak.ingressKind" .) "ingress" }}
+---
+# Ingress STANDARD de l'hôte d'identité — le profil « Kubernetes vanilla »
+# (INSTALL.md). Même hôte, même Service et même Secret TLS que le VirtualServer.
+#
+# Ce qui remplace le `server-snippets` du VirtualServer : seuls les préfixes de
+# `ingress.paths` sont routés. `/` exact n'a pas de règle et rend donc le 404 du
+# contrôleur, sans snippet — ingress-nginx refuse les snippets par défaut
+# (`allow-snippet-annotations: false` depuis 1.9), et les autres contrôleurs
+# n'en ont pas. Vérification : `curl -o /dev/null -w '%{http_code}' https://<hôte>/`
+# → 404.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: graal-keycloak-ingress
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graalKeycloak.labels" . | nindent 4 }}
+  {{- $a := dict }}
+  {{- if and .Values.ingress.tls.enabled .Values.ingress.tls.certManager.enabled }}
+  {{- if eq (.Values.ingress.tls.certManager.issuerKind | default "Issuer") "ClusterIssuer" }}
+  {{- $_ := set $a "cert-manager.io/cluster-issuer" .Values.tlsIssuer }}
+  {{- else }}
+  {{- $_ := set $a "cert-manager.io/issuer" .Values.tlsIssuer }}
+  {{- end }}
+  {{- end }}
+  {{- range $k, $v := .Values.ingress.annotations }}
+  {{- $_ := set $a $k (toString $v) }}
+  {{- end }}
+  {{- with $a }}
+  annotations:
+    {{- range $k, $v := . }}
+    {{ $k }}: {{ $v | quote }}
+    {{- end }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - hosts: [{{ .Values.hostname | quote }}]
+      secretName: {{ .Values.tlsSecretName }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.hostname | quote }}
+      http:
+        paths:
+          {{- range required "keycloak: ingress.paths ne peut pas être vide — l'hôte d'identité ne servirait rien." .Values.ingress.paths }}
+          - path: {{ . | quote }}
+            pathType: Prefix
+            backend:
+              # Service du sous-chart keycloakx (fullnameOverride graal-keycloak → <nom>-http).
+              service: { name: graal-keycloak-http, port: { number: 80 } }
+          {{- end }}
+{{- end }}

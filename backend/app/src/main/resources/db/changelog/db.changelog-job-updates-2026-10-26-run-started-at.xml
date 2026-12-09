@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-26-run-started-at.xml">
+
+    <!-- 2026-10-26 (facturation à l'usage) : run.started_at, le moment où le run a EFFECTIVEMENT démarré
+         (événement `started` : conteneur principal lancé sur Kubernetes, requête SQL partie, run du device en
+         marche). La durée facturée va de started_at à la fin : la file d'attente, le tirage de l'image et le
+         Pending ne sont plus facturés. Posée UNE fois (coalesce) par EventManager via transitionRun ; nulle =
+         aucun démarrage connu = 0 minute facturée.
+
+         Runs EN COURS au déploiement (non finis) : started_at est repris de leur événement `started` déjà
+         écrit dans s_system.event (le plus ancien) — c'est le même instant, pas une estimation. Un run en
+         cours sans événement `started` n'a pas démarré (prestart, Pending, ImagePullBackOff) : il reste nul.
+         On ne retient PAS `created` pour un run au statut `running` : `prestart` (Job créé, pod pas encore
+         planifié) pose déjà ce statut, ce serait facturer l'attente qu'on retire.
+         Colonne ADDITIVE ; rollback : la supprimer. -->
+    <changeSet author="graal" id="2026-10-26-run-started-at-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="run" columnName="started_at"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="run">
+            <column name="started_at" type="TIMESTAMPTZ">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <sql endDelimiter=";">
+            UPDATE ${database.defaultSchemaName}.run r
+               SET started_at = (SELECT min(e.at)
+                                   FROM ${database.defaultSchemaName}.event e
+                                  WHERE e.tenant_id = r.tenant_id
+                                    AND e.object_type = 'run'
+                                    AND e.object_id = r.id
+                                    AND lower(e.type) = 'started')
+             WHERE r.started_at IS NULL
+               AND r.finished_at IS NULL;
+        </sql>
+        <rollback>
+            <dropColumn tableName="run" columnName="started_at"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

@@ -1,0 +1,19 @@
+{
+  "query": "SELECT * FROM iceberg.t_autre_demo.secret_voisin WHERE false",
+  "columns": [
+    {
+      "name": "id",
+      "catalog": "iceberg",
+      "schema": "t_autre_demo",
+      "table": "secret_voisin",
+      "type": "integer"
+    },
+    {
+      "name": "valeur",
+      "catalog": "iceberg",
+      "schema": "t_autre_demo",
+      "table": "secret_voisin",
+      "type": "varchar"
+    }
+  ]
+}

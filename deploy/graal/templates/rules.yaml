@@ -1,0 +1,32 @@
+{{- if .Values.monitoring.rules.enabled }}
+{{- /*
+Les groupes d'alertes `graal-*`, rendus en UN objet (VMRule ou PrometheusRule).
+Source unique : deploy/graal/observability/rules.yaml, lue TELLE QUELLE par `.Files.Get`
+(ni `tpl` ni `fromYaml`) : les `{{ $labels.x }}` des annotations sont pour vmalert /
+Prometheus, pas pour Helm. Seule transformation : le sélecteur `namespace="graal"` suit
+`.Values.namespace`.
+Désactivé par défaut et dans le profil de l'exploitant : voir `monitoring.rules` dans values.yaml.
+*/}}
+{{- $kind := .Values.monitoring.rules.kind }}
+{{- $api := dict "VMRule" "operator.victoriametrics.com/v1beta1" "PrometheusRule" "monitoring.coreos.com/v1" }}
+{{- if not (hasKey $api $kind) }}
+{{-   fail (printf "graal: monitoring.rules.kind = %q ; attendu VMRule ou PrometheusRule." $kind) }}
+{{- end }}
+{{- $src := .Files.Get "observability/rules.yaml" }}
+{{- if not (contains "groups:" $src) }}
+{{-   fail "graal: deploy/graal/observability/rules.yaml est absent ou sans `groups:`." }}
+{{- end }}
+{{- $src = replace "namespace=\"graal\"" (printf "namespace=%q" .Values.namespace) $src }}
+apiVersion: {{ get $api $kind }}
+kind: {{ $kind }}
+metadata:
+  name: {{ include "graal.fullname" . }}-rules
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "observability") | nindent 4 }}
+    {{- with .Values.monitoring.rules.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- $src | nindent 2 }}
+{{- end }}

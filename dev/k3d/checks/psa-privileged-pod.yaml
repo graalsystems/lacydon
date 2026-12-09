@@ -1,0 +1,18 @@
+# Doit être REJETÉ par l'admission PodSecurity de graal-run (enforce=restricted).
+# ${CHECK_IMAGE} est substitué par dev/k3d/up.sh et dev/smoke/smoke.sh.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: psa-check-privileged
+  namespace: graal-run
+  labels:
+    app.kubernetes.io/part-of: graal
+    graal.systems/check: psa
+spec:
+  restartPolicy: Never
+  containers:
+    - name: check
+      image: ${CHECK_IMAGE}
+      command: ["sh", "-c", "echo 'ne doit jamais tourner'"]
+      securityContext:
+        privileged: true

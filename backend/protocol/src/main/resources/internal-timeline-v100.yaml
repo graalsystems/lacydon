@@ -1,0 +1,2707 @@
+openapi: 3.0.0
+info:
+  title: Timeline API
+  description: Timeline API
+  contact:
+    email: abc@layer.fr
+  license:
+    name: Proprietary
+  version: 0.0.1
+
+paths:
+  /activities:
+    get:
+      tags:
+        - activity
+      summary: Get all activities from timeline
+      description: Return timeline for specific resources.
+      operationId: get_activities_from_timeline
+      parameters:
+        - name: x-tenant
+          schema:
+            title: X-Tenant
+            type: string
+          in: header
+          required: true
+        - name: x-cursor
+          schema:
+            title: X-cursor
+            type: string
+          in: header
+          required: false
+        - name: resource_id
+          schema:
+            title: Resource Id
+            type: string
+          in: query
+          required: true
+        - name: resource_type
+          schema:
+            type: string
+          in: query
+          required: true
+        - name: activity_type
+          schema:
+            title: Activity type
+            type: string
+          in: query
+        - name: batch_size
+          schema:
+            title: Batch size
+            type: integer
+            default: 10
+          in: query
+          required: false
+        - name: aggregated
+          schema:
+            title: Aggregate timeline
+            type: boolean
+            default: false
+          in: query
+          required: false
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get Activities Activities Get
+                type: array
+                items:
+                  $ref: '#/components/schemas/Activity'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - activity
+      summary: Create a new activity
+      description: An user can create a new activity in the platform. Activities represent events or tasks that users can participate in. Each activity may have a name, description, date and time.
+      operationId: create_activity
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - in: header
+          name: X-User
+          schema:
+            type: string
+            format: string
+          required: true
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Activity'
+        required: true
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '201':
+          description: Activity Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Activity'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /activities/{activity_id}/reactions:
+    get:
+      tags:
+        - activity
+      summary: Get all user reactions for a given activity
+      description: For each activity (within a defined tenant), retrieve all the reaction information. This information is made up of the names of the reactions and the list of the users who have used the given reaction.
+      operationId: get_reactions_from_activity
+      parameters:
+        - name: x-tenant
+          schema:
+            title: X-Tenant
+            type: string
+          required: True
+          in: header
+        - name: activity_id
+          schema:
+            title: Activity ID
+            type: string
+          required: True
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                description: List of reactions along with the user list.
+                type: array
+                items:
+                  $ref: '#/components/schemas/Reaction'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - activity
+      summary: Insert the reaction of an user to a given activity
+      description: Insert a user's reaction to an activity. Each reaction increments the reaction counter and adds the user to the list of users who used that reaction.
+      operationId: create_reaction_for_activity
+      parameters:
+        - name: x-tenant
+          required: True
+          in: header
+          schema:
+            title: X-Tenant
+            type: string
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - name: activity_id
+          required: True
+          in: path
+          schema:
+            title: Activity ID
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Reaction'
+        required: true
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '201':
+          description: Reaction successfully inserted
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ReactionCount'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /activities/{activity_id}/reactions/{reaction_id}:
+    delete:
+      tags:
+        - activity
+      summary: Delete users' reactions for a given activity
+      description: Delete a user's reaction to an activity. Each reaction decrements (or deletes) the reaction counter and removes the user from the list of users who have used that reaction.
+      operationId: delete_reaction_from_activity
+      parameters:
+        - name: x-tenant
+          required: True
+          in: header
+          schema:
+            title: X-Tenant
+            type: string
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - name: activity_id
+          required: True
+          in: path
+          schema:
+            title: Activity ID
+            type: string
+        - name: reaction_id
+          required: True
+          in: path
+          schema:
+            title: Reaction ID
+            type: string
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '204':
+          description: Reaction successfully deleted
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+  /activities/{activity_id}/comments:
+    get:
+      tags:
+        - activity
+      summary: Get all the comments for a given activity
+      description: For each activity (within a defined tenant), retrieve all the comment information. This information is made up of the comments of the activity with the users who wrote the comments.
+      operationId: get_comments_from_activity
+      parameters:
+        - name: x-tenant
+          schema:
+            title: X-Tenant
+            type: string
+          required: True
+          in: header
+        - name: activity_id
+          schema:
+            title: Activity ID
+            type: string
+          required: True
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                description: List of comments along with the user list and other information.
+                type: array
+                items:
+                  $ref: '#/components/schemas/Comment'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - activity
+      summary: Insert a user comment for a given activity
+      description: Create a new comment for an activity.
+      operationId: create_comment_for_activity
+      parameters:
+        - name: x-tenant
+          schema:
+            title: X-Tenant
+            type: string
+          required: True
+          in: header
+        - name: x-user
+          schema:
+            title: X-User
+            type: string
+          required: True
+          in: header
+        - name: activity_id
+          schema:
+            title: Activity ID
+            type: string
+          required: True
+          in: path
+      requestBody:
+        required: True
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Comment'
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                description: Content of the comment activity
+                type: array
+                items:
+                  $ref: '#/components/schemas/CommentActivity'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+  /activities/{activity_id}/comments/{comment_id}:
+    put:
+      tags:
+        - activity
+      summary: Update the comment of an user for a given activity
+      description: Update an user's comment to an activity.
+      operationId: update_comment_for_activity
+      parameters:
+        - name: x-tenant
+          schema:
+            title: X-Tenant
+            type: string
+          required: True
+          in: header
+        - name: x-user
+          schema:
+            title: X-User
+            type: string
+          required: True
+          in: header
+        - name: activity_id
+          schema:
+            title: Activity ID
+            type: string
+          required: True
+          in: path
+        - name: comment_id
+          schema:
+            title: Comment ID
+            type: string
+          required: True
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                description: Content of the comment activity
+                type: array
+                items:
+                  $ref: '#/components/schemas/CommentActivity'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+        - activity
+      summary: Delete the comment of an user for a given activity
+      description: Delete an user's comment to an activity.
+      operationId: delete_comment_from_activity
+      parameters:
+        - name: x-tenant
+          schema:
+            title: X-Tenant
+            type: string
+          required: True
+          in: header
+        - name: x-user
+          schema:
+            title: X-User
+            type: string
+          required: True
+          in: header
+        - name: activity_id
+          schema:
+            title: Activity ID
+            type: string
+          required: True
+          in: path
+        - name: comment_id
+          schema:
+            title: Comment ID
+            type: string
+          required: True
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '204':
+          description: Comment successfully deleted
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /catalogs/{catalog_id}/followers:
+    get:
+      tags:
+        - follow
+      summary: Get Catalog Followers
+      description: Route to GET all users following a given catalog.
+      operationId: get_catalog_followers
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - in: header
+          name: X-User
+          schema:
+            type: string
+            format: string
+          required: true
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Catalog Id
+            type: string
+          name: catalog_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get Catalog Followers Catalogs  Catalog Id  Followers Get
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - follow
+      summary: Create Catalog Followers
+      description: Create a new follow relationship between a catalog and an user.
+      operationId: create_catalog_follower
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Catalog Id
+            type: string
+          name: catalog_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '200':
+          description: Already Exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /following/catalogs/{catalog_id}:
+    delete:
+      tags:
+        - follow
+      summary: Delete Following Catalog
+      description: Delete the follow relationship between a catalog and an user.
+      operationId: delete_following_catalog
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: Catalog Id
+            type: string
+          name: catalog_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /experiments/{experiment_id}/followers:
+    get:
+      tags:
+        - follow
+      summary: Get Experiment Followers
+      description: Route to GET all users following a given experiment.
+      operationId: get_experiment_followers
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - in: header
+          name: X-User
+          schema:
+            type: string
+            format: string
+          required: true
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Experiment Id
+            type: string
+          name: experiment_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get Catalog Followers Catalogs  Catalog Id  Followers Get
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - follow
+      summary: Create Experiment Followers
+      description: Create a new follow relationship between a experiment and an user.
+      operationId: create_experiment_follower
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Experiment Id
+            type: string
+          name: experiment_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '200':
+          description: Already Exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /following/experiments/{experiment_id}:
+    delete:
+      tags:
+        - follow
+      summary: Delete Following Experiment
+      description: Delete the follow relationship between a experiment and an user.
+      operationId: delete_following_experiment
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: Experiment Id
+            type: string
+          name: experiment_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /endpoints/{endpoint_id}/followers:
+    get:
+      tags:
+        - follow
+      summary: Get Endpoint Followers
+      description: Route to GET all users following a given endpoint.
+      operationId: get_endpoint_followers
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - in: header
+          name: X-User
+          schema:
+            type: string
+            format: string
+          required: true
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Endpoint Id
+            type: string
+          name: endpoint_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get Catalog Followers Catalogs  Catalog Id  Followers Get
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - follow
+      summary: Create Endpoint Followers
+      description: Create a new follow relationship between a endpoint and an user.
+      operationId: create_endpoint_follower
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Endpoint Id
+            type: string
+          name: endpoint_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '200':
+          description: Already Exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /following/endpoints/{endpoint_id}:
+    delete:
+      tags:
+        - follow
+      summary: Delete Following Endpoint
+      description: Delete the follow relationship between a endpoint and an user.
+      operationId: delete_following_endpoint
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: Endpoint Id
+            type: string
+          name: endpoint_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /databases/{database_id}/followers:
+    get:
+      tags:
+        - follow
+      summary: Get Database Followers
+      description: Route to GET all users following a given database.
+      operationId: get_database_followers
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - in: header
+          name: X-User
+          schema:
+            type: string
+            format: string
+          required: true
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Database Id
+            type: string
+          name: database_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get Database Followers Databases  Database Id  Followers Get
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - follow
+      summary: Create Database Followers
+      description: Create a new follow relationship between a database and an user.
+      operationId: create_database_follower
+      parameters:
+        - name: x-tenant
+          required: true
+          schema:
+            title: X-Tenant
+            type: string
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - name: database_id
+          required: true
+          schema:
+            title: Database Id
+            type: string
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '200':
+          description: Already Exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /following/databases/{database_id}:
+    delete:
+      tags:
+        - follow
+      summary: Delete Following Database
+      description: Delete the follow relationship between a database and an user.
+      operationId: delete_following_database
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: Database Id
+            type: string
+          name: database_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /jobs/{job_id}/followers:
+    get:
+      tags:
+        - follow
+      summary: Get Job Followers
+      description: Route to GET all users following a given job.
+      operationId: get_job_followers
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - in: header
+          name: X-User
+          schema:
+            type: string
+            format: string
+          required: true
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Job Id
+            type: string
+          name: job_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get Job Followers Jobs  Job Id  Followers Get
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - follow
+      summary: Create Job Followers
+      description: Create a new follow relationship between a job and an user.
+      operationId: create_job_follower
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Job Id
+            type: string
+          name: job_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '200':
+          description: Already Exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /following/jobs/{job_id}:
+    delete:
+      tags:
+        - follow
+      summary: Delete Following Job
+      description: Delete the follow relationship between a job and an user.
+      operationId: delete_following_job
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: Job Id
+            type: string
+          name: job_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /projects/{project_id}/followers:
+    get:
+      tags:
+        - follow
+      summary: Get Project Followers
+      description: Route to GET all users following a given project.
+      operationId: get_project_followers
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - in: header
+          name: X-User
+          schema:
+            type: string
+            format: string
+          required: true
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Project Id
+            type: string
+          name: project_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get Project Followers Projects  Project Id  Followers Get
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - follow
+      summary: Create Project Followers
+      description: Create a new follow relationship between a project and an user.
+      operationId: create_project_follower
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Project Id
+            type: string
+          name: project_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '200':
+          description: Already Exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /following/projects/{project_id}:
+    delete:
+      tags:
+        - follow
+      summary: Delete Following Project
+      description: Delete the follow relationship between a project and an user.
+      operationId: delete_following_project
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: Project Id
+            type: string
+          name: project_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /tables/{table_id}/followers:
+    get:
+      tags:
+        - follow
+      summary: Get Table Followers
+      description: Route to GET all users following a given table.
+      operationId: get_table_followers
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - in: header
+          name: X-User
+          schema:
+            type: string
+            format: string
+          required: true
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Table Id
+            type: string
+          name: table_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get Table Followers Tables  Table Id  Followers Get
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - follow
+      summary: Create Table Followers
+      description: Create a new follow relationship between a table and an user.
+      operationId: create_table_follower
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Table Id
+            type: string
+          name: table_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '200':
+          description: Already Exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /following/tables/{table_id}:
+    delete:
+      tags:
+        - follow
+      summary: Delete Following Table
+      description: Delete the follow relationship between a table and an user.
+      operationId: delete_following_table
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: Table Id
+            type: string
+          name: table_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /users/{user_id}/following:
+    get:
+      tags:
+        - follow
+      summary: Get User Following
+      description: Route to GET all users following a given user.
+      operationId: get_user_following
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - required: true
+          schema:
+            title: User Id
+            type: string
+          name: user_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get User Following Users  User Id  Following Get
+                type: array
+                items:
+                  $ref: '#/components/schemas/Resource'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /users/{user_id}/followers:
+    get:
+      tags:
+        - follow
+      summary: Get User Followers
+      description: Route to GET all followers of a given user.
+      operationId: get_user_followers
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - in: header
+          name: X-User
+          schema:
+            type: string
+            format: string
+          required: true
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: User Id
+            type: string
+          name: user_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get User Followers Users  User Id  Followers Get
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - follow
+      summary: Create User Followers
+      description: Create a new follow relationship between a two users.
+      operationId: create_user_follower
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: User Id
+            type: string
+          name: user_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '200':
+          description: Already Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /following/users/{user_id}:
+    delete:
+      tags:
+        - follow
+      summary: Delete Following User
+      description: Delete the follow relationship between two users.
+      operationId: delete_following_user
+      parameters:
+        - name: x-tenant
+          required: true
+          schema:
+            title: X-Tenant
+            type: string
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: User Id
+            type: string
+          name: user_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /workflows/{workflow_id}/followers:
+    get:
+      tags:
+        - follow
+      summary: Get Workflow Followers
+      description: Route to GET all users following a given workflow.
+      operationId: get_workflow_followers
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - in: header
+          name: X-User
+          schema:
+            type: string
+            format: string
+          required: true
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Workflow Id
+            type: string
+          name: workflow_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                title: Response Get Workflow Followers Workflows  Workflow Id  Followers Get
+                type: array
+                items:
+                  $ref: '#/components/schemas/User'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+        - follow
+      summary: Create Workflow Followers
+      description: Create a new follow relationship between a workflow and an user.
+      operationId: create_workflow_follower
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: X-Internal
+            type: boolean
+          name: x-internal
+          in: header
+        - required: true
+          schema:
+            title: Workflow Id
+            type: string
+          name: workflow_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '200':
+          description: Already Exists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Follow'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /following/workflows/{workflow_id}:
+    delete:
+      tags:
+        - follow
+      summary: Delete Following User
+      description: Delete the follow relationship between a workflow and a user.
+      operationId: delete_following_workflow
+      parameters:
+        - required: true
+          schema:
+            title: X-Tenant
+            type: string
+          name: x-tenant
+          in: header
+        - name: x-user
+          required: True
+          in: header
+          schema:
+            title: X-User
+            type: string
+        - required: true
+          schema:
+            title: Workflow Id
+            type: string
+          name: workflow_id
+          in: path
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy — a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+
+components:
+  schemas:
+    HTTPValidationError:
+      title: HTTPValidationError
+      type: object
+      properties:
+        detail:
+          title: Detail
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationError'
+    Follow:
+      title: Follow
+      type: object
+      properties:
+        tenant_id:
+          title: Tenant ID
+          type: string
+        resource:
+          title: Resource
+          $ref: '#/components/schemas/Resource'
+        follower:
+          $ref: '#/components/schemas/User'
+      description: Object Follow.
+    Job:
+      title: Job
+      allOf:
+        - $ref: '#/components/schemas/Resource'
+        - type: object
+          required:
+            - id
+          properties:
+            type:
+              title: Type
+              type: string
+              default: job
+            parent:
+              $ref: '#/components/schemas/Project'
+      description: Object Job.
+    Workflow:
+      title: Workflow
+      allOf:
+        - $ref: '#/components/schemas/Resource'
+        - type: object
+          required:
+            - id
+          properties:
+            type:
+              title: Type
+              type: string
+              default: workflow
+            parent:
+              $ref: '#/components/schemas/Project'
+      description: Object Workflow.
+    ExperimentActivity:
+      title: ExperimentActivity
+      allOf:
+        - $ref: '#/components/schemas/Activity'
+        - required:
+            - actor
+            - target
+            - verb
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: experiment
+            actor:
+              $ref: '#/components/schemas/User'
+            target:
+              $ref: '#/components/schemas/Experiment'
+            verb:
+              title: Verb
+              type: string
+    EndpointActivity:
+      title: EndpointActivity
+      allOf:
+        - $ref: '#/components/schemas/Activity'
+        - required:
+            - actor
+            - target
+            - verb
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: endpoint
+            actor:
+              $ref: '#/components/schemas/User'
+            target:
+              $ref: '#/components/schemas/Endpoint'
+            verb:
+              title: Verb
+              type: string
+    WorkflowActivity:
+      title: WorkflowActivity
+      allOf:
+        - $ref: '#/components/schemas/Activity'
+        - required:
+            - actor
+            - target
+            - verb
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: workflow
+            actor:
+              $ref: '#/components/schemas/User'
+            target:
+              $ref: '#/components/schemas/Workflow'
+            verb:
+              title: Verb
+              type: string
+      description: Object JobActivity.
+    JobActivity:
+      title: JobActivity
+      allOf:
+        - $ref: '#/components/schemas/Activity'
+        - required:
+            - actor
+            - target
+            - verb
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: job
+            actor:
+              $ref: '#/components/schemas/User'
+            target:
+              $ref: '#/components/schemas/Job'
+            verb:
+              title: Verb
+              type: string
+      description: Object JobActivity.
+    Experiment:
+      title: Experiment
+      allOf:
+        - $ref: '#/components/schemas/Resource'
+        - required:
+            - id
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: experiment
+            parent:
+              $ref: '#/components/schemas/Project'
+      description: Object Experiment.
+    Endpoint:
+      title: Endpoint
+      allOf:
+        - $ref: '#/components/schemas/Resource'
+        - required:
+            - id
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: endpoint
+            parent:
+              $ref: '#/components/schemas/Project'
+      description: Object Endpoint.
+    Project:
+      title: Project
+      allOf:
+        - $ref: '#/components/schemas/Resource'
+        - required:
+            - id
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: project
+      description: Object Project.
+    Activity:
+      title: Activity
+      type: object
+      discriminator:
+        propertyName: type
+        mapping:
+          job: '#/components/schemas/JobActivity'
+          project: '#/components/schemas/ProjectActivity'
+          user: '#/components/schemas/UserActivity'
+          workflow: '#/components/schemas/WorkflowActivity'
+          experiment: '#/components/schemas/ExperimentActivity'
+          endpoint: '#/components/schemas/EndpointActivity'
+      properties:
+        data:
+          title: Data
+          type: object
+        id:
+          title: Id
+          type: string
+          format: uuid
+        time:
+          type: string
+          format: "date-time"
+        reaction_count:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reaction'
+      description: Object Activity.
+    # catalog
+    Catalog:
+      title: Catalog
+      allOf:
+        - $ref: '#/components/schemas/Resource'
+        - required:
+            - id
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: catalog
+      description: Object Catalog.
+    CatalogActivity:
+      title: CatalogActivity
+      allOf:
+        - $ref: '#/components/schemas/Activity'
+        - required:
+            - actor
+            - target
+            - verb
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: catalog
+            actor:
+              $ref: '#/components/schemas/User'
+            target:
+              $ref: '#/components/schemas/Catalog'
+            verb:
+              title: Verb
+              type: string
+      description: Object CatalogActivity.
+    Comment:
+      title: Comment
+      type: object
+      properties:
+        comment:
+          title: Comment
+          type: string
+    CommentActivity:
+      title: CommentActivity
+      type: object
+      properties:
+        comment:
+          title: Comment
+          type: string
+        id:
+          title: Id
+          type: string
+          format: uuid
+        create_time:
+          title: Create Time
+          type: string
+          format: date-time
+        last_update:
+          title: Last Update
+          type: string
+          format: date-time
+        user_id:
+          title: User ID
+          type: string
+          format: uuid
+    # database
+    Database:
+      title: Database
+      allOf:
+        - $ref: '#/components/schemas/Resource'
+        - required:
+            - id
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: database
+      description: Object Database.
+    DatabaseActivity:
+      title: DatabaseActivity
+      allOf:
+        - $ref: '#/components/schemas/Activity'
+        - required:
+            - actor
+            - target
+            - verb
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: database
+            actor:
+              $ref: '#/components/schemas/User'
+            target:
+              $ref: '#/components/schemas/Database'
+            verb:
+              title: Verb
+              type: string
+      description: Object DatabaseActivity.
+    # reaction
+    Reaction:
+      title: Reaction
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          title: Id
+          type: string
+        count:
+          title: Count
+          type: integer
+        users:
+          title: Users
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+    ReactionCount:
+      title: ReactionCount
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          title: Id
+          type: string
+        count:
+          title: Count
+          type: integer
+    ProjectActivity:
+      title: ProjectActivity
+      allOf:
+        - $ref: '#/components/schemas/Activity'
+        - required:
+            - actor
+            - target
+            - verb
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: project
+            actor:
+              $ref: '#/components/schemas/User'
+            target:
+              $ref: '#/components/schemas/Project'
+            verb:
+              title: Verb
+              type: string
+      description: Object ProjectActivity.
+    Resource:
+      title: Resource
+      required:
+        - id
+      type: object
+      properties:
+        id:
+          title: Id
+          type: string
+    # table
+    Table:
+      title: Table
+      allOf:
+        - $ref: '#/components/schemas/Resource'
+        - required:
+            - id
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: table
+      description: Object Table.
+    TableActivity:
+      title: TableActivity
+      allOf:
+        - $ref: '#/components/schemas/Activity'
+        - required:
+            - actor
+            - target
+            - verb
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: table
+            actor:
+              $ref: '#/components/schemas/User'
+            target:
+              $ref: '#/components/schemas/Table'
+            verb:
+              title: Verb
+              type: string
+      description: Object TableActivity.
+    User:
+      title: User
+      allOf:
+        - $ref: '#/components/schemas/Resource'
+        - required:
+            - id
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: user
+      description: Object User.
+    UserActivity:
+      title: UserActivity
+      allOf:
+        - $ref: '#/components/schemas/Activity'
+        - required:
+            - actor
+            - target
+            - verb
+          type: object
+          properties:
+            type:
+              title: Type
+              type: string
+              default: user
+            actor:
+              $ref: '#/components/schemas/User'
+            target:
+              $ref: '#/components/schemas/Resource'
+            verb:
+              title: Verb
+              type: string
+      description: Object UserActivity.
+    ValidationError:
+      title: ValidationError
+      required:
+        - loc
+        - msg
+        - type
+      type: object
+      properties:
+        loc:
+          title: Location
+          type: array
+          items:
+            type: object
+        msg:
+          title: Message
+          type: string
+        type:
+          title: Error Type
+          type: string

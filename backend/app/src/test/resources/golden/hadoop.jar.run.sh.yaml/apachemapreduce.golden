@@ -1,0 +1,122 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: runkey-run-configmap
+  namespace: graal-run
+  labels:
+    tenant_id: energie-demo
+    project_id: project-id
+    job_id: job-id
+    run_id: run-id
+data:
+  run.sh: |-
+    #!/bin/bash
+    export HOME=/tmp/graal-home
+    mkdir -p "$HOME" /tmp/graal-tmp
+    cd /workspace
+    if [ -f /workspace/secrets/unseal.properties ]; then
+      COUNT=0
+      while IFS= read -r LINE || [ -n "$LINE" ]; do
+        # Une ligne sans signe egal (suite d'une valeur a saut de ligne) n'est pas une entree : sans ce garde-fou,
+        # elle devenait la variable NOM=NOM (la ligne entiere servait de nom ET de valeur).
+        case "$LINE" in *=*) ;; *) continue ;; esac
+        NAME=${LINE%%=*}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        export "$NAME=${LINE#*=}"
+        COUNT=$((COUNT + 1))
+      done < /workspace/secrets/unseal.properties
+      echo "$COUNT secret(s) du job exposé(s) en variables d'environnement"
+    fi
+    if [ -d /var/run/graal-connection-tokens ]; then
+      for GRAAL_TOKEN_FILE in /var/run/graal-connection-tokens/*; do
+        [ -f "$GRAAL_TOKEN_FILE" ] || continue
+        NAME=${GRAAL_TOKEN_FILE##*/}
+        case "$NAME" in ''|[0-9]*|*[!A-Za-z0-9_]*) continue ;; esac
+        IFS= read -r VALUE < "$GRAAL_TOKEN_FILE" || [ -n "$VALUE" ] || continue
+        export "$NAME=$VALUE"
+      done
+      unset GRAAL_TOKEN_FILE VALUE
+    fi
+    export HADOOP_CONF_DIR=/opt/hadoop/etc/hadoop
+    export HADOOP_LOG_DIR=/tmp/hadoop-log
+    export HADOOP_HEAPSIZE_MAX=5734m
+    export HADOOP_OPTS="-Djava.io.tmpdir=/tmp/graal-tmp -XX:ActiveProcessorCount=2"
+    mkdir -p /tmp/hadoop-log
+    export HADOOP_CLASSPATH="${HADOOP_CLASSPATH:+$HADOOP_CLASSPATH:}"'/workspace/lib/extra.jar'
+    GRAAL_RE_RUNNING='Running job: (job_[A-Za-z0-9_]+)'
+    GRAAL_RE_SUCCEEDED='Job (job_[A-Za-z0-9_]+) completed successfully'
+    GRAAL_RE_FAILED='Job (job_[A-Za-z0-9_]+) failed'
+    GRAAL_RE_COUNTERS='mapreduce\.Job: Counters: [0-9]+'
+    GRAAL_RE_COUNTER='^[[:space:]]+([A-Za-z0-9:() ]+)=([0-9]{1,18})[[:space:]]*$'
+    graal_hadoop_journal() {
+      local line name value key
+      GRAAL_JOBS=""
+      GRAAL_JOB_ID=""
+      GRAAL_JOB_STATE=""
+      GRAAL_JOB_COUNTERS=""
+      GRAAL_IN_COUNTERS=""
+      while IFS= read -r line || [ -n "$line" ]; do
+        printf '%s\n' "$line"
+        if [[ "$line" != [[:space:]]* ]]; then
+          GRAAL_IN_COUNTERS=""
+        fi
+        if [[ -n "$GRAAL_JOB_ID" && "$line" =~ $GRAAL_RE_COUNTERS ]]; then
+          GRAAL_IN_COUNTERS=1
+        elif [[ "$line" =~ $GRAAL_RE_RUNNING ]]; then
+          graal_hadoop_job_fin
+          GRAAL_JOB_ID=${BASH_REMATCH[1]}
+          GRAAL_JOB_STATE=running
+        elif [[ "$line" =~ $GRAAL_RE_SUCCEEDED ]]; then
+          GRAAL_JOB_ID=${BASH_REMATCH[1]}
+          GRAAL_JOB_STATE=succeeded
+        elif [[ "$line" =~ $GRAAL_RE_FAILED ]]; then
+          GRAAL_JOB_ID=${BASH_REMATCH[1]}
+          GRAAL_JOB_STATE=failed
+        elif [[ -n "$GRAAL_IN_COUNTERS" && "$line" =~ $GRAAL_RE_COUNTER ]]; then
+          name=${BASH_REMATCH[1]}
+          value=${BASH_REMATCH[2]}
+          case "$name" in
+            "Map input records") key=map_input_records ;;
+            "Map output records") key=map_output_records ;;
+            "Reduce input records") key=reduce_input_records ;;
+            "Reduce output records") key=reduce_output_records ;;
+            "Bytes Read") key=input_bytes ;;
+            "Bytes Written") key=output_bytes ;;
+            "S3A: Number of bytes read") key=s3a_bytes_read ;;
+            "S3A: Number of bytes written") key=s3a_bytes_written ;;
+            "FILE: Number of bytes read") key=file_bytes_read ;;
+            "FILE: Number of bytes written") key=file_bytes_written ;;
+            "CPU time spent (ms)") key=cpu_ms ;;
+            *) key="" ;;
+          esac
+          if [ -n "$key" ] && [[ ",$GRAAL_JOB_COUNTERS" != *",\"$key\":"* ]]; then
+            GRAAL_JOB_COUNTERS="${GRAAL_JOB_COUNTERS:+$GRAAL_JOB_COUNTERS,}\"$key\":$((10#$value))"
+          fi
+        fi
+      done
+      graal_hadoop_job_fin
+    }
+    graal_hadoop_job_fin() {
+      if [ -n "$GRAAL_JOB_ID" ]; then
+        GRAAL_JOBS="${GRAAL_JOBS:+$GRAAL_JOBS,}{\"id\":\"$GRAAL_JOB_ID\",\"state\":\"$GRAAL_JOB_STATE\",\"counters\":{$GRAAL_JOB_COUNTERS}}"
+      fi
+      GRAAL_JOB_ID=""
+      GRAAL_JOB_STATE=""
+      GRAAL_JOB_COUNTERS=""
+    }
+    shopt -s lastpipe
+    GRAAL_T0=$SECONDS
+    echo "Running (hadoop jar en local, 2 CPU, heap 5734m)..."
+    /opt/hadoop/bin/hadoop jar '/workspace/app/main.jar' \
+      'fr.example.Main' \
+      -D 'file.encoding=UTF-8' \
+      -D 'spring.profiles.active=prod' \
+      'arg0' \
+      'arg1' \
+      'run-arg0' \
+      2>&1 | graal_hadoop_journal
+    EXIT_CODE=${PIPESTATUS[0]}
+    echo "Exit with status $EXIT_CODE"
+    printf 'GRAAL_RUN_RESULTS {"exit_code":%d,"duration_s":%d,"jobs":[%s]}\n' "$EXIT_CODE" "$((SECONDS - GRAAL_T0))" "$GRAAL_JOBS"
+    exit $EXIT_CODE

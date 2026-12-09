@@ -1,0 +1,30 @@
+{{- if eq (include "graal.ingressKind" .) "virtualserver" }}
+{{- range $domain := .Values.customDomains }}
+---
+# DOMAINE PERSONNALISÉ d'un locataire (marque blanche, F9.11, 2026-10-11) : les mêmes
+# upstreams et routes que l'hôte applicatif (`graal.appVsUpstreamsRoutes`), sur l'hôte du
+# locataire. graal-api retrouve le locataire par `GET /api/v1/domains/<hôte>` et la console
+# s'y place ; le realm du locataire admet ce domaine comme redirection (PATCH /style).
+apiVersion: k8s.nginx.org/v1
+kind: VirtualServer
+metadata:
+  name: {{ include "graal.fullname" $ }}-domain-{{ include "graal.domainSlug" $domain.host }}
+  namespace: {{ $.Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" $ "component" "app") | nindent 4 }}
+spec:
+  host: {{ required "graal: customDomains[].host est requis" $domain.host | quote }}
+  {{- if $.Values.ingress.tls.enabled }}
+  tls:
+    secret: {{ include "graal.domainTlsSecret" (dict "ctx" $ "domain" $domain) }}
+    redirect:
+      enable: true
+      code: 301
+    {{- if and $.Values.ingress.tls.certManager.enabled (not $domain.tlsSecretName) }}
+    cert-manager:
+      issuer: {{ $.Values.tlsIssuer }}
+    {{- end }}
+  {{- end }}
+  {{- include "graal.appVsUpstreamsRoutes" $ | nindent 2 }}
+{{- end }}
+{{- end }}

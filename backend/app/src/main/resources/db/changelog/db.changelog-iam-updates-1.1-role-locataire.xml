@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.1-role-locataire.xml">
+
+    <!-- Isolation (2026-10-02) : un rôle « custom » créé par POST /roles n'avait pas de locataire —
+         visible de TOUS les locataires (GET /roles), et le DELETE visait l'id seul. Colonne nullable,
+         additive : NULL = rôle de la plateforme (les rôles livrés), sinon le locataire propriétaire.
+         Les rôles custom d'avant restent NULL (leur locataire n'est écrit nulle part). -->
+    <changeSet author="graal" id="iam-updates-1.1-role-tenant-id">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists schemaName="s_iam" tableName="role" columnName="tenant_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="role">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+</databaseChangeLog>

@@ -1,0 +1,53 @@
+[project]
+name = "graal-edge-agent"
+version = "0.1.0"
+description = "Agent edge de graal : écoute ses ordres sur MQTT 5, les vérifie et les exécute sur le k3s local (ADR 0085, protocole v1)."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "Apache-2.0"
+
+# Dépendances de RUNTIME, épinglées à la version exacte (relevées sur PyPI le 2026-10-19, chacune
+# publiée depuis plus de deux semaines). Le reste (outbox, état) est en bibliothèque standard
+# (sqlite3, urllib, json, gzip).
+#  - paho-mqtt : client MQTT 5 (WSS). 2.1.0 est la dernière 2.x ; `mqtt.GraalMqttClient` remplace
+#    une méthode interne pour le tunnel HTTP CONNECT : l'épinglage exact est VOULU (test de garde).
+#  - cryptography : ECDSA P-256, CSR PKCS#10.
+#  - kubernetes : client officiel (36.0.3, 2026-07-13 ; la 37.0.1 a dix jours).
+#  - PyYAML : lecture de edge-agent.yaml et policy.yaml (déjà tirée par kubernetes ; nommée parce
+#    qu'importée directement).
+dependencies = [
+    "paho-mqtt==2.1.0",
+    "cryptography==50.0.2",
+    "kubernetes==36.0.3",
+    "PyYAML==6.0.3",
+]
+
+[project.scripts]
+graal-edge-agent = "graal_edge_agent.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1,<10",
+    "ruff>=0.16.8,<0.17",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["graal_edge_agent"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]

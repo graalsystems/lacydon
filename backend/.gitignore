@@ -1,0 +1,16 @@
+# Le .gitignore racine ne couvre que /.mvn/wrapper/maven-wrapper.jar (motif relatif à la racine) :
+# le jar du wrapper, téléchargé au premier ./mvnw, ne doit pas être commité ici non plus.
+/.mvn/wrapper/maven-wrapper.jar
+
+# S0 : frontend-maven-plugin (profil `mjml` de notification/domain) télécharge node (~80 Mo)
+# et installe node_modules dans l'arbre des sources. Jamais commité.
+/notification/domain/node/
+/notification/domain/node_modules/
+
+# Le .gitignore racine ignore `kubeconfig*` (hygiène : un kubeconfig porte un jeton).
+# Celui-ci est un GABARIT FreeMarker, pas un kubeconfig : il ne contient aucune valeur, le
+# jeton et le CA sont lus à l'exécution dans le service account du pod.
+# Sans cette ré-inclusion, `git add backend/` l'avale en silence et
+# KubernetesJobSchedulerAdapter appelle un gabarit absent. (kubeconfig.yaml.ftl, que rien ne
+# rendait, a été retiré par le chantier C3 du 2026-09-27.)
+!/system/extensions/kubernetes-scheduler/src/main/resources/templates/kubeconfig.ftl

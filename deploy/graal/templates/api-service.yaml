@@ -1,0 +1,31 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "graal.fullname" . }}-api-svc
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "api") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: http
+      protocol: TCP
+      name: http
+    # L'actuator, pour un appel interne au cluster (smoke, preuve airgap). Les routes
+    # publiques (VirtualServer, Ingress) visent le port 80 et lui seul.
+    - port: {{ .Values.api.managementPort }}
+      targetPort: management
+      protocol: TCP
+      name: management
+    {{- if and .Values.edge.enabled (gt (int .Values.edge.hookPort) 0) }}
+    # Le hook du broker edge (ADR 0085), appelé par le pod du broker seul. Aucun VirtualServer
+    # ne vise ce port ; la CiliumNetworkPolicy de la plateforme hôte le réserve au broker.
+    - port: {{ .Values.edge.hookPort }}
+      targetPort: edge-hook
+      protocol: TCP
+      name: edge-hook
+    {{- end }}
+  selector:
+    {{- include "graal.selectorLabels" (dict "ctx" . "component" "api") | nindent 4 }}

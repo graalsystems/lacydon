@@ -1,0 +1,80 @@
+# Droits du scheduler de graal-api sur graal-run — et rien d'autre : pas de ClusterRole, pas de
+# création de namespace / ServiceAccount / RoleBinding (plan §2, « Scheduler »).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: graal-scheduler
+  namespace: graal-run
+  labels:
+    app.kubernetes.io/part-of: graal
+rules:
+  # MIROIR EXACT de platform/graal-runtime/templates/runtime-rbac.yaml (infra), aligné le
+  # 2026-10-02 : ce miroir accordait neuf droits de plus que l'infra (patch sur jobs et configmaps,
+  # create pods, list secrets, PVC, events.k8s.io…) — ce qui passait sur k3d cassait en dev et en
+  # prod (ex. : le ménage d'un run tué, en deletecollection, refusé partout sans qu'on le voie).
+  # Quand l'un change, l'autre suit (dev/CLAUDE.md, règle 4).
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "create", "delete"]
+  # Une NetworkPolicy PAR RUN (ADR 0019) : créée avant les pods du run, puis recréée possédée par
+  # son Job (ownerReference, le GC la supprime avec lui). Create et delete, SANS update ni patch —
+  # une policy de run ne change pas, elle naît et meurt avec lui (RunNetworkPolicies).
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  # ADR 0053 (2026-10-10) : l'usage CPU et mémoire des pods de graal-run, relevé par graal-api
+  # (ResourceUsageSampler) sur l'API de metrics-server. LECTURE seule. ⚠️ Le Role de l'infra
+  # (platform/graal-runtime/templates/runtime-rbac.yaml) doit gagner la même règle : sans elle, le
+  # relevé répond 403 sur dev et prod, le dit une fois au niveau WARN, et les séries restent vides.
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  # Miroir de deploy/install/graal-run-rbac.yaml (rattrapé le 2026-10-29 : sans ces deux règles,
+  # `POST /infrastructures` refusait le kubeconfig de ce banc en KUBECONFIG_INSUFFICIENT_RIGHTS et le
+  # smoke --with-run ne pouvait plus rien lancer). POST /infrastructures/{id}/check (graal#278) lit le
+  # ServiceAccount des pods de run, et lui seul.
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    resourceNames: ["graal-runner"]
+    verbs: ["get"]
+  # GET /capacity et GET /subscription-usage, lecture seule : quota et LimitRange du namespace de run.
+  - apiGroups: [""]
+    resources: ["resourcequotas", "limitranges"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: graal-scheduler
+  namespace: graal-run
+  labels:
+    app.kubernetes.io/part-of: graal
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: graal-scheduler
+subjects:
+  - kind: ServiceAccount
+    name: graal-api
+    namespace: graal

@@ -1,0 +1,26 @@
+# Grille SaaS de graal.systems (ADR 0089), proposée le 2026-10-26 : facturation À LA MINUTE.
+# La colonne qui fait foi est `price_per_minute` (€ HT par minute d'instance, démarrage effectif → fin). `amount` est le
+# prix MENSUEL que stocke s_billing.price = price_per_minute × 43 200 (CostManager divise par 43 200) : le calcul est exact.
+# Repère concurrentiel (prix publics Databricks lus le 2026-10-26, sources dans web/apps/site/src/pages/pricing.astro) :
+# General 0,066 €/vCPU·h contre 0,072 à 0,099 € (Jobs, DBU + VM, Paris) et 0,13 à 0,14 € (All-Purpose).
+product_type;product_reference;amount;currency;price_per_minute;note
+INSTANCE;Standard_Development_D0_v1;8.64;EUR;0.0002;0,25 vCPU / 512 Mo — Development 0,0008 €/vCPU-min
+INSTANCE;Standard_Development_D1_v1;17.28;EUR;0.0004;0,5 vCPU / 1 Go — Development 0,0008 €/vCPU-min
+INSTANCE;Standard_Development_D2_v1;34.56;EUR;0.0008;1 vCPU / 2 Go — Development 0,0008 €/vCPU-min
+INSTANCE;Standard_Compute_C0_v1;34.56;EUR;0.0008;1 vCPU / 2 Go — Compute 0,0008 €/vCPU-min
+INSTANCE;Standard_Compute_C1_v1;69.12;EUR;0.0016;2 vCPU / 4 Go — Compute 0,0008 €/vCPU-min
+INSTANCE;Standard_Compute_C2_v1;138.24;EUR;0.0032;4 vCPU / 4 Go — Compute 0,0008 €/vCPU-min
+INSTANCE;Standard_Compute_C3_v1;276.48;EUR;0.0064;8 vCPU / 16 Go — Compute 0,0008 €/vCPU-min
+INSTANCE;Standard_Compute_C4_v1;552.96;EUR;0.0128;16 vCPU / 32 Go — Compute 0,0008 €/vCPU-min
+INSTANCE;Standard_General_G0_v1;47.52;EUR;0.0011;1 vCPU / 4 Go — General 0,0011 €/vCPU-min
+INSTANCE;Standard_General_G1_v1;95.04;EUR;0.0022;2 vCPU / 8 Go — General 0,0011 €/vCPU-min
+INSTANCE;Standard_General_G2_v1;190.08;EUR;0.0044;4 vCPU / 16 Go — General 0,0011 €/vCPU-min
+INSTANCE;Standard_General_G3_v1;380.16;EUR;0.0088;8 vCPU / 32 Go — General 0,0011 €/vCPU-min
+INSTANCE;Standard_General_G4_v1;760.32;EUR;0.0176;16 vCPU / 64 Go — General 0,0011 €/vCPU-min
+INSTANCE;Standard_Memory_M0_v1;60.48;EUR;0.0014;1 vCPU / 8 Go — Memory 0,0014 €/vCPU-min
+INSTANCE;Standard_Memory_M1_v1;120.96;EUR;0.0028;2 vCPU / 16 Go — Memory 0,0014 €/vCPU-min
+INSTANCE;Standard_Memory_M2_v1;241.92;EUR;0.0056;4 vCPU / 32 Go — Memory 0,0014 €/vCPU-min
+INSTANCE;Standard_Memory_M3_v1;483.84;EUR;0.0112;8 vCPU / 64 Go — Memory 0,0014 €/vCPU-min
+INSTANCE;Standard_Memory_M4_v1;967.68;EUR;0.0224;16 vCPU / 128 Go — Memory 0,0014 €/vCPU-min
+INSTANCE;Standard_GPU_N1_v1;622.08;EUR;0.0144;4 vCPU / 16 Go / 1 GPU — General 0,0011 €/vCPU-min + 0,0100 €/GPU-min
+INSTANCE;Standard_GPU_N2_v1;1244.16;EUR;0.0288;8 vCPU / 32 Go / 2 GPU — General 0,0011 €/vCPU-min + 0,0100 €/GPU-min

@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.19-triggers.xml">
+
+    <!-- 2026-10-10 (`complet/orchestration`, registre F3.11, ADR 0046) : les déclencheurs sur
+         événement. Un déclencheur lance un run de job ou de workflow quand un événement arrive : fin
+         d'un autre run, arrivée d'un objet sous un préfixe d'un bucket du locataire, appel signé d'un
+         webhook. `trigger_event` est la mémoire des événements déjà vus : sa clé primaire
+         (trigger_id, event_key) est ce qui garantit qu'un événement ne lance qu'un run, même à deux
+         répliques. timestamptz d'emblée (ADR 0031). -->
+    <changeSet author="graal" id="updates-1.19-trigger-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="run_trigger"/>
+            </not>
+        </preConditions>
+        <!-- `run_trigger` et pas `trigger` : un mot réservé de SQL, à citer partout sinon. -->
+        <createTable tableName="run_trigger">
+            <column name="id" type="VARCHAR(255)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_run_trigger"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="project_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="enabled" type="BOOLEAN" defaultValueBoolean="true">
+                <constraints nullable="false"/>
+            </column>
+            <column name="type" type="VARCHAR(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="target_kind" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="target_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="infrastructure_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="device_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <!-- La source : un job ou un workflow (run_completed), un bucket et son préfixe (object_created). -->
+            <column name="source_kind" type="VARCHAR(16)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="source_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="statuses" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="prefix" type="VARCHAR(1024)">
+                <constraints nullable="true"/>
+            </column>
+            <!-- Le secret HMAC d'un webhook, SCELLÉ par le coffre du locataire (ADR 0015). -->
+            <column name="secret" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <!-- Un capteur de préfixe a pris sa ligne de base : les objets présents avant ne déclenchent rien. -->
+            <column name="baselined" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="owner" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_fired_at" type="TIMESTAMPTZ">
+                <constraints nullable="true"/>
+            </column>
+        </createTable>
+        <createIndex tableName="run_trigger" indexName="idx_run_trigger_project">
+            <column name="tenant_id"/>
+            <column name="project_id"/>
+        </createIndex>
+        <createIndex tableName="run_trigger" indexName="idx_run_trigger_source">
+            <column name="tenant_id"/>
+            <column name="type"/>
+            <column name="source_id"/>
+        </createIndex>
+        <createTable tableName="run_trigger_event">
+            <column name="trigger_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="event_key" type="VARCHAR(1200)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- fired, failed, baseline (objet présent à la création du capteur : vu, jamais lancé). -->
+            <column name="status" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="run_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="detail" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="run_trigger_event" columnNames="trigger_id, event_key" constraintName="pk_run_trigger_event"/>
+        <addForeignKeyConstraint baseTableName="run_trigger_event" baseColumnNames="trigger_id"
+                                 constraintName="fk_run_trigger_event_trigger" onDelete="CASCADE" onUpdate="RESTRICT"
+                                 referencedTableName="run_trigger" referencedColumnNames="id"/>
+        <createIndex tableName="run_trigger_event" indexName="idx_run_trigger_event_created">
+            <column name="trigger_id"/>
+            <column name="created"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

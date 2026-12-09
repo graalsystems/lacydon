@@ -1,0 +1,3 @@
+id;tenant_id;key;level;scope;name;description;sku;limit
+102;;devices.max;tenant;default;Max devices;Max devices in a single tenant;;5
+103;;enrollments.max;tenant;default;Max enrollments;Max enrollments in a single tenant;;5

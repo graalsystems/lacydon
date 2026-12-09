@@ -1,0 +1,3 @@
+# Oracles d'existence par la validation (RightBeforeValidationTest, 2026-10-05) : une écriture qui rend à une
+# utilisatrice SANS affectation un statut différent pour une ressource existante et pour une inexistante, sur une
+# ressource qu'elle ne peut pas lire. méthode chemin<TAB>variantes<TAB>pourquoi. Cette liste NE PEUT QUE BAISSER.

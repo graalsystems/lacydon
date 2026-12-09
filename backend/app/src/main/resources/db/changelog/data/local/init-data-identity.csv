@@ -1,0 +1,8 @@
+id;tenant_id;type;name;description;created;updated;metadata
+event-update;graal-admin;internal;im-test;tm test;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+0000-0000-0000-0001;graal-admin;internal;im-test;tm test;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+0000-0000-0000-0002;platform-demo-internal;internal;im-test;tm test;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+0000-0000-0000-0003;platform-bka-internal;internal;im-test;tm test;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+0000-0000-0000-0004;e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;internal;im-test;tm test;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+0000-0000-0000-0005;platform-issam-internal;internal;im-test;tm test;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'
+0000-0000-0000-0006;platform-arthur-internal;internal;im-test;tm test;2021-05-06T17:30:00;2021-05-06T17:30:00;'{}'

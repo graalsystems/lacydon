@@ -1,0 +1,29 @@
+# deploy/postgres — surcharge de RESTAURATION, chargée APRÈS values-<env>.yaml par
+# une release À PART (`graal-postgres-restore`). Elle n'est lue par AUCUNE
+# Application aujourd'hui : elle sert le jour d'un incident.
+# Mode d'emploi complet : docs/runbooks/restauration-postgres.md §3.
+#
+#   une Application (ou `helm install`) à part :
+#     valueFiles: [values-<env>.yaml, values-restauration.yaml]
+#     releaseName: graal-postgres-restore
+#
+# ⚠️ Un AUTRE cluster, jamais le cluster vivant : l'opérateur n'applique `clone:`
+# qu'à la création d'un cluster, et réécrire le CR vivant ne restaure rien.
+
+clusterName: graal-postgres-restore
+
+# Une instance : le clone sert à RELIRE ou à REPRENDRE, pas à tenir la charge
+# tant qu'il n'est pas promu. En prod, le namespace est à 8,00 CPU de limites
+# sur 8 (`deploy/check-quota.py`) : même à 500m, le clone ne passe pas
+# l'admission sans libérer de la place — le runbook dit laquelle.
+instances: 1
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { cpu: 500m, memory: 1536Mi }
+
+clone:
+  enabled: true
+  cluster: graal-postgres-cluster
+  # ⚠️ À RENSEIGNER au moment de l'incident : RFC 3339 AVEC décalage, en UTC,
+  # ex. "2026-10-02T09:41:00+00:00". Vide = le rendu échoue, à dessein.
+  timestamp: ""

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-l12-yarn-state.xml">
+
+    <!-- 2026-10-11, lot L12 (ADR 0054, phase 2) : l'état d'une application YARN en mode réparti (ordonnanceur
+         émulé du pont : contexte de soumission, NodeManagers enregistrés, demandes, conteneurs), pour qu'un
+         redémarrage du pont ne fasse pas échouer les applications en cours. Une ligne par application, créée par
+         graal-api à la soumission (locataire et run fixés là), mise à jour par le pont (jeton de l'application).
+         Table ADDITIVE ; rollback : la supprimer. -->
+    <changeSet author="graal" id="updates-l12-yarn-state-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="yarn_application_state"/>
+            </not>
+        </preConditions>
+        <createTable tableName="yarn_application_state">
+            <column name="application_id" type="VARCHAR(64)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_yarn_application_state"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="job_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="run_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="state" type="TEXT"/>
+            <column name="updated" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <rollback>
+            <dropTable tableName="yarn_application_state"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

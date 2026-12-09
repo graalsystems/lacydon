@@ -1,0 +1,207 @@
+{
+  "id": "harry-potter",
+  "tasks": [
+    {
+      "id": "characters",
+      "type": "read",
+      "params": {
+        "type": "file",
+        "object": {
+          "header": true,
+          "type": "csv",
+          "path": "/mnt/data/characters",
+          "separator": ";"
+        },
+        "connector": {
+          "type": "local"
+        },
+        "structure": [
+          {
+            "name": "character_id",
+            "type": "int32"
+          },
+          {
+            "name": "character_name",
+            "type": "str"
+          },
+          {
+            "name": "species",
+            "type": "str"
+          },
+          {
+            "name": "gender",
+            "type": "str"
+          },
+          {
+            "name": "house",
+            "type": "str"
+          },
+          {
+            "name": "patronus",
+            "type": "str"
+          },
+          {
+            "name": "wand_wood",
+            "type": "str"
+          },
+          {
+            "name": "wand_core",
+            "type": "str"
+          }
+        ]
+      }
+    },
+    {
+      "id": "dialogue",
+      "type": "read",
+      "params": {
+        "type": "file",
+        "object": {
+          "header": true,
+          "type": "csv",
+          "path": "/mnt/data/dialogue",
+          "separator": ";"
+        },
+        "connector": {
+          "type": "local"
+        },
+        "structure": [
+          {
+            "name": "dialogue_id",
+            "type": "int32"
+          },
+          {
+            "name": "chapter_id",
+            "type": "int32"
+          },
+          {
+            "name": "place_id",
+            "type": "int32"
+          },
+          {
+            "name": "character_id",
+            "type": "int32"
+          },
+          {
+            "name": "dialogue",
+            "type": "str"
+          }
+        ]
+      }
+    },
+    {
+      "id": "places",
+      "type": "read",
+      "params": {
+        "type": "file",
+        "object": {
+          "header": true,
+          "type": "csv",
+          "path": "/mnt/data/places",
+          "separator": ";"
+        },
+        "connector": {
+          "type": "local"
+        },
+        "structure": [
+          {
+            "name": "place_id",
+            "type": "int32"
+          },
+          {
+            "name": "place_name",
+            "type": "str"
+          },
+          {
+            "name": "place_category",
+            "type": "str"
+          }
+        ]
+      }
+    },
+    {
+      "id": "char_dial",
+      "type": "join",
+      "dependency": [
+        "characters",
+        "dialogue"
+      ],
+      "params": {
+        "join_type": "left",
+        "columns":[
+          {
+            "left": "character_id",
+            "right":  "character_id"
+          }
+        ]
+      }
+    },
+    {
+      "id": "harry_potter",
+      "type": "join",
+      "dependency": [
+        "char_dial",
+        "places"
+      ],
+      "params": {
+        "join_type": "left",
+        "columns":[
+          {
+            "left": "place_id",
+            "right":  "place_id"
+          }
+        ]
+      }
+    },
+    {
+      "id": "find_character",
+      "type": "filter",
+      "dependency": ["harry_potter"],
+      "params": {
+        "type": "and",
+        "conditions": [
+          {
+            "type": "equal",
+            "left": "place_category",
+            "right": "Diagon Alley"
+          },
+          {
+            "type": "equal",
+            "left": "wand_wood",
+            "right": "Vine"
+          },
+          {
+            "type": "equal",
+            "left": "place_name",
+            "right": "Flourish & Blotts"
+          }
+        ]
+      }
+    },
+    {
+      "id": "drop_ids",
+      "type": "drop",
+      "dependency": ["find_character"],
+      "params": {
+        "columns": ["character_id", "chapter_id", "place_id", "dialogue_id"]
+      }
+    },
+    {
+      "id": "export",
+      "type": "write",
+      "dependency": ["drop_ids"],
+      "params": {
+        "type": "file",
+        "object": {
+          "header": true,
+          "index": false,
+          "type": "csv",
+          "path": "/mnt/result/data"
+        },
+        "connector": {
+          "type": "local"
+        }
+      }
+    }
+  ]
+}

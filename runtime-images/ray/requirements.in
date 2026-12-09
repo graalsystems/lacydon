@@ -1,0 +1,11 @@
+# Entrées directes de l'image ray (§3.8) : ray[default] = tableau de bord + API de jobs.
+# Verrou complet avec sha256 : requirements.lock (commande en tête du verrou).
+ray[default]==2.58.0
+
+# Ajout du 2026-10-19 (lot 0 du catalogue, volet moteurs) : le catalogue Iceberg `graal` par le NOM des
+# tables — module `graal` écrit dans le run (graal.read_table, graal.write_table) et
+# `graal.load_table("t").scan().to_ray()` (pyiceberg, lecture distribuée par Ray Data si ray[data]).
+# Même version que les images python, spark-py et dask, et même correctif de la signature distante
+# (patch_pyiceberg_signer.py, prouvé au build). sql-sqlite : le catalogue local du smoke seulement.
+pyiceberg[pyarrow,pandas,s3fs,sql-sqlite]==0.12.0
+sqlalchemy==2.1.1

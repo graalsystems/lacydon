@@ -1,0 +1,269 @@
+identifiant;tri;etablissement;type_poste;nombre_ordinateurs;position
+1;1;Aimé Césaire;Catalogue;3;48.8320357, 2.310555
+1;2;Aimé Césaire;Poste Adulte;8;48.8320357, 2.310555
+1;3;Aimé Césaire;Poste de passage Adulte;3;48.8320357, 2.310555
+1;4;Aimé Césaire;Poste Jeunesse;4;48.8320357, 2.310555
+2;5;Amélie;Catalogue;2;48.8580602, 2.3089956
+2;6;Amélie;Poste Adulte;3;48.8580602, 2.3089956
+2;7;Amélie;Poste Adulte et Jeunesse;2;48.8580602, 2.3089956
+2;8;Amélie;Poste de passage Adulte;2;48.8580602, 2.3089956
+2;9;Amélie;Poste de passage Jeunesse;1;48.8580602, 2.3089956
+3;10;André Malraux;Catalogue;7;48.8478671, 2.3275429
+3;11;André Malraux;Poste Adulte;13;48.8478671, 2.3275429
+3;12;André Malraux;Poste de passage Adulte;2;48.8478671, 2.3275429
+3;13;André Malraux;Poste Jeunesse;4;48.8478671, 2.3275429
+4;14;Andrée Chedid;Catalogue;7;48.849937, 2.2864279
+4;15;Andrée Chedid;Poste Adulte;15;48.849937, 2.2864279
+4;16;Andrée Chedid;Poste de passage Adulte;4;48.849937, 2.2864279
+4;17;Andrée Chedid;Poste de passage Jeunesse;2;48.849937, 2.2864279
+4;18;Andrée Chedid;Poste Jeunesse;3;48.849937, 2.2864279
+5;19;Archives de Paris;Catalogue;4;48.8779551, 2.4057527
+6;20;Arthur Rimbaud;Catalogue;2;48.8561772, 2.3556453
+6;21;Arthur Rimbaud;Poste Adulte et Jeunesse;4;48.8561772, 2.3556453
+6;22;Arthur Rimbaud;Poste de passage Adulte;3;48.8561772, 2.3556453
+7;23;Assia Djebar;Catalogue;1;48.8492765, 2.412011600000028
+7;24;Assia Djebar;Poste Adulte;10;48.8492765, 2.412011600000028
+7;25;Assia Djebar;Poste animation;1;48.8492765, 2.412011600000028
+7;26;Assia Djebar;Poste de passage Adulte;2;48.8492765, 2.412011600000028
+7;27;Assia Djebar;Poste Jeunesse;4;48.8492765, 2.412011600000028
+8;28;Batignolles;Catalogue;2;48.8844441, 2.3219036
+8;29;Batignolles;Poste Adulte;3;48.8844441, 2.3219036
+8;30;Batignolles;Poste animation;1;48.8844441, 2.3219036
+8;31;Batignolles;Poste de passage Adulte;1;48.8844441, 2.3219036
+9;32;Benjamin Rabier;Catalogue;1;48.8873166, 2.3724595
+9;33;Benjamin Rabier;Poste animation;2;48.8873166, 2.3724595
+9;34;Benjamin Rabier;Poste de passage Adulte;1;48.8873166, 2.3724595
+9;35;Benjamin Rabier;Poste Jeunesse;4;48.8873166, 2.3724595
+10;36;Bibliothèque de la Maison de Balzac;Catalogue;1;48.8551734, 2.2807446000000002
+10;37;Bibliothèque de la Maison de Balzac;Poste chercheur;1;48.8551734, 2.2807446000000002
+11;38;Bibliothèque de la maison du jardinage;Catalogue;1;48.83620510000001, 2.382564900000034
+12;39;Bibliothèque de la Maison Paris Nature;Catalogue;1;48.830384, 2.450027699999964
+12;40;Bibliothèque de la Maison Paris Nature;Poste chercheur;1;48.830384, 2.450027699999964
+13;41;Bibliothèque de l'Ecole du Breuil;Catalogue;1;48.8235741, 2.4572662
+14;42;Bibliothèque de l'Ecole Estienne;Poste chercheur;2;48.8307728, 2.3524239
+15;43;Bibliothèque de l'hôtel de Ville;Catalogue;3;48.8558463, 2.3531895
+15;44;Bibliothèque de l'hôtel de Ville;Poste chercheur;11;48.8558463, 2.3531895
+16;45;Bibliothèque du Cinéma - François Truffaut;Catalogue;5;48.8623059, 2.3436367
+16;46;Bibliothèque du Cinéma - François Truffaut;Poste chercheur;6;48.8623059, 2.3436367
+16;47;Bibliothèque du Cinéma - François Truffaut;Poste chercheur DVD;12;48.8623059, 2.3436367
+17;48;Bibliothèque du Tourisme et des Voyages;Catalogue;1;48.8618192, 2.2847432
+17;49;Bibliothèque du Tourisme et des Voyages;Poste chercheur;2;48.8618192, 2.2847432
+18;50;Bibliothèque Forney;Catalogue;8;48.8534255, 2.3591918
+18;51;Bibliothèque Forney;Poste chercheur;6;48.8534255, 2.3591918
+19;52;Bibliothèque historique de la Ville de Paris;Catalogue;5;48.8571172, 2.3617132
+19;53;Bibliothèque historique de la Ville de Paris;Poste chercheur;10;48.8571172, 2.3617132
+19;54;Bibliothèque historique de la Ville de Paris;Poste de passage Adulte;1;48.8571172, 2.3617132
+20;55;Bibliothèque Marguerite Durand;Catalogue;6;48.8268092, 2.3663928
+20;56;Bibliothèque Marguerite Durand;Poste chercheur;3;48.8268092, 2.3663928
+21;57;BILIPO;Catalogue;1;48.8465258, 2.3513354
+21;58;BILIPO;Poste chercheur;3;48.8465258, 2.3513354
+22;59;Buffon;Catalogue;5;48.8419904, 2.3591175
+22;60;Buffon;Poste Adulte;9;48.8419904, 2.3591175
+22;61;Buffon;Poste de passage Adulte;3;48.8419904, 2.3591175
+22;62;Buffon;Poste Jeunesse;3;48.8419904, 2.3591175
+23;63;Canopée;Catalogue;2;48.862069, 2.346907
+23;64;Canopée;Poste Adulte et Jeunesse;8;48.862069, 2.346907
+23;65;Canopée;Poste de passage Adulte;2;48.862069, 2.346907
+23;66;Canopée;Poste Jeunesse;2;48.862069, 2.346907
+24;67;Centre de Documentation sur les métiers du Livre;Catalogue;2;48.8419904, 2.3591175
+24;68;Centre de Documentation sur les métiers du Livre;Poste chercheur;2;48.8419904, 2.3591175
+25;69;Chaptal;Catalogue;3;48.8811111, 2.3323039
+25;70;Chaptal;Poste Adulte et Jeunesse;16;48.8811111, 2.3323039
+25;71;Chaptal;Poste de passage Adulte;2;48.8811111, 2.3323039
+25;72;Chaptal;Poste de passage Jeunesse;1;48.8811111, 2.3323039
+26;73;Charlotte Delbo;Catalogue;2;48.8665015, 2.3404242
+26;74;Charlotte Delbo;Poste Adulte;5;48.8665015, 2.3404242
+26;75;Charlotte Delbo;Poste de passage Adulte;1;48.8665015, 2.3404242
+27;76;Claude Lévi-Strauss;Catalogue;3;48.8873166, 2.3724595
+27;77;Claude Lévi-Strauss;Poste Adulte;6;48.8873166, 2.3724595
+27;78;Claude Lévi-Strauss;Poste animation;1;48.8873166, 2.3724595
+27;79;Claude Lévi-Strauss;Poste animation Adulte;4;48.8873166, 2.3724595
+28;80;Colette Vivier;Catalogue;1;48.8897366, 2.3197217
+28;81;Colette Vivier;Poste Adulte et Jeunesse;6;48.8897366, 2.3197217
+28;82;Colette Vivier;Poste de passage Jeunesse;1;48.8897366, 2.3197217
+29;83;Courcelles;Catalogue;1;48.8778252, 2.3029806
+29;84;Courcelles;Poste Adulte et Jeunesse;2;48.8778252, 2.3029806
+29;85;Courcelles;Poste de passage Jeunesse;1;48.8778252, 2.3029806
+30;86;Couronnes;Catalogue;2;48.8718064, 2.3893098999999998
+30;87;Couronnes;Poste Adulte;7;48.8718064, 2.3893098999999998
+30;88;Couronnes;Poste de passage Adulte;2;48.8718064, 2.3893098999999998
+30;89;Couronnes;Poste Jeunesse;2;48.8718064, 2.3893098999999998
+31;90;Crimée;Catalogue;1;48.8848913, 2.3830431
+31;91;Crimée;Poste Adulte;2;48.8848913, 2.3830431
+31;92;Crimée;Poste de passage Adulte;1;48.8848913, 2.3830431
+31;93;Crimée;Poste Jeunesse;4;48.8848913, 2.3830431
+32;94;Diderot;Catalogue;2;48.8459745, 2.3777229
+32;95;Diderot;Poste Jeunesse;2;48.8459745, 2.3777229
+33;96;Drouot;Catalogue;1;48.8733839, 2.3404653
+33;97;Drouot;Poste Adulte;4;48.8733839, 2.3404653
+33;98;Drouot;Poste de passage Adulte;1;48.8733839, 2.3404653
+34;99;Edmond Rostand;Catalogue;5;48.8883086, 2.3027261
+34;100;Edmond Rostand;Poste Adulte;10;48.8883086, 2.3027261
+34;101;Edmond Rostand;Poste animation;3;48.8883086, 2.3027261
+34;102;Edmond Rostand;Poste de passage Adulte;4;48.8883086, 2.3027261
+34;103;Edmond Rostand;Poste Jeunesse;4;48.8883086, 2.3027261
+35;104;Europe;Poste Adulte;5;48.8775273073, 2.31749791213
+35;105;Europe;Poste de passage Adulte;1;48.8775273073, 2.31749791213
+36;106;Faidherbe;Catalogue;2;48.8515962, 2.3839448
+36;107;Faidherbe;Poste Adulte;7;48.8515962, 2.3839448
+36;108;Faidherbe;Poste animation;1;48.8515962, 2.3839448
+36;109;Faidherbe;Poste de passage Adulte;4;48.8515962, 2.3839448
+37;110;Fessart;Catalogue;2;48.8762706, 2.3881083
+37;111;Fessart;Poste Adulte;2;48.8762706, 2.3881083
+37;112;Fessart;Poste de passage Adulte;1;48.8762706, 2.3881083
+37;113;Fessart;Poste Jeunesse;1;48.8762706, 2.3881083
+38;114;François Villon;Catalogue;4;48.8772091, 2.3708098
+38;115;François Villon;Poste Adulte;5;48.8772091, 2.3708098
+38;116;François Villon;Poste de passage Adulte;5;48.8772091, 2.3708098
+38;117;François Villon;Poste Jeunesse;4;48.8772091, 2.3708098
+39;118;Françoise Sagan;Catalogue;5;48.875818, 2.353533
+39;119;Françoise Sagan;Poste Adulte;24;48.875818, 2.353533
+39;120;Françoise Sagan;Poste animation;8;48.875818, 2.353533
+39;121;Françoise Sagan;Poste de passage Adulte;3;48.875818, 2.353533
+39;122;Françoise Sagan;Poste Jeunesse;5;48.875818, 2.353533
+40;123;Georges Brassens;Catalogue;3;48.8350219, 2.3268861
+40;124;Georges Brassens;Poste Adulte;6;48.8350219, 2.3268861
+40;125;Georges Brassens;Poste de passage Adulte;2;48.8350219, 2.3268861
+40;126;Georges Brassens;Poste de passage Jeunesse;1;48.8350219, 2.3268861
+40;127;Georges Brassens;Poste Jeunesse;3;48.8350219, 2.3268861
+41;128;Germaine Tillion;Catalogue;8;48.8618192, 2.2847432
+41;129;Germaine Tillion;Poste Adulte;10;48.8618192, 2.2847432
+41;130;Germaine Tillion;Poste de passage Adulte;5;48.8618192, 2.2847432
+41;131;Germaine Tillion;Poste de passage Jeunesse;1;48.8618192, 2.2847432
+41;132;Germaine Tillion;Poste Jeunesse;4;48.8618192, 2.2847432
+42;133;Glacière;Catalogue;3;48.8311087, 2.3442413
+42;134;Glacière;Poste Adulte;4;48.8311087, 2.3442413
+42;135;Glacière;Poste de passage Adulte;1;48.8311087, 2.3442413
+42;136;Glacière;Poste Jeunesse;2;48.8311087, 2.3442413
+43;137;Goutte d'or;Catalogue;4;48.8841895, 2.3541593
+43;138;Goutte d'or;Poste Adulte;8;48.8841895, 2.3541593
+43;139;Goutte d'or;Poste de passage Adulte;2;48.8841895, 2.3541593
+43;140;Goutte d'or;Poste Jeunesse;4;48.8841895, 2.3541593
+44;141;Gutenberg;Catalogue;2;48.8402996, 2.278541
+44;142;Gutenberg;Poste Adulte;1;48.8402996, 2.278541
+44;143;Gutenberg;Poste de passage Jeunesse;3;48.8402996, 2.278541
+44;144;Gutenberg;Poste Jeunesse;2;48.8402996, 2.278541
+45;145;Hélène Berr;Catalogue;10;48.8425318, 2.3974589
+45;146;Hélène Berr;Poste Adulte;13;48.8425318, 2.3974589
+45;147;Hélène Berr;Poste de passage Adulte;4;48.8425318, 2.3974589
+45;148;Hélène Berr;Poste de passage Jeunesse;1;48.8425318, 2.3974589
+45;149;Hélène Berr;Poste Jeunesse;4;48.8425318, 2.3974589
+46;150;Hergé;Catalogue;2;48.8848773, 2.3674171
+46;151;Hergé;Poste Adulte;5;48.8848773, 2.3674171
+46;152;Hergé;Poste de passage Adulte;4;48.8848773, 2.3674171
+46;153;Hergé;Poste Jeunesse;5;48.8848773, 2.3674171
+47;154;Italie;Catalogue;6;48.8308705, 2.3569681
+47;155;Italie;Poste Adulte;6;48.8308705, 2.3569681
+47;156;Italie;Poste de passage Adulte;2;48.8308705, 2.3569681
+47;157;Italie;Poste de passage Jeunesse;1;48.8308705, 2.3569681
+47;158;Italie;Poste Jeunesse;3;48.8308705, 2.3569681
+48;159;Jacqueline de Romilly;Catalogue;2;48.8993441, 2.3361773
+48;160;Jacqueline de Romilly;Poste Adulte;4;48.8993441, 2.3361773
+48;161;Jacqueline de Romilly;Poste Adulte et Jeunesse;2;48.8993441, 2.3361773
+48;162;Jacqueline de Romilly;Poste animation;6;48.8993441, 2.3361773
+48;163;Jacqueline de Romilly;Poste de passage Adulte;4;48.8993441, 2.3361773
+48;164;Jacqueline de Romilly;Poste Jeunesse;3;48.8993441, 2.3361773
+49;165;Jean-Pierre Melville;Catalogue;5;48.8268092, 2.3663928
+49;166;Jean-Pierre Melville;Poste Adulte;8;48.8268092, 2.3663928
+49;167;Jean-Pierre Melville;Poste animation;4;48.8268092, 2.3663928
+49;168;Jean-Pierre Melville;Poste de passage Adulte;6;48.8268092, 2.3663928
+49;169;Jean-Pierre Melville;Poste Jeunesse;5;48.8268092, 2.3663928
+50;170;Lancry;Catalogue;2;48.8719649, 2.3626033
+50;171;Lancry;Poste Adulte;3;48.8719649, 2.3626033
+50;172;Lancry;Poste de passage Adulte;1;48.8719649, 2.3626033
+50;173;Lancry;Poste Jeunesse;1;48.8719649, 2.3626033
+51;174;L'Heure Joyeuse;Catalogue;1;48.8521289, 2.3452233
+51;175;L'Heure Joyeuse;Poste Adulte;4;48.8521289, 2.3452233
+51;176;L'Heure Joyeuse;Poste animation;1;48.8521289, 2.3452233
+51;177;L'Heure Joyeuse;Poste de passage Adulte;1;48.8521289, 2.3452233
+51;178;L'Heure Joyeuse;Poste de passage Jeunesse;1;48.8521289, 2.3452233
+51;179;L'Heure Joyeuse;Poste Jeunesse;2;48.8521289, 2.3452233
+52;180;Louise Michel;Catalogue;1;48.8531576, 2.4010184
+52;181;Louise Michel;Poste Adulte;4;48.8531576, 2.4010184
+52;182;Louise Michel;Poste Adulte et Jeunesse;6;48.8531576, 2.4010184
+52;183;Louise Michel;Poste de passage Adulte;4;48.8531576, 2.4010184
+53;184;Marguerite Audoux;Catalogue;4;48.863631, 2.3600893
+53;185;Marguerite Audoux;Poste Adulte;9;48.863631, 2.3600893
+53;186;Marguerite Audoux;Poste de passage Adulte;2;48.863631, 2.3600893
+53;187;Marguerite Audoux;Poste Jeunesse;1;48.863631, 2.3600893
+54;188;Marguerite Duras;Catalogue;8;48.859817, 2.4032052999999998
+54;189;Marguerite Duras;Poste Adulte;19;48.859817, 2.4032052999999998
+54;190;Marguerite Duras;Poste Adulte et Jeunesse;6;48.859817, 2.4032052999999998
+54;191;Marguerite Duras;Poste animation;16;48.859817, 2.4032052999999998
+54;192;Marguerite Duras;Poste de passage Adulte;8;48.859817, 2.4032052999999998
+54;193;Marguerite Duras;Poste Jeunesse;4;48.859817, 2.4032052999999998
+55;194;Marguerite Yourcenar;Catalogue;12;48.8367728, 2.3036789
+55;195;Marguerite Yourcenar;Poste Adulte;15;48.8367728, 2.3036789
+55;196;Marguerite Yourcenar;Poste animation;9;48.8367728, 2.3036789
+55;197;Marguerite Yourcenar;Poste de passage Adulte;8;48.8367728, 2.3036789
+55;198;Marguerite Yourcenar;Poste Jeunesse;8;48.8367728, 2.3036789
+56;199;Maurice Genevoix;Catalogue;1;48.894909, 2.3637139
+56;200;Maurice Genevoix;Poste Adulte et Jeunesse;5;48.894909, 2.3637139
+57;201;Médiathèque Musicale de Paris;Catalogue;7;48.86306045, 2.34573014115
+57;202;Médiathèque Musicale de Paris;Poste Adulte;8;48.86306045, 2.34573014115
+57;203;Médiathèque Musicale de Paris;Poste chercheur;3;48.86306045, 2.34573014115
+57;204;Médiathèque Musicale de Paris;Poste de passage Adulte;1;48.86306045, 2.34573014115
+58;205;Mohammed Arkoun;Catalogue;7;48.8424926, 2.3496874
+58;206;Mohammed Arkoun;Poste Adulte;9;48.8424926, 2.3496874
+58;207;Mohammed Arkoun;Poste de passage Adulte;1;48.8424926, 2.3496874
+58;208;Mohammed Arkoun;Poste Jeunesse;1;48.8424926, 2.3496874
+59;209;Mortier;Catalogue;1;48.8715798, 2.408439
+59;210;Mortier;Poste Jeunesse;1;48.8715798, 2.408439
+60;211;Musset;Catalogue;1;48.8415767, 2.2657172
+60;212;Musset;Poste de passage Adulte;1;48.8415767, 2.2657172
+61;213;Oscar Wilde;Catalogue;2;48.8719634, 2.3998434
+61;214;Oscar Wilde;Poste Adulte;2;48.8719634, 2.3998434
+61;215;Oscar Wilde;Poste de passage Adulte;2;48.8719634, 2.3998434
+61;216;Oscar Wilde;Poste de passage Jeunesse;1;48.8719634, 2.3998434
+62;217;Parmentier;Catalogue;6;48.8591443, 2.3794671
+62;218;Parmentier;Poste Adulte;9;48.8591443, 2.3794671
+62;219;Parmentier;Poste de passage Adulte;4;48.8591443, 2.3794671
+63;220;Place des fêtes;Catalogue;2;48.8793551, 2.3975049
+63;221;Place des fêtes;Poste Adulte;3;48.8793551, 2.3975049
+63;222;Place des fêtes;Poste de passage Adulte;1;48.8793551, 2.3975049
+63;223;Place des fêtes;Poste Jeunesse;3;48.8793551, 2.3975049
+64;224;Rainer Maria Rilke;Catalogue;5;48.8392527, 2.3383332
+64;225;Rainer Maria Rilke;Poste Adulte;8;48.8392527, 2.3383332
+64;226;Rainer Maria Rilke;Poste de passage Adulte;2;48.8392527, 2.3383332
+64;227;Rainer Maria Rilke;Poste Jeunesse;2;48.8392527, 2.3383332
+65;228;Robert Sabatier;Catalogue;7;48.8905832, 2.3441532
+65;229;Robert Sabatier;Poste Adulte;8;48.8905832, 2.3441532
+65;230;Robert Sabatier;Poste de passage Adulte;4;48.8905832, 2.3441532
+65;231;Robert Sabatier;Poste de passage Jeunesse;1;48.8905832, 2.3441532
+66;232;Sagan - Heure Joyeuse patrimoine;Poste chercheur;4;48.875818, 2.353533
+67;233;Saint-Eloi;Catalogue;3;48.8455293, 2.3871246
+67;234;Saint-Eloi;Poste Adulte;7;48.8455293, 2.3871246
+67;235;Saint-Eloi;Poste de passage Adulte;3;48.8455293, 2.3871246
+67;236;Saint-Eloi;Poste de passage Jeunesse;1;48.8455293, 2.3871246
+67;237;Saint-Eloi;Poste Jeunesse;1;48.8455293, 2.3871246
+68;238;Saint-Simon;Catalogue;2;48.8568598, 2.3200325
+68;239;Saint-Simon;Poste Adulte;4;48.8568598, 2.3200325
+68;240;Saint-Simon;Poste Adulte et Jeunesse;3;48.8568598, 2.3200325
+68;241;Saint-Simon;Poste de passage Adulte;1;48.8568598, 2.3200325
+68;242;Saint-Simon;Poste Jeunesse;1;48.8568598, 2.3200325
+69;243;Sorbier;Catalogue;1;48.8659605, 2.3928351
+69;244;Sorbier;Poste Adulte;2;48.8659605, 2.3928351
+69;245;Sorbier;Poste Adulte et Jeunesse;1;48.8659605, 2.3928351
+69;246;Sorbier;Poste de passage Adulte;1;48.8659605, 2.3928351
+69;247;Sorbier;Poste de passage Jeunesse;1;48.8659605, 2.3928351
+69;248;Sorbier;Poste Jeunesse;1;48.8659605, 2.3928351
+70;249;Vaclav Havel;Catalogue;4;48.8890032, 2.3629569999999998
+70;250;Vaclav Havel;Poste Adulte;14;48.8890032, 2.3629569999999998
+70;251;Vaclav Havel;Poste Adulte et Jeunesse;5;48.8890032, 2.3629569999999998
+70;252;Vaclav Havel;Poste animation;1;48.8890032, 2.3629569999999998
+70;253;Vaclav Havel;Poste de passage Adulte;2;48.8890032, 2.3629569999999998
+70;254;Vaclav Havel;Poste Jeunesse;4;48.8890032, 2.3629569999999998
+71;255;Valeyre;Catalogue;2;48.8779745, 2.3450099
+71;256;Valeyre;Poste Adulte;4;48.8779745, 2.3450099
+71;257;Valeyre;Poste de passage Adulte;2;48.8779745, 2.3450099
+71;258;Valeyre;Poste de passage Jeunesse;1;48.8779745, 2.3450099
+71;259;Valeyre;Poste Jeunesse;3;48.8779745, 2.3450099
+72;260;Vandamme;Catalogue;4;48.8386225, 2.3218739
+72;261;Vandamme;Poste Adulte;6;48.8386225, 2.3218739
+72;262;Vandamme;Poste de passage Adulte;2;48.8386225, 2.3218739
+72;263;Vandamme;Poste de passage Jeunesse;1;48.8386225, 2.3218739
+72;264;Vandamme;Poste Jeunesse;3;48.8386225, 2.3218739
+73;265;Vaugirard;Catalogue;3;48.8417004, 2.2993589
+73;266;Vaugirard;Poste Adulte et Jeunesse;2;48.8417004, 2.2993589
+73;267;Vaugirard;Poste de passage Adulte;1;48.8417004, 2.2993589
+73;268;Vaugirard;Poste Jeunesse;1;48.8417004, 2.2993589

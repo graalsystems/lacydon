@@ -1,0 +1,37 @@
+{{- if .Values.monitoring.podMonitor.enabled }}
+{{- /*
+PodMonitor (Prometheus Operator) : le pendant des VMPodScrape pour une installation sur
+Prometheus Operator (profil vanilla, INSTALL.md « Observabilité »). Mêmes cibles, mêmes chemins.
+Le port de graal-api : `management` quand le chart sépare le port de gestion
+(`api.managementPort`), `http` sinon — l'actuator suit le port de gestion.
+*/}}
+{{- $apiPort := ternary "management" "http" (not (empty (dig "managementPort" "" .Values.api))) }}
+{{- $targets := list (dict "component" "api" "port" $apiPort "path" "/actuator/prometheus") }}
+{{- if .Values.lowcode.enabled }}
+{{- $targets = append $targets (dict "component" "lowcode" "port" "http" "path" "/metrics") }}
+{{- end }}
+{{- if and .Values.mcp.enabled (dig "metrics" "port" "" .Values.mcp) }}
+{{- $targets = append $targets (dict "component" "mcp" "port" "metrics" "path" "/metrics") }}
+{{- end }}
+{{- range $targets }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ include "graal.fullname" $ }}-{{ .component }}
+  namespace: {{ $.Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" $ "component" .component) | nindent 4 }}
+    {{- with $.Values.monitoring.podMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "graal.selectorLabels" (dict "ctx" $ "component" .component) | nindent 6 }}
+  podMetricsEndpoints:
+    - port: {{ .port }}
+      path: {{ .path }}
+      interval: {{ $.Values.monitoring.podMonitor.interval | quote }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,29 @@
+{
+  "name": "@graal/cli",
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "CLI graal du poste : graal login (device flow, client public graal-cli), graal kinit (PKINIT contre le KDC géré du locataire, ADR 0114 KG2d), kdestroy, whoami, logout. Aucune dépendance d'exécution.",
+  "bin": {
+    "graal": "./dist/graal.mjs"
+  },
+  "engines": {
+    "node": ">=24.21.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node dist/graal.mjs",
+    "fake-api": "node scripts/fake-api.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "proof": "bash scripts/live-proof.sh"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.6",
+    "esbuild": "0.28.2",
+    "vitest": "5.0.1",
+    "yaml": "2.9.1"
+  }
+}

@@ -1,0 +1,19 @@
+# Entrées directes Python de l'image spark-py : pandas pour `toPandas()` et les UDF pandas,
+# pyarrow pour les échanges Arrow (orchestrateur-runs.md §3.3). pandas reste en 2.x : pandas 3
+# exige un Python plus récent que le 3.10 du socle (Ubuntu 22.04).
+# Le verrou complet (dépendances transitives, versions ET sha256) est requirements.lock, généré
+# par la commande inscrite en tête du verrou ; le Dockerfile installe en --no-deps
+# --require-hashes --only-binary=:all: (un fichier au condensat inconnu, ou un paquet absent du
+# verrou, fait échouer le build). Régénérer le verrou après toute modification de ce fichier.
+pandas==2.3.3
+pyarrow==25.0.1
+
+# Ajouts du 2026-10-10 (lot L07, ADR 0070) : ce que le code low-code PySpark GÉNÉRÉ importe sur le
+# driver (SFTP, WebHDFS, API REST, Iceberg, CDC) — aucun accès à PyPI depuis graal-run. Mêmes versions
+# que l'image python (runtime-images/python/requirements.in).
+fsspec==2026.9.0
+paramiko==4.0.0
+requests==2.34.2
+pyiceberg[pyarrow,s3fs]==0.12.0
+s3fs==2026.9.0
+psycopg2-binary==2.9.13

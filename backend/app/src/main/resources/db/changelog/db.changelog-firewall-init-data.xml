@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-0.2-data.xml">
+
+    <!-- Firewall Rule -->
+    <changeSet author="Vincent Devillers" id="init-data-firewall_rule">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/init-data-firewall_rule.csv"
+                quotchar="'"
+                separator=";"
+                tableName="firewall_rule">
+            <column name="id" type="STRING"/>
+            <column name="tenant_id" type="STRING"/>
+            <column name="type" type="STRING"/>
+            <column name="source" type="STRING"/>
+            <column name="target" type="STRING"/>
+            <column name="ports" type="STRING"/>
+            <column name="protocol" type="STRING"/>
+            <column name="description" type="STRING"/>
+            <column name="created" type="DATETIME"/>
+            <column name="updated" type="DATETIME"/>
+            <column name="metadata" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+
+
+</databaseChangeLog>

@@ -1,0 +1,5 @@
+# Contexte de build de l’image : seuls les deux fichiers produits par `build:standalone` y entrent.
+# Tout le reste (sources, node_modules en liens pnpm, .env éventuel) reste hors de l’image.
+*
+!dist/graal-mcp.standalone.mjs
+!dist/graal-mcp.standalone.licenses.txt

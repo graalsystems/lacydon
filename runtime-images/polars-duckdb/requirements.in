@@ -1,0 +1,15 @@
+# Entrées directes de l'image polars-duckdb (2026-10-27) : le runtime des jobs low-code exportés en
+# `polars` et en `duckdb` (lowcode/README.md, « Exports Polars et DuckDB »). Le verrou complet
+# (versions ET sha256, dépendances transitives comprises) est requirements.lock, généré par la
+# commande inscrite en tête du verrou ; le Dockerfile installe en --no-deps --require-hashes
+# --only-binary=:all:. Régénérer le verrou après toute modification de ce fichier.
+#
+# Mêmes versions que celles qui EXÉCUTENT le code généré dans les tests du moteur (lowcode/uv.lock,
+# groupe dev) : la preuve « comparé à Pandas » porte sur ces versions-là. Le code généré exige
+# `polars>=1.30,<2` et `duckdb>=1.1,<2` (requirements.txt de l'archive, satisfait hors ligne).
+polars==1.44.2
+duckdb==1.5.6
+
+# pip lui-même, épinglé par le même verrou (empreinte comprise) : le run.sh des jobs python fait un
+# `pip3 install --no-index -r requirements.txt` hors ligne.
+pip==26.2.2

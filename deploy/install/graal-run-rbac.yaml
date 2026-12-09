@@ -1,0 +1,164 @@
+# deploy/install/graal-run-rbac.yaml — le droit de graal-api sur `graal-run`.
+#
+# À APPLIQUER PAR L'ADMINISTRATEUR DU CLUSTER, une fois, après la création des
+# deux namespaces et AVANT `helm install` (INSTALL.md §3) :
+#
+#   kubectl apply -f deploy/install/graal-run-rbac.yaml
+#
+# ┌─ POURQUOI CE FICHIER N'EST DANS AUCUN CHART ─────────────────────────────────┐
+# │ Règle 4 de CLAUDE.md : les charts de deploy/ ne rendent ni Role ni           │
+# │ RoleBinding. Ce manifeste n'est PAS un chart, aucune Application ArgoCD ne   │
+# │ le vise, et `deploy/check-charts.sh` ne le rend pas comme tel : c'est un     │
+# │ objet d'ADMINISTRATEUR, relu et appliqué à la main — ou posé par la          │
+# │ plateforme hôte, qui vendore le chart `deploy/graal-runtime`.                │
+# │ Le RoleBinding TRAVERSE les namespaces (Role dans `graal-run`, sujet dans    │
+# │ `graal`) : c'est ce qu'un locataire ne doit pas pouvoir s'accorder seul.     │
+# └──────────────────────────────────────────────────────────────────────────────┘
+#
+# COPIE FIDÈLE du rendu de `deploy/graal-runtime` (valeurs par défaut :
+# graal-run / graal / graal-runner / graal-api / graal-scheduler). Seul
+# changement : `app.kubernetes.io/managed-by: graal-install` au lieu de `Helm`
+# (ce n'est pas Helm qui l'applique ici). `deploy/check-charts.sh` compare ce
+# fichier au rendu du chart : une dérive des verbes fait échouer le contrôle.
+#
+# Ce que ce Role ouvre, et ce qu'il n'ouvre pas : voir les commentaires de chaque
+# règle ci-dessous (aucun joker, rien sur roles/rolebindings, ni exec ni attach ;
+# `get secrets` vaut pour TOUT `graal-run` — ne jamais y poser d'autre Secret).
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: graal-runner
+  namespace: graal-run
+  labels:
+    app.kubernetes.io/managed-by: graal-install
+    app.kubernetes.io/part-of: graal-runtime
+# Une charge n'a RIEN a demander a l'API Kubernetes : elle est lancee, elle
+# calcule, elle rend compte a graal-api sur 8080. Un token monte serait un droit
+# de plus dans un pod qui execute du code d'utilisateur — meme un token sans
+# aucun Role permet d'enumerer l'API et de lire les `selfsubjectaccessreviews`.
+# C'est aussi pour cela que `kubeApiserverEgress` est a false sur ce namespace :
+# deux barrieres, aucune des deux suffisante seule.
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: graal-scheduler
+  namespace: graal-run
+  labels:
+    app.kubernetes.io/managed-by: graal-install
+    app.kubernetes.io/part-of: graal-runtime
+rules:
+  # Lancer une charge, la suivre, l'arreter. `patch` (2026-10-26) : le Job d'un
+  # run nait SUSPENDU et graal-api leve `spec.suspend` une fois ses Secrets
+  # (`<cle>-pull`, `<cle>-run-credentials`, possedes par le Job, donc crees apres
+  # lui) poses — sans quoi le pod part avant eux (FailedToRetrieveImagePullSecret
+  # mesure sur dev). Le gabarit de pod d'un Job reste immuable hors des
+  # directives de placement : `patch` ne change pas ce que le run execute.
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  # Un espace de travail (Jupyter, VS Code) vit plus longtemps qu'un Job et se
+  # met a jour : il lui faut `patch`.
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "watch", "create", "patch", "delete"]
+  # Le pod : lire son etat et ses logs, jamais y entrer.
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  # POST /infrastructures/{id}/check (graal#278) vérifie que le ServiceAccount des pods de run existe : lecture de CE
+  # compte seulement.
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    resourceNames: ["graal-runner"]
+    verbs: ["get"]
+  # Suivre un run : graal-api apprend qu'un pod a demarre, echoue ou fini en
+  # regardant les EVENEMENTS du namespace (RunEventWatcher, un seul watch sur
+  # tout `graal-run`). Sans ce droit, le watch est refuse en 403 et le run
+  # reste `pending` pour toujours, alors que le pod, lui, a tourne. Lecture
+  # seule : graal-api n'ecrit jamais d'evenement.
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+  # Joindre la charge depuis l'apps-gateway : un Service par espace de travail.
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  # La configuration et les identifiants d'UNE charge, crees a son lancement et
+  # detruits avec elle.
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  # `create` sur `secrets` RESTE, et ce n'est pas un oubli : graal-api cree
+  # encore un Secret par run (relu le 2026-09-28 dans le code de graal) —
+  # `<cle>-secret` pour CHAQUE run Spark (cle d'authentification driver <->
+  # executeurs), `<cle>-docker` pour une image Docker a identifiants, un pull
+  # secret par espace de travail. Retirer le verbe casse Spark en 403 au
+  # lancement. Il tombera quand ces Secrets auront disparu du lanceur, pas avant.
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "create", "delete"]
+  # Une NetworkPolicy PAR RUN (ADR 0019 de graal), creee au lancement, avant les
+  # pods, et detruite avec lui. Elle choisit les pods du run par leur etiquette
+  # `graal.systems/run-id` : seuls les pods d'un meme run se parlent, plus la
+  # passerelle d'applications pour un espace de travail. Sans `update` ni
+  # `patch` : une policy de run ne change pas, elle nait et meurt avec lui.
+  #
+  # CE QUE CE DROIT OUVRE, ET QU'IL FAUT SAVOIR : les NetworkPolicy
+  # s'ADDITIONNENT, et Kubernetes ne sait restreindre ni un `create` par
+  # contenu ni un `delete` par etiquette. graal-api peut donc ajouter une policy
+  # qui ouvre plus que la baseline, et supprimer la NetworkPolicy de base que
+  # pose la plateforme hote (a elle de la regenerer : Kyverno `synchronize: true`,
+  # ArgoCD selfHeal). Le plafond est la confiance en graal-api,
+  # comme pour `create jobs` ; la borne par contenu viendra d'une regle Kyverno,
+  # pas de ce Role.
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  # Une CiliumNetworkPolicy PAR RUN (ADR 0083, lot L1) : la sortie d'une
+  # connexion `http` du projet, par nom DNS exact, en 443/TCP. Utile seulement
+  # si `graal.run.network-policy.cilium=true` (Cilium installe) ; sans Cilium,
+  # la regle est inerte. Memes verbes et meme reserve que les NetworkPolicy :
+  # graal-api peut creer une CNP qui ouvre plus que celle d'un run. Sur le
+  # paved road, la ClusterPolicy Kyverno `graal-run-cilium-egress` borne le
+  # contenu (pods d'UN run, egress vers des noms exacts, ni toEntities ni
+  # toCIDR) ; sur une installation sans Kyverno, cette borne n'existe pas.
+  - apiGroups: ["cilium.io"]
+    resources: ["ciliumnetworkpolicies"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  # ADR 0053 : l'usage CPU/mémoire des pods (metrics-server), lecture seule. Sans elle, les séries
+  # cpu et memory restent vides (le relevé le dit une fois au niveau WARN).
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  # GET /capacity (2026-10-19), lecture seule : le quota et le LimitRange du namespace d'exécution.
+  # graal-api n'a aucun droit cluster (`list nodes`) : la capacité du locataire est celle de son quota.
+  - apiGroups: [""]
+    resources: ["resourcequotas", "limitranges"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: graal-scheduler
+  namespace: graal-run
+  labels:
+    app.kubernetes.io/managed-by: graal-install
+    app.kubernetes.io/part-of: graal-runtime
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: graal-scheduler
+subjects:
+  # LE sujet, et le seul : graal-api, depuis l'AUTRE namespace. Un RoleBinding
+  # accorde dans le namespace ou il est pose ; le sujet, lui, peut venir
+  # d'ailleurs. C'est ce qui permet a la plateforme de tenir les deux bouts sans
+  # que le locataire n'ecrive une ligne de RBAC.
+  - kind: ServiceAccount
+    name: graal-api
+    namespace: graal

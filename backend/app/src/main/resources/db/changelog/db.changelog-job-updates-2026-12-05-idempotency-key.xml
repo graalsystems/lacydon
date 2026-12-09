@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-05-idempotency-key.xml">
+
+    <!-- 2026-12-05 (calcul délégué par un agent externe) : les clés d'idempotence des créations (`Idempotency-Key` sur
+         POST /jobs/{id}/runs et POST /projects/{id}/jobs). Une ligne = une clé RÉSERVÉE par un appelant (locataire,
+         principal, opération, clé) pour une ressource dont l'identifiant est attribué AVANT la création : un rejeu
+         relit la ressource au lieu d'en créer une seconde, même si la réponse s'est perdue. `fingerprint` : ce que la
+         clé désigne (le job, la référence externe) — la même clé pour autre chose est refusée (409). Aucune valeur
+         sensible : ni corps, ni jeton. Conservation 24 h (IdempotencyKeys.RETENTION) : les lignes plus vieilles sont
+         retirées par la réservation suivante du locataire. Table ADDITIVE ; rollback : la supprimer. -->
+    <changeSet author="graal" id="2026-12-05-idempotency-key-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="idempotency_key"/>
+            </not>
+        </preConditions>
+        <createTable tableName="idempotency_key">
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="principal_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="operation" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="idempotency_key" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="fingerprint" type="VARCHAR(128)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resource_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <addPrimaryKey tableName="idempotency_key" columnNames="tenant_id, principal_id, operation, idempotency_key"
+                       constraintName="pk_idempotency_key"/>
+        <createIndex tableName="idempotency_key" indexName="idx_idempotency_key_tenant_created">
+            <column name="tenant_id"/>
+            <column name="created"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="idempotency_key"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

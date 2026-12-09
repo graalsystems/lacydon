@@ -1,0 +1,10 @@
+id;type;name;description;created;updated;metadata
+0000-0000-0000-0032;internal;Device Owner;Device Owner;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0033;internal;Device Contributor;Device Contributor;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0034;internal;Device Reader;Device Reader;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0035;internal;Enrollment Owner;Enrollment Owner;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0036;internal;Enrollment Contributor;Enrollment Contributor;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0037;internal;Enrollment Reader;Enrollment Reader;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0038;internal;Data Warehouse Owner;Data Warehouse Owner;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0039;internal;Data Warehouse Contributor;Data Warehouse Contributor;2021-05-06T17:30:00;2021-05-06T17:30:00;{}
+0000-0000-0000-0040;internal;Data Warehouse Reader;Data Warehouse Reader;2021-05-06T17:30:00;2021-05-06T17:30:00;{}

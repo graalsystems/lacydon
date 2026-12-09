@@ -1,0 +1,14 @@
+# Rouges connus du backend — le PLAFOND du cliquet (tools/test-ratchet.py).
+#
+# Une ligne par test rouge : module<TAB>classe<TAB>methode. La classe est ecrite en entier
+# pour se lire, mais le cliquet ne compare que son nom SIMPLE (le paquet va changer, C5).
+#
+# CETTE LISTE NE FAIT QUE BAISSER.
+#   - Un test corrige en sort : `python3 tools/test-ratchet.py --elaguer` (depuis backend/,
+#     apres un verify complet), et le diff de la liste part dans le MEME commit que le correctif.
+#   - Un test supprime ou renomme en *IntegrationTest(s) en sort de la meme facon, et se
+#     declare dans le corps du commit.
+#   - On n'AJOUTE JAMAIS une ligne pour faire passer un build.
+#
+# Origine : `verify` complet de origin/main 69f4023 le 2026-09-27 (437 tests, 103 rouges :
+# 53 echecs + 50 erreurs), liste nominative extraite des surefire-reports.

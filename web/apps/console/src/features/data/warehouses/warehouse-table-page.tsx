@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { ArrowLeftIcon, DatabaseZapIcon } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { asPage, PageHeader, ResourceListPage, type ListColumn } from '@/components/patterns';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { PagedPreview } from '../paged-preview';
+import { runQuery, type QueryResult } from './sql-query';
+import { parseTableName, qualifiedName, quoteIdentifier, selectAllSql } from './table-identifier';
+import { warehouseQuery } from './warehouse-api';
+
+/** Lignes par page de l'aperçu d'une table. */
+export const TABLE_PREVIEW_SIZE = 50;
+
+/**
+ * Une table d'un entrepôt : ses colonnes (`SHOW COLUMNS FROM`) et un aperçu paginé (`SELECT *`, page de
+ * 50 lignes lue côté serveur par `page`/`limit`). Les deux passent par `POST /datawarehouses/{id}/queries`,
+ * lecture seule, au droit de lecture de l'entrepôt : aucune opération de plus au contrat.
+ * « Requêter » ouvre l'éditeur SQL prérempli (`?sql=`), identifiants cités selon le moteur.
+ */
+export function WarehouseTablePage({
+  tenantId,
+  warehouseId,
+  tableName,
+}: {
+  tenantId: string;
+  warehouseId: string;
+  tableName: string;
+}) {
+  const { t } = useTranslation();
+  const [page, setPage] = useState(0);
+  const warehouse = useQuery(warehouseQuery(tenantId, warehouseId));
+  const engine = warehouse.data?.options?.type;
+  const ref = parseTableName(tableName);
+
+  // Les noms du « SHOW COLUMNS » sont lus par le serveur, qui les cite lui-même : toujours des guillemets.
+  const describe = `SHOW COLUMNS FROM ${[ref.schema, ref.table]
+    .filter((part): part is string => Boolean(part))
+    .map((part) => quoteIdentifier(part, undefined))
+    .join('.')}`;
+  const columns = useQuery({
+    queryKey: [tenantId, 'datawarehouse', warehouseId, 'table', tableName, 'columns'],
+    queryFn: () => runQuery(warehouseId, { sql: describe, limit: 1000 }),
+    staleTime: 30_000,
+  });
+  const select = `SELECT * FROM ${qualifiedName(ref, engine)}`;
+  const preview = useQuery({
+    queryKey: [tenantId, 'datawarehouse', warehouseId, 'table', tableName, 'preview', engine ?? '', page],
+    queryFn: () => runQuery(warehouseId, { sql: select, limit: TABLE_PREVIEW_SIZE, page }),
+    enabled: warehouse.isSuccess,
+    staleTime: 30_000,
+  });
+
+  const raw = (columns.data as QueryResult | undefined)?.rows ?? [];
+  type Described = { name: string; type: string; extra: string };
+  const rows: Described[] = raw.map((cells) => ({
+    name: String(cells[0] ?? ''),
+    type: String(cells[1] ?? ''),
+    extra: [cells[2], cells[3]]
+      .filter((value) => value !== null && value !== undefined && value !== '')
+      .join(' · '),
+  }));
+  const columnList: ListColumn<Described>[] = [
+    {
+      id: 'name',
+      header: t('data.warehouses.table.columns.name'),
+      cell: (column) => <span className="font-mono text-xs">{column.name}</span>,
+    },
+    {
+      id: 'type',
+      header: t('data.warehouses.table.columns.type'),
+      cell: (column) => (
+        <Badge variant="secondary" className="font-mono">
+          {column.type || '—'}
+        </Badge>
+      ),
+    },
+    {
+      id: 'extra',
+      header: t('data.warehouses.table.columns.extra'),
+      cell: (column) => <span className="text-muted-foreground">{column.extra || '—'}</span>,
+    },
+  ];
+
+  const data = preview.data;
+  return (
+    <div className="space-y-6 py-5" data-testid="warehouse-table">
+      <div className="px-6">
+        <PageHeader
+          title={<span className="font-mono text-xl">{tableName}</span>}
+          description={t('data.warehouses.table.subtitle', { name: tableName })}
+          actions={
+            <>
+              <Button asChild variant="outline" data-testid="warehouse-table-back">
+                <Link
+                  to="/$tenant/sql/$warehouseId"
+                  params={{ tenant: tenantId, warehouseId }}
+                  search={{ tab: 'tables' }}
+                >
+                  <ArrowLeftIcon />
+                  {t('data.warehouses.table.back')}
+                </Link>
+              </Button>
+              <Button asChild data-testid="warehouse-table-query">
+                <Link
+                  to="/$tenant/sql/$warehouseId/query"
+                  params={{ tenant: tenantId, warehouseId }}
+                  search={{ sql: selectAllSql(ref, engine, 100) }}
+                >
+                  <DatabaseZapIcon />
+                  {t('data.warehouses.table.query')}
+                </Link>
+              </Button>
+            </>
+          }
+        />
+      </div>
+      <ResourceListPage<Described>
+        title={t('data.warehouses.table.columnsTitle')}
+        state={{ isPending: columns.isPending, error: columns.error, data: asPage(rows) }}
+        columns={columnList}
+        rowKey={(column) => column.name}
+        pagination={{ mode: 'client', size: 50 }}
+        empty={{
+          title: t('data.warehouses.table.columnsEmpty.title'),
+          description: t('data.warehouses.table.columnsEmpty.description'),
+        }}
+        testId="warehouse-table-columns"
+      />
+      <PagedPreview
+        title={t('data.warehouses.table.previewTitle')}
+        meta={
+          data ? (
+            <span
+              className="inline-flex items-center gap-2 text-2xs text-muted-foreground"
+              data-testid="warehouse-table-preview-meta"
+            >
+              {t('data.warehouses.table.previewMeta', {
+                count: data.rows.length,
+                ms: data.elapsed_ms ?? 0,
+                page: page + 1,
+              })}
+              {data.truncated && <Badge variant="warning">{t('data.warehouses.table.more')}</Badge>}
+            </span>
+          ) : undefined
+        }
+        columns={data?.columns ?? []}
+        rows={data?.rows ?? []}
+        page={page}
+        size={TABLE_PREVIEW_SIZE}
+        truncated={Boolean(data?.truncated)}
+        isPending={preview.isPending || warehouse.isPending}
+        error={preview.error ?? warehouse.error}
+        onPageChange={setPage}
+        empty={{
+          title: t('data.warehouses.table.previewEmpty.title'),
+          description: t('data.warehouses.table.previewEmpty.description'),
+        }}
+        testId="warehouse-table-preview"
+      />
+    </div>
+  );
+}

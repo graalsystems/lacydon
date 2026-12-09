@@ -1,0 +1,41 @@
+{
+  "name": "@graal/mcp",
+  "license": "Apache-2.0",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Serveur MCP graal — 134 outils adossés au contrat REST (127 par défaut, 7 destructifs sur option), deux agents intégrés, authentification par Application graal (client credentials par tenant).",
+  "bin": {
+    "graal-mcp": "./dist/graal-mcp.mjs"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:standalone": "node scripts/build.mjs --standalone",
+    "start": "node dist/graal-mcp.mjs",
+    "start:http": "node dist/graal-mcp.mjs --http",
+    "tools": "node dist/graal-mcp.mjs --tools",
+    "agent": "node dist/graal-mcp.mjs --agent",
+    "fake-api": "node src/testing/serve-fake-api.ts",
+    "exercise": "node scripts/exercise.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.ts",
+    "test:live": "GRAAL_MCP_LIVE=1 vitest run test/live.test.ts",
+    "test:live:securite": "GRAAL_MCP_LIVE_SECURITE=1 vitest run test/live-securite.test.ts",
+    "test:live:ia": "GRAAL_MCP_LIVE=1 vitest run test/live-ia.test.ts",
+    "test:live:catalogue": "GRAAL_MCP_LIVE=1 vitest run test/live-catalog.test.ts"
+  },
+  "dependencies": {
+    "@graal/api": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.30.1",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "24.13.6",
+    "esbuild": "0.28.2",
+    "msw": "2.15.0",
+    "vitest": "5.0.1",
+    "yaml": "2.9.1"
+  }
+}

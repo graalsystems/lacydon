@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-notification-updates-0.2-inbox.xml">
+
+    <!--
+    Audit R3.6 (deux répliques de graal-api) : la boîte de notifications quitte la `static HashMap`
+    de NotificationManager. Elle était perdue au redémarrage et propre à chaque réplique : une
+    notification écrite par A n'existait pas pour un GET servi par B.
+
+    Table ADDITIVE. `seq` ordonne (les dix plus récentes par destinataire) et sert de charge utile
+    au NOTIFY `graal_notification` : on diffuse un numéro, pas le document (NOTIFY plafonne à
+    8000 octets). `payload` est le JSON de graal.systems.notification.Notification, tel que rendu
+    par GET /notifications.
+    -->
+    <changeSet author="graal" id="updates-0.2-notification-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="notification"/>
+            </not>
+        </preConditions>
+        <createTable tableName="notification">
+            <column name="seq" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" primaryKeyName="pk_notification_seq"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="recipient" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="payload" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="${timestamp.type}">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+
+    <changeSet author="graal" id="updates-0.2-notification-2-index-1">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <indexExists tableName="notification" indexName="notification_2_index_1"/>
+            </not>
+        </preConditions>
+        <createIndex tableName="notification" indexName="notification_2_index_1">
+            <column name="recipient"/>
+            <column name="seq"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

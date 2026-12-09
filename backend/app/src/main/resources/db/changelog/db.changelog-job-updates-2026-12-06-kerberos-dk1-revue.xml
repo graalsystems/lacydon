@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-06-kerberos-dk1-revue.xml">
+
+    <!-- 2026-12-06, revue sécurité du lot DK1 (ADR 0125) : un proxyId du relais KKDCP PAR UTILISATEUR.
+         `proxy_id` d'un principal d'utilisateur : 128 bits aléatoires en hexadécimal, posés par graal-api à la création
+         (SecureRandom), renouvelés par PostgreSQL à chaque révocation et rétablissement ; NULL pour un principal de run
+         ou de service. Les principaux d'utilisateur EXISTANTS reçoivent le leur ici (l'expression du changelog
+         job-updates-2026-11-09-kerberos-kdcproxy : deux UUID v4 passés par SHA-256, 128 bits gardés). Unique : un
+         proxy_id ne mène qu'à UN principal. Colonne ADDITIVE. Rollback : la supprimer. -->
+    <changeSet author="graal" id="updates-2026-12-06-kerberos-principal-proxy-id">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="kerberos_principal" columnName="proxy_id"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="kerberos_principal">
+            <column name="proxy_id" type="VARCHAR(32)"/>
+        </addColumn>
+        <sql>update ${database.defaultSchemaName}.kerberos_principal set proxy_id = substr(encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text, 'UTF8')), 'hex'), 1, 32) where kind = 'user'</sql>
+        <addUniqueConstraint tableName="kerberos_principal" columnNames="proxy_id" constraintName="uq_kerberos_principal_proxy_id"/>
+        <rollback>
+            <dropUniqueConstraint tableName="kerberos_principal" constraintName="uq_kerberos_principal_proxy_id"/>
+            <dropColumn tableName="kerberos_principal" columnName="proxy_id"/>
+        </rollback>
+    </changeSet>
+
+    <!-- `principals_pending_since` : depuis quand la liste des lignes n'a pas atteint le Deployment du KDC (un patch refusé,
+         ou un tour du leader dont les lignes ont changé, avant son patch). Lue par chaque tour : un patch raté est
+         repoussé, même après un changement de leader (avant : un ensemble en mémoire, perdu avec le leader). NULL : le
+         KDC sert ses lignes. Colonne ADDITIVE, nulle par défaut. Rollback : la supprimer. -->
+    <changeSet author="graal" id="updates-2026-12-06-kerberos-kdc-principals-pending">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="kerberos_kdc" columnName="principals_pending_since"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="kerberos_kdc">
+            <column name="principals_pending_since" type="TIMESTAMPTZ"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="kerberos_kdc" columnName="principals_pending_since"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -1,0 +1,1892 @@
+# deploy/graal — valeurs partagées. Les surcharges par environnement vivent dans
+# le dépôt de déploiement de l'exploitant (values-<env>.yaml).
+#
+# Contraintes du namespace `graal` que ces défauts respectent (celles d'une
+# plateforme multi-locataire type) :
+#   - ResourceQuota par défaut : requests 4 CPU / 8 Gi, limits 8 CPU / 16 Gi.
+#     Chaque conteneur déclare donc ses `resources` ; la somme par environnement
+#     garde de la marge pour les hooks (voir le tableau dans deploy/CLAUDE.md).
+#   - PodSecurity `restricted` : chaque pod porte runAsNonRoot + seccomp
+#     RuntimeDefault + drop ALL + allowPrivilegeEscalation:false (helpers de
+#     _helpers.tpl). Aucune dette à amortir : graal naît en restricted.
+#   - Egress default-deny : tout appel sortant (RGW S3, `graal-run`) passe par
+#     l'allowlist `network.*` de la plateforme hôte, jamais par ce chart.
+#   - Images : celles du registre de l'exploitant UNIQUEMENT quand une règle
+#     d'admission l'impose (`global.imageRegistry`, ci-dessous).
+
+environment: dev
+namespace: graal
+
+nameOverride: graal
+fullnameOverride: graal
+
+# ── Registre d'images (OBLIGATOIRE ; DP-1, 2026-11-12) ────────────────────────
+# Le registre d'où se tirent TOUTES les images de graal : hôte[:port][/chemin], sans
+# `/` final (ex. `registry.example.com`, `registry.local:5000/graal`). Les références
+# de ce fichier sont RELATIVES à lui (`graal/graal-api`, `graal-runtime/python:…`) :
+# composants (`graal.image`), images de runtime des jobs (`api.runtimeImages`), KDC,
+# préfixe privé. Une référence déjà complète (premier segment avec `.` ou `:`, ou
+# `localhost`) ou locale (sans `/`) est rendue telle quelle.
+# AUCUN défaut : graal n'a pas encore de registre public, et un défaut serait le
+# registre d'un exploitant. Vide, le rendu échoue en le nommant. graal-api reçoit
+# aussi ce registre : registres admis pour un `docker_image` (`api.allowedRegistries`,
+# défaut `<registre>/`) et projet public des runtimes (`<registre>/graal-runtime/`).
+# Hors ligne : deploy/airgap/README.md (install.sh écrit cette valeur).
+global:
+  imageRegistry: ""
+
+# ── Identités des pods (OpenShift, registre F9.5, 2026-10-10) ────────────────
+# `true` (défaut) : chaque pod fixe runAsUser / runAsGroup / fsGroup à l'uid de
+# son image (10001, 101, 65532…). `false` : ces trois champs sont OMIS — c'est ce
+# qu'exige la SCC OpenShift `restricted-v2`, qui attribue un UID et un fsGroup de
+# la plage du namespace et refuse un pod qui en demande un autre. runAsNonRoot,
+# seccomp RuntimeDefault, drop ALL et allowPrivilegeEscalation: false restent.
+# Exemple complet : values-openshift.example.yaml (INSTALL.md, « OpenShift »).
+podSecurity:
+  assignIds: true
+
+# Domaine PROPRE au locataire (pas une sous-zone de la plateforme) : une règle
+# d'admission qui réserve les domaines de la plateforme hôte ne doit pas le couvrir.
+# Hôtes dérivés : <préfixe>.<hostPrefix><domain> — app., mcp. ; identity. est
+# rendu par deploy/keycloak.
+domain: "graal.systems"
+hostPrefix: "dev."
+
+# Issuer cert-manager NAMESPACÉ, rendu par la plateforme hôte (`<tenant>-issuer`).
+# JAMAIS un ClusterIssuer : Kyverno refuse qu'un locataire en référence un.
+tlsIssuer: graal-issuer
+
+# ── Exposition HTTP(S) : le profil d'installation ────────────────────────────
+# Les défauts sont ceux du profil de l'exploitant (VirtualServer NGINX Inc. + cert-manager
+# avec l'Issuer NAMESPACÉ `tlsIssuer`). Un Kubernetes standard prend
+# `kind: ingress` — voir values-vanilla.example.yaml et INSTALL.md.
+ingress:
+  # `virtualserver` (CRD k8s.nginx.org, contrôleur NGINX Inc.) | `ingress`
+  # (networking.k8s.io/v1, n'importe quel contrôleur : ingress-nginx, Traefik,
+  # HAProxy…). Toute autre valeur fait échouer le rendu.
+  kind: virtualserver
+  # `ingress` seulement : `spec.ingressClassName`. Vide = la classe PAR DÉFAUT
+  # du cluster (celle qui porte `ingressclass.kubernetes.io/is-default-class`).
+  className: ""
+  # `ingress` seulement : annotations AJOUTÉES à chaque Ingress, et qui gagnent
+  # sur celles du chart (réglages d'un contrôleur autre qu'ingress-nginx).
+  annotations: {}
+  tls:
+    # `false` = HTTP seul. Déconseillé hors poste de test : Keycloak fige le
+    # schéma de son `KC_HOSTNAME` dans l'émetteur des jetons, et les URLs
+    # publiques de la console et de l'API suivent ce drapeau (`graal.scheme`).
+    enabled: true
+    # UN Secret `kubernetes.io/tls` FOURNI pour tous les hôtes (joker ou
+    # multi-SAN). Vide = un Secret par hôte, `graal-<composant>-certificate-secret`,
+    # écrit par cert-manager — ou créé sous ce nom par vous.
+    secretName: ""
+    certManager:
+      # `false` = pas de cert-manager : le(s) Secret(s) TLS doivent exister.
+      enabled: true
+      # `ingress` seulement : `Issuer` (namespacé, `tlsIssuer`) ou `ClusterIssuer`.
+      # Le VirtualServer ne connaît que l'Issuer namespacé.
+      issuerKind: Issuer
+
+# ── Domaines personnalisés des locataires (marque blanche, F9.11, 2026-10-11) ──
+# Un locataire déclare son domaine par `PATCH /style` (`custom_domain`) : graal-api le relie au
+# locataire (`GET /api/v1/domains/<hôte>`, public) et l'admet comme redirection dans le realm du
+# locataire. Le DNS (CNAME vers l'ingress de la plateforme) et cette liste sont les deux gestes de
+# l'exploitant : chaque entrée rend le même hôte applicatif (console + API) sur `host`, avec son
+# certificat — cert-manager si `ingress.tls.certManager.enabled` (Issuer `tlsIssuer`), sinon le
+# Secret TLS nommé `tlsSecretName` (ou `<release>-domain-<hôte>-certificate-secret`), à créer hors du
+# chart (INSTALL.md §12).
+customDomains: []
+#  - host: data.client.example
+#    tlsSecretName: ""
+
+# Pull secret matérialisé dans le namespace par la plateforme hôte depuis Infisical
+# /registry (clé HARBOR_GRAAL_PULLER_SECRET). Ce chart ne fait que le référencer.
+imagePullSecrets:
+  - name: graal-pull-harbor
+
+# Secret matérialisé par la plateforme hôte depuis Infisical /app (envSlug =
+# environnement) : les ~31 clés du contrat `backend/ENV.md`.
+# ⚠️ POSTGRES_PASSWORD n'est PAS dans cette liste et ne doit pas y être : la
+# source de vérité du mot de passe applicatif est l'opérateur Zalando
+# (ADR 0003). Le `env:` du conteneur le pose depuis le secret de l'opérateur, et
+# `env` l'emporte sur `envFrom` — mais une clé POSTGRES_PASSWORD dans Infisical
+# donnerait deux vérités dont une silencieusement ignorée.
+# ⚠️ Le conteneur `api` ne consomme PLUS ce Secret en bloc : il en tire onze
+# clés, nommément, par `secretKeyRef` (`api.secretEnv`). Raison : `envFrom` ne
+# sait pas renommer, et le coffre et l'application n'emploient pas les mêmes
+# noms. Seul le garde `preflight` le lit encore en entier, parce que c'est le
+# COFFRE qu'il vérifie.
+appSecretsName: graal-app-secrets
+
+# Sans opérateur Infisical : le NOM d'un Secret que VOUS créez dans le namespace (kubectl,
+# sealed-secrets, external-secrets, Vault…), avec les clés de `backend/ENV.md`
+# (liste minimale : INSTALL.md). Il remplace `appSecretsName` partout, garde
+# `preflight-secrets` compris. Ce chart ne crée ce Secret dans aucun cas.
+# Exclusif avec `infisical.manageAppSecret`.
+existingSecret: ""
+
+# Laisse l'opérateur Infisical redémarrer les charges qui consomment le secret
+# ci-dessus quand une de ses valeurs change. Sans cette annotation, une rotation
+# réécrit le Secret et rien d'autre : le pod a lu ses variables au DÉMARRAGE, il
+# garde l'ancienne valeur sans rien dire.
+# L'annotation va sur la métadonnée de la CHARGE, pas sur le template de pod
+# (mesuré sur une autre application de la même plateforme).
+secretAutoReload: true
+
+# ── InfisicalSecret ──────────────────────────────────────────────────────────
+# `false` PAR DÉFAUT, et c'est une décision, pas un oubli (ADR 0002) : c'est
+# socle de locataire de la plateforme hôte qui rend l'InfisicalSecret
+# `graal-app-infisical` → Secret `graal-app-secrets`. Deux CR qui visent le même
+# `managedSecretReference` se réécriraient l'un l'autre.
+# Passer à `true` UNIQUEMENT si la plateforme décidait de rendre la propriété du
+# secret applicatif au locataire ; il faudrait alors éteindre `infisical.app`
+# côté plateforme hôte dans la même PR.
+infisical:
+  manageAppSecret: false
+  # L'API du serveur Infisical (ex. `https://infisical.example.com/api`). OBLIGATOIRE si `manageAppSecret`,
+  # aucun défaut (DP-1, 2026-11-12) : un défaut serait le serveur d'un exploitant.
+  hostAPI: ""
+  resyncInterval: 60
+  # UUID du PROJET Infisical `graal` (pas son slug : une identité scopée ne sait
+  # pas résoudre un slug, elle reçoit un 404).
+  projectId: ""
+  envSlug: dev
+  secretsPath: /app
+  # Secret de bootstrap créé à la main dans le namespace, une fois par cluster
+  # (docs/handoff/infra-gestes-vincent.md §D.2).
+  credentialsSecretName: infisical-machine-identity
+
+revisionHistoryLimit: 3
+
+# ── Base PostgreSQL ──────────────────────────────────────────────────────────
+# `zalando` (défaut) : le CR de deploy/postgres, identifiants générés par
+# l'opérateur (ADR 0003), hôte = `wiring.postgresCluster`, `sslMode=require`.
+# `external` : une base que VOUS fournissez (PostgreSQL ≥ 15). graal-api y crée
+# ses schémas (Liquibase) : le rôle doit posséder la base.
+database:
+  provider: zalando
+  external:
+    host: ""
+    port: 5432
+    database: graal
+    # disable | require | verify-full… — OBLIGATOIRE en mode externe : c'est le
+    # seul qui sait si son serveur parle TLS.
+    sslMode: require
+    # Secret créé par VOUS, avec l'utilisateur et le mot de passe du rôle.
+    existingSecret: ""
+    usernameKey: username
+    passwordKey: password
+
+probes:
+  enabled: true
+
+# ── Observabilité FACULTATIVE : règles d'alerte, PodMonitor, tableaux de bord ─
+# Rien de ceci n'est une dépendance : graal démarre et sert sans Prometheus,
+# VictoriaMetrics ni Grafana. Les points de scrape (`api.metrics`,
+# `lowcode.metrics`, `mcp.metrics`) sont décrits avec chaque composant.
+monitoring:
+  # Les groupes d'alertes `graal-*`. SOURCE UNIQUE : deploy/graal/observability/rules.yaml
+  # (contrôlée par deploy/check-rules.py), rendue ici telle quelle dans UN objet.
+  # DÉSACTIVÉ par défaut, et faux dans le profil de l'exploitant : quand le vmalert
+  # de la plateforme sélectionne TOUS les VMRule (`selectAllByDefault`), deux VMRule
+  # dans un même périmètre font boucler l'opérateur (« one VMRule CR per vmalert
+  # scope ») ; les règles vivent alors dans le monitoring de la plateforme, où l'on
+  # COPIE les groupes de ce fichier.
+  # Installation autonome : `enabled: true` et `kind` selon votre opérateur.
+  rules:
+    enabled: false
+    # VMRule (opérateur VictoriaMetrics) | PrometheusRule (Prometheus Operator).
+    kind: VMRule
+    # Labels ajoutés à l'objet — ce que demande le `ruleSelector` de votre Prometheus
+    # (kube-prometheus-stack : `release: <nom de la release>`).
+    labels: {}
+  # PodMonitor (Prometheus Operator) des trois points de scrape : graal-api
+  # (/actuator/prometheus), le moteur low-code (/metrics), le serveur MCP (/metrics,
+  # si `mcp.metrics.port`). Pendant des VMPodScrape `*.metrics.podScrape` pour qui n'a
+  # pas l'opérateur VictoriaMetrics (profil vanilla, INSTALL.md).
+  podMonitor:
+    enabled: false
+    interval: "30s"
+    labels: {}
+
+# Tableaux de bord Grafana : un ConfigMap par fichier deploy/graal/dashboards/*.json,
+# étiqueté pour le sidecar de Grafana (label `grafana_dashboard: "1"`,
+# searchNamespace ALL, dossier tiré de l'annotation `grafana_folder`). Les MÊMES fichiers sont montés par le
+# profil local `observability` (dev/compose.yaml). Vrai en dev et en prod.
+dashboards:
+  enabled: false
+  label: grafana_dashboard
+  labelValue: "1"
+  # Annotation de dossier lue par le sidecar (`folderAnnotation`). Vide = pas d'annotation.
+  folderAnnotation: grafana_folder
+  folder: graal
+
+# Câblage intra-namespace (noms de service des charts voisins).
+wiring:
+  # CR `postgresql` de l'opérateur Zalando (deploy/postgres). Ce nom sert aussi
+  # de clé aux secrets générés par l'opérateur :
+  #   <user>.<cluster>.credentials.postgresql.acid.zalan.do
+  postgresCluster: graal-postgres-cluster
+  # Rôle/base applicatifs (deploy/postgres : users/databases).
+  postgresUser: graal
+  postgresDatabase: graal
+  postgresPort: 5432
+  # ⚠️ NE PAS METTRE À `disable`, `prefer` NI VIDE. Spilo écrit
+  # `hostnossl all all all reject` dans pg_hba.conf sur TOUT cluster Zalando —
+  # dev et prod compris, pas seulement en local. Sans TLS, r2dbc reçoit
+  # `PostgresqlAuthenticationFailure: pg_hba.conf rejects connection …,
+  # no encryption`, et /actuator/health rend `r2dbc: DOWN`.
+  # Ces trois valeurs (cluster, port, base) + ce mode composent
+  # `GRAAL_R2DBC_URL` : l'application lit UNE url, elle n'assemble rien.
+  postgresSslMode: require
+  # Service keycloakx rendu par deploy/keycloak (fullnameOverride graal-keycloak).
+  # Vide ⇒ `http://graal-keycloak-http.<namespace>.svc:80`, QUALIFIÉ par le namespace :
+  # l'init-container `pull-secrets-and-files` d'un run l'appelle depuis `graal-run`, où le
+  # nom court ne se résout pas (`curl: (6) Could not resolve host`, mesuré sur dev le
+  # 2026-09-29 — le job sortait en ACCESS_DENIED S3, faute d'avoir reçu ses secrets).
+  keycloakInternalUrl: ""
+  # Realm plateforme (dev/keycloak/README.md §1 et §3) ; tenant `graal-admin` en base.
+  keycloakAdminRealm: admin
+  # Namespace où graal-api lance jobs et espaces de travail. Le SA `graal-runner`
+  # et le Role `graal-scheduler` y sont posés par le chart PLATEFORME
+  # `platform/graal-runtime` — jamais par ce chart (RBAC en blacklist AppProject).
+  runNamespace: graal-run
+  # Apiservers (URL exactes, virgules) qu'un ADMINISTRATEUR DE LOCATAIRE peut viser par le kubeconfig d'une
+  # infrastructure privée, en plus des adresses publiques (KubeconfigServerPolicy, 2026-10-24). Vide = aucune
+  # adresse interne. L'administrateur de la plateforme n'y est pas soumis. Une telle infrastructure est « non
+  # fiable » : aucun secret n'y part (ADR 0025).
+  kubeconfigAllowedServers: ""
+  runnerServiceAccount: graal-runner
+  # ⚠️ NOM FIGÉ, PAS DÉRIVÉ. Ce ServiceAccount est le SUJET du RoleBinding
+  # `graal-scheduler` que la plateforme pose dans `graal-run`
+  # (deploy/graal-runtime/templates/runtime-rbac.yaml, valeur
+  # `apiServiceAccount`). Le dériver de `fullnameOverride` ferait qu'un
+  # renommage côté locataire casserait EN SILENCE le droit de lancer des
+  # charges : les pods démarreraient, et chaque création de Job répondrait 403.
+  # Changer ce nom impose une PR infra dans la même fenêtre.
+  apiServiceAccount: graal-api
+  # ServiceAccount des charges qui ne parlent PAS à l'API Kubernetes (console,
+  # low-code) : jeton non monté.
+  workloadServiceAccount: graal-workloads
+
+# ── Modèle de facturation (ADR 0089) ─────────────────────────────────────────
+# Émis en `GRAAL_BILLING_MODE` dans le ConfigMap de graal-api. Deux valeurs, toute autre arrête le
+# démarrage de graal-api en la nommant :
+#   - `self-hosted` (DÉFAUT : installation chez le client, image ouverte) : le client paie à l'éditeur un
+#     abonnement annuel au vCPU, facturé HORS du produit. Le moteur d'usage sert à la refacturation
+#     interne (coûts par projet, job, workflow, espace ; grille de prix posée par l'administrateur de la
+#     plateforme du client). Les écritures de factures, les paiements, les moyens de paiement et Stripe
+#     de l'éditeur répondent 501 `feature_disabled` : aucune facture n'est émise au nom de l'éditeur.
+#   - `saas` (graal.systems, opéré par l'éditeur : values-dev.yaml et values-prod.yaml) : facturation à
+#     l'usage de chaque locataire, factures mensuelles émises automatiquement le 1er (réplique leader,
+#     à partir de 2 h UTC) en plus de `POST /invoices`.
+billing:
+  mode: self-hosted
+  invoices:
+    # `saas` seulement : émission automatique des factures mensuelles (GRAAL_BILLING_INVOICES_AUTO_ENABLED).
+    # `false` = seulement `POST /invoices`, geste de l'administrateur de la plateforme.
+    autoEnabled: true
+  # `saas` seulement : les identifiants des locataires qui ont TOUJOURS un essai sans fin ni plafond, favori à sa
+  # création (GRAAL_BILLING_UNLIMITED_TRIAL_TENANTS). graal-api le recrée s'il manque. Retirer un locataire de la liste
+  # ne retire pas son essai : c'est un geste de l'administrateur de la plateforme dans la console.
+  unlimitedTrialTenants: []
+  # `saas` seulement : refuser le lancement d'un run (et la création d'un entrepôt ou d'un flux gérés) d'un locataire
+  # sans moyen de paiement valide (GRAAL_PAYMENT_METHOD_GATE). Ignoré en `self-hosted`. Avant de l'armer, chaque
+  # locataire existant doit avoir un moyen valide — sinon le mettre dans unlimitedTrialTenants.
+  paymentMethodGate: false
+  subscription:
+    # `self-hosted` (ADR 0089, décision 4) : les vCPU de l'abonnement annuel souscrit auprès de l'éditeur, affichés par
+    # la page « Abonnement » de la console (administrateur de la plateforme) à côté du quota CPU du namespace des runs
+    # et du pic réellement alloué. Vide = inconnu (la page le dit). GRAAL_BILLING_SUBSCRIPTION_VCPU.
+    vcpu: ""
+
+# ── graal-api ────────────────────────────────────────────────────────────────
+api:
+  # ── Répliques (audit R3.6, 2026-10-02) ──────────────────────────────────────
+  # DEUX RÉPLIQUES SONT POSSIBLES : l'état en mémoire qui l'interdisait est en
+  # base ou diffusé par PostgreSQL (LISTEN/NOTIFY, verrou consultatif) — boîte
+  # de notifications, websocket, watcher des runs (leader élu), nonces des
+  # appareils, cache des locataires, arrêt des workflows, migrations. Le
+  # planificateur cron était déjà en `FOR UPDATE SKIP LOCKED`. Inventaire :
+  # backend/CLAUDE.md, dette 23.
+  #
+  # LE DÉFAUT DU CHART RESTE À 1 : c'est celui d'une installation vanilla, qui doit tenir dans
+  # n'importe quel cluster d'essai (INSTALL.md dit comment passer à 2). Les DEUX environnements
+  # de l'exploitant sont à 2 : dev depuis 63cce803 (2026-10-03, après le run k3d 7ba06cfb de
+  # dev/k3d/platform/checks/deux-repliques.sh), prod depuis le 2026-10-10 (registre F9.3) —
+  # 11,50/12 CPU de limites dans la dérogation de quota de la plateforme hôte (deploy/check-quota.py).
+  # (Ce commentaire disait « prod est à 8.00/8 » et « jamais sur k3d ni sur dev » : faux depuis le
+  # 2026-10-03 pour le second point, depuis la dérogation de quota du 2026-10-05 pour le premier.)
+  replicaCount: 1
+  # RollingUpdate SANS SURPLUS (`maxSurge: 0`) : jamais un pod de plus que
+  # `replicaCount`, donc jamais au-dessus du quota pendant un déploiement.
+  #   - à 1 réplique : l'ancien pod s'arrête, puis le nouveau démarre — la même
+  #     coupure qu'avec `Recreate` ;
+  #   - à 2 répliques : un pod à la fois, l'autre sert — pas de coupure.
+  # Coexistence de deux versions pendant le rollout : chaque changelog Liquibase
+  # doit rester ADDITIF (la règle du contrat REST vaut pour le schéma).
+  strategy: RollingUpdate
+  rollingUpdate:
+    maxSurge: 0
+    maxUnavailable: 1
+  # Pause preStop avant le SIGTERM (voir api-deployment.yaml) ; 0 la retire. Budget des 45 s de
+  # terminationGracePeriodSeconds, valable en prod aussi : 10 s de pause + 30 s d'arrêt progressif
+  # de Spring (`spring.lifecycle.timeout-per-shutdown-phase`, NON réglé : défaut de Spring Boot,
+  # vérifié le 2026-10-03) = 40 s ; 5 s de marge pour la sortie de la JVM. Monter l'un des deux
+  # impose de monter terminationGracePeriodSeconds, sinon le kubelet tue le pod en pleine requête.
+  preStopSleepSeconds: 10
+  # ── Plafond PAR DÉFAUT des runs d'un locataire (décision D6, 2026-10-27) ──────
+  # La SOMME des runs en cours (et des espaces de travail en marche) d'un locataire, contrôlée à chaque
+  # lancement (`QuotaEnforcerJobEnricher` : 400 `QUOTA_EXCEEDED` qui nomme la clé, le plafond, l'usage et la
+  # demande). `cpu` en vCPU (`runs.cpu.max`, GRAAL_QUOTA_RUNS_CPU_MAX), `memoryGi` en Gio (`runs.memory.max`,
+  # GRAAL_QUOTA_RUNS_MEMORY_MAX). Entiers strictement positifs : le rendu refuse le reste, graal-api aussi.
+  # Pour UN locataire, c'est l'administrateur de la PLATEFORME qui relève ou resserre
+  # (`PUT /api/v1/tenants/{tenantId}/quotas/runs.cpu.max`, corps `{"limit": 12}` ; `DELETE` = retour à ce
+  # défaut) — jamais l'administrateur du locataire. Ce plafond est celui de graal ; le ResourceQuota du
+  # namespace des runs (`graal-run`, posé par l'infrastructure) borne TOUS les locataires ensemble.
+  runQuotas:
+    cpu: 8
+    memoryGi: 16
+  # Sorties PAR ADRESSE de la NetworkPolicy de chaque run (`GRAAL_RUN_NETWORK_POLICY_EGRESS_CIDRS`,
+  # `<cidr>:<port>[+<port>]`, séparées par des virgules). VIDE en dev et en prod : là, le S3 (RGW)
+  # de graal-run est ouvert par les policies de la plateforme (`extraEgress` de la plateforme hôte), qui
+  # s'ajoutent à celle du run. k3d n'en a pas : `dev/k3d/platform/up.sh` y pose l'hôte de SeaweedFS.
+  runEgressCidrs: ""
+  # Sorties par NOM (lot L1, ADR 0083 §2) : une connexion `http` vers un FQDN hors cluster ouvre une
+  # CiliumNetworkPolicy par run (`toFQDNs` exact, 443/TCP, DNS L7), `GRAAL_RUN_NETWORK_POLICY_CILIUM`. Faux par
+  # défaut (installation sans Cilium : 501 `run-egress/fqdn`). Prérequis : le Role `graal-scheduler` accorde
+  # `ciliumnetworkpolicies` create/delete (deploy/graal-runtime).
+  runNetworkPolicyCilium: false
+  # Test d'une connexion `http` par un run éphémère dans graal-run (ADR 0071, addendum du 2026-11-04) :
+  # `GRAAL_CONNECTIONS_TEST_IN_RUN_ENABLED`. graal-api n'a pas de sortie Internet générique sur dev et prod (baseline
+  # du locataire) ; le run, lui, sort par la CiliumNetworkPolicy FQDN de son run — exige `runNetworkPolicyCilium: true`
+  # pour une API hors cluster. Faux = appel direct depuis graal-api (k3d, sur site). `timeout` : l'attente de graal-api
+  # (`GRAAL_CONNECTIONS_TEST_IN_RUN_TIMEOUT`, durée ISO-8601 ; vide = PT45S). `instanceType` : le type d'instance du
+  # run (`GRAAL_CONNECTIONS_TEST_IN_RUN_INSTANCE_TYPE` ; vide = Standard_General_G0_v1). Il doit figurer dans les
+  # `allowed_instance_types` d'une infrastructure fiable, sinon « Tester » répond 501 `connection-test/infrastructure`.
+  connectionTestInRun:
+    enabled: false
+    timeout: ""
+    instanceType: ""
+  # Étapes en vol à la fois dans un run dont le workflow ne fixe pas `max_parallel_tasks` (ADR 0102, décision du
+  # 2026-11-05) : `GRAAL_WORKFLOW_MAX_PARALLEL_TASKS_DEFAULT`, de 1 à 256. Vide = le défaut de graal-api (16).
+  workflowMaxParallelTasksDefault: ""
+  # DNS des runs filtré par la SEULE CiliumNetworkPolicy (NetworkPolicy sans 53, CNP pour tout run), correctif du canal
+  # d'exfiltration DNS mesuré le 2026-11-02 (ADR 0083, addendum). DÉSARMÉ. Exige `runNetworkPolicyCilium: true` ET, côté
+  # Cilium (infra, cluster-wide), `tofqdns-dns-reject-response-code: nameError` : avec `refused`, glibc arrête sa
+  # search-list au premier refus et plus aucun FQDN ne résout. `GRAAL_RUN_NETWORK_POLICY_DNS_RESTRICTED`.
+  runNetworkPolicyDnsRestricted: false
+  # Domaine du cluster pour les motifs DNS (défaut backend : cluster.local) et motifs en plus (virgules, ex. un S3 par nom).
+  runNetworkPolicyClusterDomain: ""
+  runNetworkPolicyDnsExtraPatterns: ""
+  # Le Job d'un run naît suspendu et ne reprend qu'une fois ses Secrets posés (`<clé>-pull`, `<clé>-run-credentials`) :
+  # `GRAAL_RUN_SUSPEND_UNTIL_SECRETS`. Prérequis : le verbe `patch` sur `jobs` au Role `graal-scheduler`
+  # (deploy/graal-runtime, deploy/install/graal-run-rbac.yaml) — sans lui, plus aucun run ne reprendrait.
+  runSuspendUntilSecrets: false
+  # Documentation interactive de l'API (décision D3, 2026-10-27) : Swagger UI embarqué dans graal-api,
+  # `/api/v1/docs` (aucun CDN), ouvert depuis la console. La page est toujours publique ; le CONTRAT
+  # qu'elle affiche (`/api/v1/docs/openapi.json`) exige un jeton, sauf `public: true` (publication sans
+  # compte : `GRAAL_API_DOCS_PUBLIC`). Fermé par défaut : une instance exposée ne donne pas la carte de
+  # son API (routes d'administration comprises) ni sa version à un anonyme.
+  docs:
+    public: false
+  # PodDisruptionBudget rendu SEULEMENT à 2 répliques ou plus : à une seule, un
+  # `maxUnavailable: 0` bloquerait le drain d'un nœud sans rien protéger, et un
+  # `maxUnavailable: 1` ne protégerait rien non plus (deploy/CLAUDE.md, dette 5).
+  podDisruptionBudget:
+    enabled: true
+    maxUnavailable: 1
+  # Anti-affinité DOUCE (preferred) : les répliques sur des nœuds différents
+  # quand c'est possible, sur le même nœud sinon — un cluster à un nœud (k3d)
+  # doit rester déployable.
+  antiAffinity: soft
+  image:
+    repository: graal/graal-api
+    # VIDE = le rendu Helm ÉCHOUE, volontairement (ADR 0004) : il n'y a pas de
+    # repli. Un tag vide produirait `image: …/graal-api:` — refusé au sync, ou
+    # pire, `:latest` implicite. Le tag est le SHA du commit construit par
+    # la CI, collé dans l'overlay d'environnement.
+    tag: ""
+    # VIDE = le rendu échoue : le digest sha256 est ce qui est TIRÉ (graal.image).
+    digest: ""
+    pullPolicy: IfNotPresent
+  # Port HTTP du monolithe (`server.port`, GRAAL_API_PORT). Le seul que le Service
+  # expose aux routes publiques (VirtualServer, Ingress : port 80 → `http`).
+  port: 8080
+  # Port de GESTION (`management.server.port`, GRAAL_MANAGEMENT_PORT ; 2026-10-19) :
+  # l'actuator (health, info, prometheus) n'est servi QUE là. Sondes et VMPodScrape y
+  # vont ; aucune route publique. Avant, /actuator/prometheus était permitAll sur le
+  # port de l'API, et `console.enabled: false` routait `/` vers l'API : métriques
+  # publiques. ≠ `port`, sinon l'actuator revient sur le port de l'API.
+  # Le vmagent de la plateforme doit être admis sur CE port par la NetworkPolicy du
+  # namespace : sans quoi le scrape expire.
+  managementPort: 8081
+  # Taille de l'emptyDir monté sur /tmp. Ce n'est pas un détail d'hygiène :
+  # au-delà de 256 Ko, une partie multipart est déversée là par
+  # `DefaultPartHttpMessageReader`, et l'ingress ne plafonne pas les corps.
+  # C'est donc la taille maximale d'un téléversement (code, wheel, jeu de
+  # données) avant éviction du pod par le kubelet.
+  tmpSizeLimit: 1Gi
+  # Profils Spring : OBLIGATOIRE depuis le S0 (les profils par défaut
+  # `local,local-vincent` ont été retirés). Sans valeur, aucun bloc de
+  # configuration par profil ne s'applique et le contexte démarre nu.
+  springProfiles: "dev"
+
+  # ── Ce que l'application lit VRAIMENT ──────────────────────────────────────
+  # Les noms émis dans le ConfigMap et dans `env:` sont ceux des placeholders de
+  # `backend/app/src/main/resources/{application,graal-defaults}.yml`, vérifiés
+  # par `deploy/check-env-contract.py`. Ce qui suit fournit les VALEURS ; les
+  # NOMS, eux, ne sont pas négociables.
+
+  # Court-circuite l'URL r2dbc composée depuis `wiring.postgres*` (base externe,
+  # PgBouncer…). Vide = composée. Qui la renseigne porte son `sslMode`.
+  r2dbcUrl: ""
+
+  # URL de l'API vue depuis un pod de `graal-run` (récupération du code et des
+  # fichiers d'un job). Vide ⇒ le Service interne `<release>-api-svc.<namespace>.svc`
+  # — qualifié : un nom court ne se résout pas depuis `graal-run`. Sans elle,
+  # tout run échoue en 500 muet (cf. le cadre du ConfigMap).
+  internalUrl: ""
+
+  # Namespace du contrôleur NGINX — PAS celui où graal-api pose des Ingress.
+  # Il alimente le `namespaceSelector` des NetworkPolicies que le scheduler rend
+  # pour les espaces de travail et les runs : vide, le selector ne désigne aucun
+  # namespace et l'espace de travail n'est joignable par personne.
+  # Relevé sur le cluster `dev` le 2026-09-25 : le contrôleur y vit dans `nginx`.
+  ingressNamespace: "nginx"
+
+  # ── Journal d'audit des LECTURES (F8.10, 2026-10-10) ───────────────────────
+  # `graal.audit.reads.enabled` (GRAAL_AUDIT_READS) : le filtre d'audit des actions écrit aussi une
+  # ligne par lecture authentifiée. `true` par défaut, comme dans application.yml ; `false` coupe les
+  # lectures du journal, jamais les écritures. Une valeur vide n'est pas émise (règle 2bis).
+  audit:
+    reads: true
+
+  # ── Keycloak, côté provisionnement des realms tenants ──────────────────────
+  keycloak:
+    # Thème de connexion posé sur chaque realm tenant. `deploy/keycloak` livre
+    # `graal` ; le provisionnement posait `clarity`, inexistant depuis le legacy.
+    loginTheme: "graal"
+    # Grant `password` sur le `graal-ui` du realm tenant. `false` en prod : c'est
+    # un contournement du navigateur, réservé aux environnements où un script
+    # doit obtenir un jeton d'utilisateur (dev, démo). ⚠️ lu à la CRÉATION du
+    # realm seulement.
+    uiDirectAccessGrants: "false"
+    # Rappels EXACTS ajoutés au `graal-ui` de TOUS les realms (création + réconciliation additive, voir
+    # api-configmap.yaml) : ceux du connecteur claude.ai du serveur MCP. Vide = rien n'est fait (prod
+    # tant que le connecteur n'a pas été validé sur dev).
+    uiExtraRedirectUris: []
+    # ── Le realm `admin` rapproché de son export (dette 1 de deploy/CLAUDE.md, ADR 0034) ──
+    # `kc.sh --import-realm` n'importe que les realms ABSENTS. graal-api monte le ConfigMap du
+    # realm que rend `deploy/keycloak` (même namespace) et, sur la réplique leader, rapproche
+    # toutes les `interval` le realm vivant de ce fichier : réglages, rôles, clients (URIs de
+    # redirection…). Jamais un utilisateur ni un secret. Montage SANS subPath : le kubelet met le
+    # fichier à jour sur place, aucun pod ne redémarre. `optional` : sans le chart Keycloak (profil
+    # vanilla sans lui), graal-api démarre et le dit en WARN.
+    realmSync:
+      enabled: true
+      configMap: graal-keycloak-realm-import
+      key: realm-export.admin.json
+      interval: "PT2M"
+
+  s3:
+    # `ceph` ou `minio`, comparés tels quels par `TenantManager` pour choisir
+    # entre CephTenantPlatformAdapter et MinioTenantPlatformAdapter. Toute autre
+    # valeur — vide comprise — ne choisit AUCUN adaptateur, et la création du
+    # bucket d'un nouveau locataire échoue sans que rien n'ait annoncé quelle
+    # implémentation était attendue. Sur dev et prod, le stockage objet est le
+    # RGW Ceph de la plateforme : `ceph`.
+    # L'ENDPOINT et la RÉGION ne sont PAS ici : ils viennent des métadonnées du
+    # locataire en base. Les anciennes clés S3_ENDPOINT / S3_REGION du ConfigMap
+    # n'avaient aucun lecteur.
+    adminType: "ceph"
+    # ── L'ENDPOINT, qui EST une valeur de plateforme (rectification du 2026-09-26) ──
+    # Le commentaire ci-dessus disait « l'endpoint vient des métadonnées du locataire,
+    # pas de l'environnement ». C'était vrai d'une LECTURE de locataire, et faux de sa
+    # CRÉATION : les métadonnées `*-blob-storage-endpoint*` sont posées à la création,
+    # depuis `PlatformDefaultConfig`, donc depuis ces variables. Sans `endpointInternal`,
+    # `POST /api/v1/tenants` rend `400 TENANT_CONFIGURATION_ERROR` — mesuré le 2026-09-26.
+    #
+    # `endpointInternal` : d'où graal-api ET les pods de `graal-run` joignent le stockage.
+    # `endpoint` : ce que le locataire voit (vide ⇒ l'interne). Sur dev et prod, le RGW
+    # Ceph de la plateforme, dont l'adresse est ouverte par `network.extraEgress` de
+    # la plateforme hôte — c'est la dépendance que `deploy/CLAUDE.md` liste déjà.
+    endpointInternal: ""
+    endpoint: ""
+    # Les quatre réglages du client S3, posés dans les métadonnées de chaque locataire.
+    # Défauts du code (`s3`, `us-east-1`, path-style, sans TLS) ; sur Ceph, `pathStyle`
+    # et `ssl` sont les deux qui comptent et qu'il vaut mieux écrire que subir.
+    type: "s3"
+    region: "us-east-1"
+    pathStyleAccess: "true"
+    ssl: "false"
+    # ── ADR 0101 : identifiants TEMPORAIRES des runs (AssumeRole) ─────────────────
+    # COUPÉ par défaut : les runs reçoivent les clés permanentes comme avant. Armé, un run
+    # qui lit une bibliothèque fichier ou le staging hadoop reçoit des identifiants bornés
+    # aux objets qu'il nomme, en lecture, pour la durée de son timeout — plus jamais les
+    # clés du locataire. Prérequis HORS GIT (action de Vincent, ADR 0101 § « Gestes ») :
+    # STS actif sur le RGW (`rgw_s3_auth_use_sts`, `rgw_sts_key` — déjà posés pour Iceberg),
+    # un utilisateur RGW `graal-sts` dont les clés vont dans Infisical `/app`
+    # (`STORAGE_STS_ACCESS_KEY_ID`, `STORAGE_STS_SECRET_ACCESS_KEY`), et UN rôle `graal-run`
+    # qui ne fait confiance qu'à lui. Les plafonds protègent le RGW partagé : jamais plus
+    # de `maxConcurrent` AssumeRole simultanés ni `ratePerSecond` par seconde.
+    sts:
+      enabled: false
+      # Une infrastructure NON fiable reçoit-elle ces identifiants bornés ? Décision de Vincent.
+      allowUntrusted: false
+      # Vide : `endpointInternal`.
+      endpoint: ""
+      # Vide sur MinIO (droits de l'appelant ∩ session) ; obligatoire sur RGW.
+      roleArn: ""
+      maxConcurrent: 4
+      ratePerSecond: 10
+      # ≤ `max_session_duration` du rôle (3600 par défaut sur RGW).
+      maxDuration: "PT1H"
+
+  # Relais de courrier sortant. Vide = fonction non configurée : les clés ne
+  # sont alors PAS émises du tout (une variable présente et vide écraserait le
+  # défaut du code — Spring ne retombe sur `${VAR:defaut}` que si VAR est
+  # ABSENTE).
+  # ⚠️ ACTION DE VINCENT : l'adresse du relais est un fait de plateforme, pas une
+  # valeur que ce chart peut deviner. Tant qu'elle manque, l'indicateur `mail`
+  # de /actuator/health reste DOWN — `mail.smtp.auth: true` est EN DUR dans
+  # `application.yml` (défaut 8 de dev/k3d/platform/README.md, côté backend).
+  smtp:
+    host: ""
+    port: ""
+    helo: ""          # nom annoncé au HELO/EHLO ; doit résoudre
+    nameservers: ""
+    # ── Les TROIS clés qui manquaient, et sans lesquelles `host` ne sert à rien ──
+    # Relevé le 2026-09-26 : l'application lit `GRAAL_SMTP_AUTH`,
+    # `GRAAL_SMTP_STARTTLS` et `GRAAL_SMTP_HEALTH_ENABLED` (`backend/ENV.md` §2,
+    # `application.yml` l. 31-40), et le chart n'en émettait AUCUNE. Conséquence :
+    # poser seulement `host` donnait `auth=false`, et **tout relais authentifié
+    # refuse la connexion** — un SMTP configuré à moitié, qui échoue à l'envoi et
+    # pas au démarrage. `check-env-contract.py` ne pouvait pas le voir : il
+    # vérifie qu'une clé émise a un lecteur, pas qu'un lecteur a sa clé.
+    #
+    # ⚠️ Il n'y a PAS de `mail.smtp.ssl.enable` dans l'application : le port
+    # **465 (TLS implicite) n'est pas utilisable**. Avec SendGrid, c'est 587 +
+    # STARTTLS, la seule combinaison que le code sait faire.
+    auth: ""          # "true" dès que le relais demande un compte
+    starttls: ""      # "true" sur 587 ; laisser vide sur un relais en clair
+    # ⚠️ `starttls` SEUL NE GARANTIT RIEN : Jakarta Mail le lit comme « utilise
+    # STARTTLS SI le serveur l'annonce », et retombe en CLAIR sinon — en envoyant
+    # quand même `AUTH LOGIN`, donc le mot de passe du relais, en clair. Mesuré le
+    # 2026-09-26 contre Mailpit, qui n'annonce pas STARTTLS : l'indicateur `mail`
+    # de /actuator/health restait **UP**. `starttlsRequired: "true"` refuse la
+    # dégradation. Dès qu'on pose `auth`, poser les deux.
+    starttlsRequired: ""
+    # Le contrôle de santé du courrier OUVRE une connexion SMTP à chaque sonde.
+    # Vide (= `false`) tant que le relais n'est pas sûr : une fonction non
+    # configurée ne doit pas rendre la plateforme « malade ».
+    healthEnabled: ""
+  # Résolveurs DNS de la vérification d'adresse (MailUtils résout les MX).
+  # Vide = le défaut du code, `1.1.1.1,9.9.9.9` : deux résolveurs PUBLICS, donc
+  # de l'UDP/53 sortant que l'egress default-deny du namespace BLOQUE tant que
+  # `network.extraEgress` de la plateforme hôte ne l'ouvre pas. Le symptôme est un
+  # timeout, pas un refus.
+  # Vide = le défaut du CODE (`1.1.1.1,9.9.9.9`), donc de l'UDP/53 vers deux
+  # résolveurs PUBLICS. Sur dev et prod ça ne passe pas : la policy Cilium de
+  # la plateforme hôte n'autorise le DNS que vers `kube-dns` (sélecteur
+  # `k8s-app: kube-dns` de `ciliumnetworkpolicy-fqdn-egress.yaml`). Les values
+  # d'environnement posent donc la ClusterIP de kube-dns — `10.43.0.10` sur les
+  # deux clusters, relevé le 2026-09-26.
+  dnsResolvers: ""
+
+  # ── Images de runtime (ADR 0016) ───────────────────────────────────────────
+  # La table type de job → image que le scheduler lit (`graal.runtime.images.*`,
+  # RuntimeImageResolver). Projet Harbor PUBLIC `graal-runtime`, tiré anonymement
+  # depuis `graal-run` (convention 4) ; les tags sont ceux de
+  # runtime-images/README.md. Une valeur VIDE n'est pas émise (règle 2bis) : le
+  # type répond alors 501 `feature_disabled`, jamais un pull de Docker Hub.
+  # `toolbox` sert aux init-containers (fichiers, secrets, bibliothèques).
+  # ── Observabilité (ADR 0053, 2026-10-10) ─────────────────────────────────────
+  # F9.7 : VMPodScrape du pod graal-api (/actuator/prometheus), pour le vmagent
+  # de la plateforme. Défaut ARMÉ : le paved road porte l'opérateur
+  # VictoriaMetrics. Sans opérateur (k3d, installation portable) : false.
+  metrics:
+    podScrape:
+      enabled: true
+      interval: "30s"
+    # Relevé de l'usage CPU/mémoire des pods de graal-run (metrics.k8s.io). Vide
+    # = défauts du code (activé, 30 s, 7 jours) ; n'émettre que pour changer.
+    sampling:
+      enabled: ""
+      interval: ""
+      retention: ""
+  # Journaux de graal-api (GRAAL_LOG_FORMAT, GRAAL_LOG_LEVEL). `format` : `ecs`
+  # ici — une ligne JSON par événement, que Loki filtre par champ (traceId,
+  # tenant_id, route…) sans analyser le texte ; `plain` (le défaut de
+  # l'application, celui de la boucle locale), `logstash` ou `gelf` possibles.
+  # `level` : niveau racine (TRACE…ERROR) ; vide = INFO, celui d'application.yml.
+  logging:
+    format: "ecs"
+    level: ""
+  # F9.8 : OpenTelemetry. `endpoint` = racine OTLP/HTTP du collecteur pour
+  # graal-api (vide = traces produites, NON exportées) ; `runsEndpoint` = le
+  # collecteur tel qu'un pod de graal-run le joint (vide = OTEL_*_EXPORTER=none
+  # dans les runs). Ouvrir l'egress de graal-run vers lui est un geste infra,
+  # ET une entrée de api.runEgressCidrs (sinon WARN au démarrage).
+  # `samplerRatio` : part des traces racines échantillonnées (parent-based) ;
+  # vide = défaut du code, 0.1 depuis le 2026-10-19 (1.0 avant). "1.0" pour une
+  # démonstration ou un diagnostic.
+  otel:
+    endpoint: ""
+    runsEndpoint: ""
+    samplerRatio: ""
+  runtimeImages:
+    # 2026-10-19 : SHA + digest, plus de tag lisible (poussé à la main, jamais par la CI). python = la référence prouvée sur dev ;
+    # spark et toolbox = la CI 8e9a0703 (spark-py 75ba9f89 de dev n'était PAS signée). Toutes signées.
+    python: "graal-runtime/python:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:9a73a6e71f236e96f0fb9f748658990f529f507bfd091af1ef4a537883d3a645"
+    spark: "graal-runtime/spark-py:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:cb3fcc189df95f657dd90d581cfde5dd75759ca4169d577bca7fa79b9a8e144a"
+    bash: "graal-runtime/toolbox:89ed1ab7d4eba34cbf7b100630f31bb0145d72c1@sha256:219f1079eec4c28742be570ed047317f5581ecea9175af8f36b69c424112c047"
+    toolbox: "graal-runtime/toolbox:89ed1ab7d4eba34cbf7b100630f31bb0145d72c1@sha256:219f1079eec4c28742be570ed047317f5581ecea9175af8f36b69c424112c047"
+    # 2026-10-16 : les images reconstruites le 2026-10-15 (33c100ea, hadoop 31fc96ab, lowcode 8e9a0703 —
+    # pins APT, netty, exceptions Trivy datées) sont épinglées par SHA ET digest ; chacune est signée
+    # (cosign verify --key deploy/cosign.pub, relu le 2026-10-16) et passe le seuil CRITICAL 0 de la CI.
+    # TAGS DE SHA SEULEMENT. La CI (un Trigger par dossier de runtime-images/) publie
+    # <registre>/graal-runtime/<nom>:<SHA du commit qui a touché le dossier>, jamais un tag lisible :
+    # une référence en « :3.21 » ne serait jamais tirable. La version lisible est dans
+    # l'image (LABEL org.opencontainers.image.version) et dans runtime-images/README.md.
+    # Les quatre ci-dessus (python, spark, bash, toolbox) portent encore des tags
+    # lisibles, poussés à la main par dev/push-images.sh --runtime ; à passer en SHA.
+    # D1 (2026-09-29), la v1 : lowcode, et le ML en CPU (tensorflow, pytorch, xgboost :
+    # les TYPES de job que lit RuntimeImageResolver, tous sur l'image python-ml).
+    # 2026-11-08 (balayage CVE, fin) : lowcode 8e9a0703 -> 9b3efd1d, reconstruction seule (#458 : curl 8.14.1-r3,
+    # ca-certificates 20261020-r0 ; brotli-libs 1.1.1-r0 tiré avec, ce qui lève la dernière dépendance des images
+    # épinglées à l'exception brotli CVE-2026-111497). SIGNÉE (cosign3 verify), CRITICAL 0 sans exception.
+    # Retour : lowcode:8e9a07034c8e31ee02c98f00b3c72454ef8e623d@sha256:eb15a13c437b267cbe3e96edbf5766d045d427f900a54c58661fb145e7ac6fe7
+    lowcode: "graal-runtime/lowcode:9b3efd1dd70e16fbaa88b4b798532f25e28b5137@sha256:3d67d217046ce5353ddee09b31d36be80b3522fcc420c6eeb0b7250a70461ab3"
+    tensorflow: "graal-runtime/python-ml:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:6d6f3551912835d3d9699c33b9f76adfc3576b7820a10314deefc73e86da817e"
+    pytorch: "graal-runtime/python-ml:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:6d6f3551912835d3d9699c33b9f76adfc3576b7820a10314deefc73e86da817e"
+    xgboost: "graal-runtime/python-ml:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:6d6f3551912835d3d9699c33b9f76adfc3576b7820a10314deefc73e86da817e"
+    # ADR 0048 (2026-10-10) : MXNet distribué (ps-lite, sans MXJob), image figée D-O5, SHA publié par la CI.
+    mxnet: "graal-runtime/mxnet:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:68d3a8b6ee1148f863166293144451cfdb9d079977913511491cc1e1541d0a91"
+    # Lot L05 (2026-10-10) : KNIME en batch et Airflow (dag.test()), un pod chacun, SHA publié par la CI.
+    knime: "graal-runtime/knime:734b66199643f93d7d1bfa0b6140c7fff941e31e@sha256:a64e1272c5227451eabd926c2a7694be42ad02000b4b3e4b23f0bd4b284d254c"
+    airflow: "graal-runtime/airflow:f06894185f2c0dcaf6e319250baf6aefe0ce58ad@sha256:957637a5672c6861a1aab586d6ec84fa8b68891e20df2ce82ead60d7d42e49a9"
+    # ADR 0105, lot H6 (2026-10-29) : l'évaluation d'un parc Hadoop. Publiée par la CI au merge de #585 (sources
+    # identiques à main au 2026-11-05), signature cosign vérifiée ; vide = 501 runtime-image/hadoop-assess.
+    hadoop-assess: "graal-runtime/hadoop-assess:89ed1ab7d4eba34cbf7b100630f31bb0145d72c1@sha256:0380bf4f07aa3a21a9e5db24e4590d90200dfcdf2e21885d3946b96db9341574"
+    # ADR 0110 (2026-11-05) : le type de job dlt tiré de git (runtime-images/dlt, qui porte aussi git pour l'init-container
+    # git-clone). Publiée par la CI le 2026-11-05 (runtime-dlt-dvfc9 : SIGNED=true, CRITICAL 0) ; vide = 501 runtime-image/dlt.
+    dlt: "graal-runtime/dlt:ec7c63d91d5aa2a6b340f7faebc91e2864fa5ce3@sha256:3f608e03c4c2a97f5ae3789e1b4c9044b0827cff9f85ce3c132bbdf08a5cc13e"
+    # ADR 0118 (2026-11-14) : le type de job dbmate (migrations SQL tirées de git, runtime-images/dbmate). Publiée par la
+    # CI le 2026-11-14 (runtime-dbmate-xzgfp, a69c3117, dbmate 2.37.0 : SIGNED=true, CRITICAL 0) ; vide = 501 runtime-image/dbmate.
+    dbmate: "graal-runtime/dbmate:a69c3117a9d1a4be113f1f9b33915287335bd47f@sha256:f1508fe974d8149efcf46dc5b52f7947b400e550fdf130ceeb318e7999b9f1c8"
+    # D1, vague v1.1 (2026-10-02) : dbt, dask et ray en mode LOCAL (un seul pod), SHA publié par la CI.
+    dbt: "graal-runtime/dbt:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:e5e6cb8e21fe5b47c62914889a6d6552df7bf19dcfccf663d986884c5e622a65"
+    dask: "graal-runtime/dask:ab8303118a63f4181aa8336a609fee0a955ddc07@sha256:4a0c7d844f456082ba83e19dc21f2979f10cbb422779f626625c597625247795"
+    ray: "graal-runtime/ray:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:4d1c3e3e57073054dfe8f511f626d4bb9b72854027a95522f489b28ca074fae4"
+    # Job notebook (ADR 0042 §4) : l'image jupyter (nbclient, nbconvert, mlflow), SHA publié par la CI.
+    notebook: "graal-runtime/jupyter:c3086b437ecb3b371549d30f4e851a2c3131b9c6@sha256:d675b5e174b9ff0df5baeac227a3ea676b48660f1e26f957663c158503f246bc"
+    # Sessions interactives (ADR 0042 §5) : le noyau dans l'image jupyter, par digest (espace `kernel`).
+    kernel: "graal-runtime/jupyter:c3086b437ecb3b371549d30f4e851a2c3131b9c6@sha256:d675b5e174b9ff0df5baeac227a3ea676b48660f1e26f957663c158503f246bc"
+    # Les images du catalogue (orchestrateur-runs.md §3.27) que runtime-images/
+    # construit sans qu'un type les branche encore : VIDES, donc non émises, et le
+    # type répond 501. En remplir une exige AUSSI sa ligne dans application.yml
+    # (`graal.runtime.images.<nom>: ${GRAAL_RUNTIME_IMAGE_<NOM>:}`) : sans elle,
+    # la variable n'a aucun lecteur et check-env-contract.py refuse le rendu.
+    # Variantes GPU (F4.3, lot L05, 2026-10-10) : une clé `<type>-gpu` par type de job
+    # (RuntimeImageResolver), VIDES par défaut (un run GPU répond alors 501
+    # runtime-image/<type>-gpu) ; les images CUDA (runtime-images/pytorch-gpu, tensorflow-gpu :
+    # licences NVIDIA, acceptées le 2026-10-23) vivent dans le projet Harbor PRIVÉ
+    # `graal-runtime-gpu` et se posent par environnement (values-dev.yaml), épinglées SHA + digest. xgboost-gpu = l'image pytorch-gpu (xgboost CUDA y est).
+    tensorflow-gpu: ""
+    pytorch-gpu: ""
+    xgboost-gpu: ""
+    # flink : branché depuis l'ADR 0044 (mode local, `graal.runtime.images.flink`), SHA publié par la
+    # CI (reconstruite le 2026-10-15 au SHA 33c100ea, signée).
+    flink: "graal-runtime/flink:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:70040f3e82a6f74b900b062a045dd2dfd9062e0877b3dca80712c9fcb748db0b"
+    # flink-beam (2026-11-09, §3.22) : les TaskManagers d'un job `beam` PYTHON sur FlinkRunner (le JobManager reste
+    # sur flink). MÊME SHA que beam-python, le pilote (même Python, même verrou pip). Vide = 501 runtime-image/flink-beam.
+    flink-beam: "graal-runtime/flink-beam:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:9ad0c887220aa403c286207beccf65b03a0503384a2f306b463cb095d52d09b8"
+    # Lot L04 (2026-10-10) : jvm (spring-batch, scdf, Pekko), hadoop, beam-java, beam-python, pulsar —
+    # reconstruites le 2026-10-15 (33c100ea ; hadoop 31fc96ab, Hadoop 3.4.3 et yarn-bridge), signées.
+    jvm: "graal-runtime/jvm:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:fbc1d357e72e8c438c22258b91cb33d08e69d1888510a33089db6130e81b65f6"
+    # jvm-builder : non branchée (8 CRITICAL dans son dépôt Maven hors ligne, jamais publiée). Le low-code
+    # flink se compile par le javac de l'image spark (lot L04, ADR 0045).
+    jvm-builder: ""
+    hadoop: "graal-runtime/hadoop:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:0c693fffed670604847e32c7f7f2cfca44611069f63419db71a25e9b9bdd493e"
+    # Pont YARN (ADR 0054) : l'image des runs des applications reçues par le pont (LocalReplay, NodeManager émulé).
+    # Sans cette clé, graal-api prend le défaut du code `yarn-bridge:1.0.0`, qui n'existe pas dans Harbor. Même SHA
+    # que hadoop (31fc96ab, Hadoop 3.4.3), digest relevé par `crane digest` le 2026-10-19, signature vérifiée le
+    # même jour (`cosign3 verify --key deploy/cosign.pub --insecure-ignore-tlog=true`).
+    yarn-bridge: "graal-runtime/yarn-bridge:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:e0c28c259629581ecd8195850e24fb08fdceb2375953d76ee013707041e2841d"
+    # Liquibase avec git et jq (database-migration.run.sh clone le dépôt et lit jq) : reconstruite au
+    # SHA 33c100ea, supply-chain verte, CRITICAL 0, signée. Run réel `complete` sur k3d le 2026-10-06
+    # (image 58df4d1d ; révision et chemin hostiles pris littéralement).
+    liquibase: "graal-runtime/liquibase:734b66199643f93d7d1bfa0b6140c7fff941e31e@sha256:95154b226567dfdb9d70a7c4369e92d13944476a12e0ae67ddd342ac939c92d9"
+    # F7.4 (ADR 0063) : serving de modèles — MLServer et le garde Envoy, reconstruits au SHA 33c100ea.
+    mlserver: "graal-runtime/mlserver:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:e4346c425eb26a0cfadda8490feecb6689da2aaab5c0173f47691928671de99b"
+    unit-guard: "graal-runtime/unit-guard:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:366f8c986c8de0523fc13300d4c294f4d8dbd1f186fa6cf2d1573b9b29e50d11"
+    beam-java: "graal-runtime/beam-java:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:101c835fd5908b54e8b7fe784bbb8450bc9e5c44302fcd94e6108b2f0bd4f924"
+    beam-python: "graal-runtime/beam-python:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:60b2e7bc76ce4d6cf2688f5614a1fa4102a7cf3a95bbb0d6daf42bcb2ec5348a"
+    # Low-code `polars` et `duckdb` (2026-10-27) : runtime-images/polars-duckdb. VIDE tant que la CI ne l'a
+    # pas publiée et signée (un run répond alors 501 runtime-image/polars-duckdb) ; ensuite
+    # "graal-runtime/polars-duckdb:<SHA>@sha256:<digest>", par environnement.
+    polars-duckdb: ""
+    # graal-sas (L12, ADR 0052) : type `sas`. Première image publiée par la CI (PipelineRun
+    # runtime-sas-qlv5l du 2026-10-19, merge #137) : supply-chain verte, signée.
+    sas: "graal-runtime/sas:f06894185f2c0dcaf6e319250baf6aefe0ce58ad@sha256:16014b766e0bf98ca47f73a710e4cdb260a7482ef34e69c375b843bc50969a94"
+    python-ml: ""
+    # Flux GÉRÉS (dettes 53 et 57, KubernetesStreamSchedulerAdapter) : kafka = un nœud KRaft, pulsar =
+    # standalone (la même clé sert le type de job `pulsar`). Publiées et signées par la CI, par digest.
+    kafka: "graal-runtime/kafka:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:fe9be56efe4d3a62d0ae10e5129e5fc1ff22db2e714b45188c2301371f01f93f"
+    # 2026-11-08 : pulsar 4d78676a -> 1a6f1612 (#694 : brotli-libs 1.2.1-r0, CVE-2026-111497), signée, CRITICAL 0 sans
+    # exception. Retour : graal-runtime/pulsar:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:45056e2461bd9fcb34d4f86f4cafe57abe07dfaca5326e4e989c9a54417ca9b9
+    pulsar: "graal-runtime/pulsar:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:f4611407c989d568a3185a326a6cdde29b4e1f2b444e46ce2c7aaa9aad5a3519"
+    # Endpoints `tfserving` et `torchserve` (ADR 0063, même enveloppe que MLServer : Deployment, garde
+    # Envoy, relais graal-api) : publiées et signées par la CI au SHA 33c100ea, tirées par digest.
+    tfserving: "graal-runtime/tfserving:33c100eacb7efaeca2f5173259fa0cc400fbb8b3@sha256:730761dc3074909d7f14f98ee8d52d902fd65fc3e8243a0f09001a8a8d380d0f"
+    torchserve: "graal-runtime/torchserve:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:e66c03bfa7507afb86d0951640f7437ae5262c2d90e4b8f44e916002c292e87d"
+    # rstudio (ADR 0028, espace de travail) : l'image doit contenir graal-auth-helper (jamais
+    # --auth-none) — une image ANTÉRIEURE au 2026-10-02 démarre sans authentification, ne pas la poser.
+    rstudio: ""
+    # Espaces servis par graal-api depuis le 2026-10-19 (ADR 0028) : images signées publiées par la CI,
+    # tirées par digest (lu dans l'API Harbor le 2026-10-19). Port 8080 (aucune ouverture d'infra).
+    superset: "graal-runtime/superset:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:9d57f5ffa43ed38c5e8742bf9d366378769ed4f9f6d35bb0bedb6465f9f6947e"
+    metabase: "graal-runtime/metabase:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:c516574227ea07e07feb50593f67a4dc8e4c8a5ebd4c449ffb1e00d94ba97179"
+    grafana: "graal-runtime/grafana:c8d5293eb844900ae24e13e29642b14a8c1f38ff@sha256:45e1e050e9d0c5cdbbcdb4bd564489061bef6b908e781f5f1c5b7c0e7fd60ab4"
+    zeppelin: "graal-runtime/zeppelin:734b66199643f93d7d1bfa0b6140c7fff941e31e@sha256:369c4684ba63480e9fbe9b5f05fb2a3261fb60c44aa46418fc74b2f51a45bdf7"
+    # Espaces de travail (ADR 0028, C13 : plus de sidecar, un seul conteneur Harbor). Vides : 501.
+    # vscode ".../graal-runtime/code-server:<SHA>", jupyter ".../graal-runtime/jupyter:<SHA>",
+    # le SHA publié par la CI (tags de SHA seulement, voir plus haut). Servis seulement si
+    # `workspaces.enabled` (hôte wildcard, clé de session).
+    vscode: ""
+    jupyter: ""
+    # ADR 0097 (2026-10-27) : l'outil de CONSTRUCTION d'image du locataire (runtime-images/image-builder :
+    # toolbox + crane, non-root). Vide : non émis, toute construction répond 501 runtime-image/image-builder.
+    # À poser par environnement, SHA publié par la CI + digest (le premier passe à la fusion du dossier).
+    image-builder: ""
+  # ADR 0097 (2026-10-27) : construction d'image de runtime PAR LE LOCATAIRE (graal.runtime.build.*). Vides : non
+  # émis, défauts du code. `pipIndexUrl` vide = 501 runtime-build (jamais PyPI direct) ; typiquement, le cache
+  # de paquets de l'exploitant. Le dépôt de destination et l'identifiant de poussée sont des MÉTADONNÉES DU
+  # LOCATAIRE (runtime-build-repository, runtime-build-secret-id), posées par l'administrateur de la plateforme.
+  runtimeBuild:
+    pipIndexUrl: ""
+    bases: ""
+    instanceType: ""
+    timeoutSeconds: ""
+  # Images de runtime PRIVÉES de la plateforme (2026-10-24) : une image de `runtimeImages` sous ce préfixe
+  # (ex. `registry.example.com/graal-runtime-gpu/`) se tire avec l'identifiant de la PLATEFORME
+  # (coffre : RUNTIME_PRIVATE_PULL_USERNAME / _PASSWORD, `secretEnv` plus bas), remis par run dans
+  # `<clé>-pull`. Vide : non émis, aucune image privée ; posé sans identifiant : 501 runtime-image/private-pull.
+  runtimePrivateImagePrefix: ""
+  # KDC Kerberos GÉRÉ d'un locataire (ADR 0114, lot KG1, 2026-11-08) : image runtime-images/kdc (MIT krb5 1.21.3,
+  # sans état). Vide : non émis, /kerberos/kdc et les connexions kerberos_managed répondent 501 kerberos.kdc.
+  # SHA publié par la CI + digest, posé par environnement. Le `kinit` des runs passe par `runtimeImages.toolbox`
+  # (krb5 depuis le build 89ed1ab7).
+  kerberosKdc:
+    # PipelineRun `runtime-kdc-mf8cm` (afe3242b, #731, KG2a : PKINIT, principaux « sso ») : SIGNED, CRITICAL 0 ;
+    # runtime-images/kdc/smoke.sh vert sur CETTE image (16/16) le 2026-11-09, rétrocompatible avec les principaux de KG1.
+    # Retour arrière : kdc:e4c08f6b@sha256:14446d6cc6ebd715041d65f297334cf6f9a00324d16590ee13238e87f9bd17b5.
+    # kdc 5d8108f9 (KG3, confiances « in », #763 ; PipelineRun runtime-kdc-pcsgh) : cosign vérifié, attestation vuln
+    # signée CRITICAL 0, trivy 0.76.1 local CRITICAL 0 (HIGH 3 : musl, zlib) ; prouvé sur DEV le 2026-11-09
+    # (dev/smoke/kg3-dev.sh 37/37 ×2, kg2f-dev.sh 29/29 sur cette image, #768, #769).
+    # Retour arrière : kdc:afe3242b98c44faeec5c48c261448458a0724fef@sha256:78877166aa4954c58fbcbf0a6f336674d86646ad10cb2fd8babc96a7f1a38d06.
+    # kdc 9a88008b (revue de DK1, #1034 : GRAAL_KDC_USER_MAXLIFE, durée maximale des tickets d'utilisateur, défaut 8 h
+    # inchangé ; PipelineRun runtime-kdc-mlmsd : signée, trivy CRIT=0 HIGH=6) ; runtime-images/kdc/smoke.sh vert sur CE
+    # digest (32 contrôles) le 2026-12-06. Rétrocompatible : sans la variable, l'image d'avant.
+    # Retour arrière : kdc:5d8108f9bb15e88c3eb135c45fa15dc193db1c53@sha256:09f37686b60b60a73569ad8cb0e101fd3892417d67f9243e9ca976cad333815a.
+    image: "graal-runtime/kdc:9a88008b5dc376bb4126b48c9dd315965c68bafb@sha256:723f88f4e646730453d9c3507052ac623d7d530ef63605c9fee82e54134d2e43"
+  # ADR 0114 (revue sécurité K2/K4, 2026-11-26) : CIDR des pods ET des services du cluster des runs, séparés par des
+  # virgules. Un KDC d'un realm DÉCLARÉ qui y résout est refusé au lancement du run, même si allowedCidrs l'ouvre.
+  # Vide : défauts k3s/RKE2 du code (10.42.0.0/16, 10.43.0.0/16) — FAUX sous Cilium en IPAM cluster-pool : chaque
+  # environnement pose les siens (relus : `kubectl get nodes -o jsonpath='{..podCIDR}'`, ConfigMap cilium-config).
+  kerberos:
+    clusterCidrs: ""
+  # Starburst Enterprise, moteur SQL dédié d'un locataire (ADR 0100, lot 2 ; suites du 2026-10-30). ÉTEINT par
+  # défaut : rien n'est émis et `starburst` répond 501 datawarehouse.starburst. Allumé (`enabled` ET `image`) :
+  # - GRAAL_DATAWAREHOUSE_STARBURST_IMAGE = `image`, émise TELLE QUELLE (référence complète, pas de préfixe
+  #   `global.imageRegistry`) ; graal-api ne pose le Secret de pull que sous `pullImagePrefix` (le projet privé
+  #   qui relaie le registre de Starburst chez l'exploitant ; vide = jamais) ;
+  # - la licence de l'exploitant, clé de coffre STARBURST_LICENCE, montée en FICHIER (volume `optional` : absente,
+  #   graal-api démarre et Starburst reste en 501) → GRAAL_DATAWAREHOUSE_STARBURST_LICENCE_FILE.
+  # L'identifiant de pull (STARBURST_PULL_USERNAME / _PASSWORD) est dans `secretEnv`, facultatif, comme celui des
+  # images GPU privées.
+  starburst:
+    enabled: false
+    image: ""
+    # Le préfixe sous lequel l'image exige l'identifiant de pull de la PLATEFORME (le projet privé qui relaie le
+    # registre de Starburst chez l'exploitant). Vide : jamais de Secret de pull (DP-1 : avant, codé en dur).
+    pullImagePrefix: ""
+  # ── Registre de la plateforme vu par graal-api (DP-1, 2026-11-12) ───────────
+  # Registres d'où un `docker_image` explicite d'un job peut venir (préfixes). Vide : `<global.imageRegistry>/`.
+  allowedRegistries: []
+  # Images des bases GÉRÉES d'un locataire (ADR 0100) : références complètes ou relatives à `global.imageRegistry`.
+  # Vides : non émises, la base répond 501 datawarehouse.managed-image (jamais Docker Hub par défaut).
+  managedDatabaseImages:
+    postgresql: ""
+    mysql: ""
+    mariadb: ""
+  # Images des MAGASINS gérés non SQL d'un locataire (ADR 0120) : références complètes ou relatives à
+  # `global.imageRegistry`, idéalement épinglées par digest. Vides : non émises, le moteur répond 501
+  # datastore.<engine> (jamais Docker Hub par défaut). Même contrôle de registre que les bases gérées
+  # (`managedImageRegistries`).
+  datastoreImages:
+    qdrant: ""
+    opensearch: ""
+    neo4j: ""
+    neo4jEnterprise: ""
+    milvus: ""
+  # ADR 0119 : adoption d'un cluster PostgreSQL Zalando existant (standby par l'archive WAL-G, puis promotion).
+  # Faux : 501 datawarehouse.adopted-cluster. `operatorNamespace` : namespace de l'opérateur Zalando (vide : défaut du code).
+  adoptedCluster:
+    enabled: false
+    operatorNamespace: ""
+    # Image Spilo du cluster adopté : celle de la SOURCE (même majeure, même Spilo), depuis le registre admis par
+    # l'exploitant. Vide : celle de l'opérateur (ghcr.io), refusée là où seul Harbor est admis.
+    spiloImage: ""
+  # Image d'un Trino DÉDIÉ (ADR 0100, lot 2), PUBLIQUE (aucun secret de pull chez le client). Vide : l'image du
+  # Trino du chart (`trino.image`).
+  managedTrinoImage: ""
+  # Registres d'où les images des bases gérées et des moteurs dédiés DOIVENT venir (miroir de la règle d'admission
+  # de l'exploitant ; hors liste : 501). Vide : aucune contrainte.
+  managedImageRegistries: []
+
+  # ── Secrets : nom INFISICAL → nom LU par l'application ─────────────────────
+  # `envFrom: secretRef` injecte les clés sous le nom que porte le Secret et ne
+  # sait pas renommer. Le coffre suit `backend/ENV.md`, l'application lit des
+  # `GRAAL_*` : sans cette table, aucun secret n'arrive au bon endroit.
+  # C'est plus verbeux qu'un `envFrom`, et c'est le but — le contrat est ici,
+  # lisible, et un processus qui lit onze secrets n'en reçoit plus trente-et-un.
+  #
+  # `optional: true` = l'absence DÉGRADE (fonction non configurée) au lieu de
+  # bloquer le pod en `CreateContainerConfigError`.
+  secretEnv:
+    - { name: GRAAL_KEYCLOAK_ADMIN_USERNAME,        key: KEYCLOAK_ADMIN_USERNAME }
+    - { name: GRAAL_KEYCLOAK_ADMIN_PASSWORD,        key: KEYCLOAK_ADMIN_PASSWORD }
+    - { name: GRAAL_KEYCLOAK_FEDERATED_CLIENT_SECRET, key: KEYCLOAK_FEDERATED_CLIENT_SECRET }
+    # Un identifiant, pas un secret — mais `backend/ENV.md` le range dans le
+    # coffre et on ne le double pas dans le ConfigMap (deux vérités dont une
+    # gagnerait en silence).
+    - { name: GRAAL_KEYCLOAK_FEDERATED_CLIENT_ID,   key: KEYCLOAK_FEDERATED_CLIENT_ID, optional: true }
+    # Seule clé dont le nom coïncide des deux côtés.
+    - { name: GRAAL_INTERNAL_CLIENT_SECRET,         key: GRAAL_INTERNAL_CLIENT_SECRET }
+    # ⚠️ LE COMPTE ADMIN, PAS CELUI DES DONNÉES DE DÉMO. Le garde preflight
+    # surveillait la paire `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY`, qui
+    # n'est pas la bonne — elle n'est consommée que par des seeds Liquibase qui
+    # ne tournent pas (`spring.liquibase.enabled: false`). L'application, elle,
+    # lit `s3.admin.*`, donc le compte d'administration.
+    - { name: GRAAL_S3_ADMIN_ACCESS_ID,             key: S3_ADMIN_ACCESS_KEY_ID }
+    - { name: GRAAL_S3_ADMIN_ACCESS_SECRET,         key: S3_ADMIN_SECRET_ACCESS_KEY }
+    # Sel de chiffrement des secrets des locataires (ADR 0015). Le seul nom identique des
+    # deux côtés avec GRAAL_INTERNAL_CLIENT_SECRET. NON ROTATABLE.
+    - { name: GRAAL_SECRETS_SALT_KEY,               key: GRAAL_SECRETS_SALT_KEY }
+    # Racines PRÉCÉDENTES du coffre, le temps d'une rotation (ADR 0039, 2026-10-10) : séparées par des
+    # virgules, retirées quand `GET /secrets-rotation` rend `complete: true`. FACULTATIVE : absente du
+    # Secret (cas normal, aucune rotation en cours), le pod démarre — d'où `optional`, et son absence
+    # de `requiredSecretKeys`. Même nom des deux côtés, comme la racine (backend/ENV.md §1).
+    - { name: GRAAL_SECRETS_PREVIOUS_SALT_KEYS,     key: GRAAL_SECRETS_PREVIOUS_SALT_KEYS, optional: true }
+    # Clé des espaces de travail (ADR 0028) : ticket et cookie de session signés, identifiant dérivé
+    # de l'outil. ≥ 16 octets (32 recommandés) ; absente ou plus courte : 501.
+    - { name: GRAAL_PLATFORM_WORKSPACE_PROXY_COOKIE_SECRET, key: WORKSPACE_SESSION_KEY, optional: true }
+    # Défi ALTCHA des tickets ouverts sans compte (SEC-8, 2026-10-06), à la place de Google reCAPTCHA.
+    # ≥ 32 caractères (`openssl rand -hex 32`) ; requise (api.requiredSecretKeys).
+    - { name: GRAAL_ALTCHA_HMAC_KEY,                key: ALTCHA_HMAC_KEY }
+    # Pont YARN (ADR 0054) : clé HMAC des jetons de pont, la MÊME que celle du Deployment yarn-bridge.
+    # ≥ 32 octets (`openssl rand -hex 32`) ; absente : aucun jeton émis, /yarn/v1 en 501.
+    - { name: GRAAL_YARN_TOKEN_KEY,                 key: YARN_BRIDGE_TOKEN_KEY, optional: true }
+    # Robot Harbor en LECTURE seule sur le projet privé des images de runtime (`api.runtimePrivateImagePrefix`),
+    # remis par run dans `<clé>-pull` (2026-10-24). Absentes : une image privée répond 501.
+    - { name: GRAAL_RUNTIME_PRIVATE_PULL_USERNAME,  key: RUNTIME_PRIVATE_PULL_USERNAME, optional: true }
+    - { name: GRAAL_RUNTIME_PRIVATE_PULL_PASSWORD,  key: RUNTIME_PRIVATE_PULL_PASSWORD, optional: true }
+    # Robot Harbor `robot$graal-starburst-puller`, en LECTURE seule sur le projet privé `starburst-proxy` (2026-10-30) :
+    # graal-api en fait `dw-<sig40>-pull` dans le namespace du client, pour un moteur Starburst seulement. Absentes :
+    # une image sous starburst-proxy/ répond 501.
+    - { name: GRAAL_DATAWAREHOUSE_STARBURST_PULL_USERNAME, key: STARBURST_PULL_USERNAME, optional: true }
+    - { name: GRAAL_DATAWAREHOUSE_STARBURST_PULL_PASSWORD, key: STARBURST_PULL_PASSWORD, optional: true }
+    # SMTP : une seule valeur de coffre alimente les deux blocs du code
+    # (`spring.mail.*` et `smtp.*`), qui lisent `GRAAL_SMTP_USERNAME`,
+    # `GRAAL_SMTP_USER` et `GRAAL_SMTP_PASSWORD`.
+    - { name: GRAAL_SMTP_USERNAME,                  key: SMTP_USERNAME, optional: true }
+    - { name: GRAAL_SMTP_USER,                      key: SMTP_USERNAME, optional: true }
+    - { name: GRAAL_SMTP_PASSWORD,                  key: SMTP_PASSWORD, optional: true }
+    # Stripe, FACULTATIF (L01, ADR 0036) : absentes, le fournisseur de paiement est le fournisseur
+    # manuel (mandat SEPA déclaré, virement) et `/stripe/webhook` répond 501.
+    - { name: GRAAL_STRIPE_SECRET_KEY,              key: STRIPE_SECRET_KEY, optional: true }
+    - { name: GRAAL_STRIPE_WEBHOOK_SECRET,          key: STRIPE_WEBHOOK_SECRET, optional: true }
+    # Inscription SUR INVITATION (D9, 2026-11-15), FACULTATIVE : la clé qui signe les invitations. Absente, l'inscription
+    # est FERMÉE pour tous (aucune invitation émise ni acceptée, POST /signup-invitations répond 501). Au moins 32 caractères.
+    - { name: GRAAL_SIGNUP_INVITATION_SECRET,       key: SIGNUP_INVITATION_SECRET, optional: true }
+    # La clé qui signe les factures PDF (PAdES, ADR 0038), FACULTATIVE : un PKCS#12 en base64 et son mot de
+    # passe. Absentes, graal génère une clé auto-signée au premier usage et la garde scellée en base.
+    - { name: GRAAL_BILLING_SIGNING_KEYSTORE,       key: BILLING_SIGNING_KEYSTORE, optional: true }
+    - { name: GRAAL_BILLING_SIGNING_KEYSTORE_PASSWORD, key: BILLING_SIGNING_KEYSTORE_PASSWORD, optional: true }
+
+  # L'émetteur des factures (L01, ADR 0037) et le compte où les virer (fournisseur de paiement manuel,
+  # ADR 0036). Vides : la facture PDF et la console disent « à demander à l'émetteur ». À poser par
+  # l'opérateur dans l'overlay de chaque environnement ; pas des secrets (une facture les imprime).
+  billing:
+    issuer:
+      name: ""
+      address: ""
+      postalCode: ""
+      city: ""
+      country: ""
+      vatId: ""
+    bank:
+      name: ""
+      iban: ""
+      bic: ""
+    sepaCreditorIdentifier: ""
+    # Facturation électronique (Factur-X, ADR 0038) : SIREN (9 chiffres) et adresse électronique de l'émetteur.
+    issuerSiren: ""
+    issuerEmail: ""
+    # Clé PUBLIABLE de Stripe (pk_…), lue par la console ; la clé secrète est dans le coffre.
+    stripePublicKey: ""
+    # D9 (2026-11-15) : Stripe FORCÉ en test, prod comprise. Faux : graal-api refuse de démarrer avec une clé live.
+    # Ne passer à vrai que par décision écrite de la mise en production de Stripe.
+    stripeAllowLive: false
+
+  ingress:
+    host: ""            # défaut : app.<hostPrefix><domain>
+    # Préfixe public de l'API sur cet hôte. `console.env.apiUrl` vaut CE préfixe
+    # suivi de `/v1` (la version du contrat) : ce n'est pas la même chaîne.
+    basePath: "/api"
+    # Plafond de silence d'une connexion vers l'API. Couvre le websocket de
+    # notifications et le suivi de logs en direct (curseur `X-Cursor`), qui
+    # n'émettent rien pendant de longues minutes. Le défaut nginx est 60 s.
+    longPollTimeout: "3600s"
+  # Chemins sondés sur le port de GESTION (`api.managementPort`, port nommé
+  # `management`). VÉRIFIÉS par ChartProbePathsContextTest (backend), qui lit ce
+  # fichier et appelle chaque chemin sur le vrai contexte, port de gestion distinct.
+  # readiness = readinessState + r2dbc (la base) ; liveness = l'état du processus seul.
+  # Le démarrage d'une JVM Spring + Liquibase est long : c'est le `startupProbe`
+  # qui porte l'attente (5 min), pas la liveness.
+  probePaths:
+    startup: /actuator/health/readiness
+    readiness: /actuator/health/readiness
+    liveness: /actuator/health/liveness
+  # Extras d'environnement AJOUTÉS au ConfigMap de l'API — pour des clés que le
+  # chart n'émet PAS. Ce n'est pas un mécanisme de surcharge : les entrées sont
+  # concaténées, donc redéfinir ici une clé déjà émise plus haut produit un
+  # DOUBLON dans le ConfigMap. Vérifié : kubeconform le refuse
+  # (« key already set in map »), donc `deploy/check-charts.sh` passe au rouge —
+  # c'est bruyant, pas silencieux, et c'est le comportement voulu.
+  # Pour changer une valeur émise par le chart, passer par sa valeur dédiée
+  # (`api.smtp.*`, `api.s3.adminType`, `api.r2dbcUrl`, `wiring.*`…).
+  config: {}
+  # Clés d'Infisical /app dont l'ABSENCE doit arrêter le pod au lieu de le
+  # laisser démarrer avec la chaîne littérale « <no value> » (ADR 0005).
+  # L'opérateur Infisical n'échoue pas sur une clé absente : il la rend ainsi.
+  #
+  # ⚠️ CE SONT DES NOMS INFISICAL, pas des noms lus par l'application : le garde
+  # consomme le Secret en `envFrom` et vérifie donc le COFFRE. Le conteneur
+  # `api`, lui, reçoit ces mêmes valeurs renommées par `api.secretEnv`.
+  #
+  # ⚠️ CETTE LISTE COUVRE LES TROIS CHARTS, pas seulement celui-ci. Le Secret
+  # `graal-app-secrets` est aussi consommé par `deploy/keycloak`, et le chart
+  # Keycloak n'a AUCUN garde. Deux clés y étaient consommées SANS `optional` et
+  # manquaient ici — relevé le 2026-09-26 :
+  #   GRAAL_SEED_CLIENT_SECRET  et  PLATFORM_ADMIN_PASSWORD
+  # Absentes du coffre, Keycloak importait le realm `admin` avec la chaîne
+  # « <no value> » comme secret du client `graal-seed` et comme mot de passe de
+  # `platform-admin` : pod `Ready`, realm « importé », et **ni le seed ni le smoke
+  # ne peuvent obtenir un jeton**. Rien n'avait échoué.
+  # `deploy/check-vault-keys.py` (6e couche de `check-charts.sh`) rend cette
+  # dérive impossible : il rapproche cette liste des `secretKeyRef` réellement
+  # rendus par les trois charts, dans les deux sens.
+  requiredSecretKeys:
+    - KEYCLOAK_ADMIN_USERNAME
+    - KEYCLOAK_ADMIN_PASSWORD
+    - KEYCLOAK_FEDERATED_CLIENT_SECRET
+    - GRAAL_INTERNAL_CLIENT_SECRET
+    # Consommées par `deploy/keycloak` (import du realm `admin`), pas par l'API.
+    # Le secret du client machine du seed, et le mot de passe de l'utilisateur
+    # `platform-admin` que la démonstration utilise à l'acte 1.
+    - GRAAL_SEED_CLIENT_SECRET
+    - PLATFORM_ADMIN_PASSWORD
+    # ── LA PAIRE `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` EST RETIRÉE ────
+    # Elle n'appartient pas à l'application : `backend/ENV.md` la donne aux
+    # seeds Liquibase des données de DÉMO (init-data-tenant.csv, …), et ces
+    # seeds ne tournent pas — `spring.liquibase.enabled: false`, et la
+    # substitution ${…} dans les CSV n'est même pas câblée (ENV.md §4.1). Le
+    # garde arrêtait donc le pod sur deux clés qu'aucun code ne lit, pendant
+    # qu'il laissait passer celles du compte d'administration, les vraies.
+    - S3_ADMIN_ACCESS_KEY_ID
+    - S3_ADMIN_SECRET_ACCESS_KEY
+    # ⚠️ REVENUE le 2026-09-26, comme le commentaire de la dette 6 l'exigeait : « elle
+    # revient ici dans la PR qui la câble ». Le backend la lit désormais (ADR 0015 : les
+    # secrets d'un locataire sont chiffrés en base avec une clé dérivée de ce sel), et
+    # l'application REFUSE de démarrer sans elle — c'est voulu. Elle n'est pas rotatable :
+    # un `<no value>` accepté au premier démarrage chiffrerait tout avec une clé fausse,
+    # et ne se répare plus. D'où sa place dans ce garde, qui est le seul endroit où une
+    # clé Infisical absente devient visible.
+    - GRAAL_SECRETS_SALT_KEY
+    # SEC-8 (2026-10-06) : la clé du défi ALTCHA des tickets sans compte. Absente, le formulaire de
+    # contact du site ne pourrait plus ouvrir de ticket (501) — en silence, puisque la page retombe
+    # sur son lien mailto:. D'où sa place ici : à poser dans Infisical AVANT la sync.
+    - ALTCHA_HMAC_KEY
+    # ── Ce qui a été dit le 2026-09-25, et qui n'est plus vrai ──────────────
+    # Elle a été RETIRÉE d'ici ce jour-là, au motif — exact — qu'elle n'avait
+    # aucun lecteur dans tout le backend, alors que `backend/ENV.md` la déclarait
+    # « NON ROTATABLE » : un sel de chiffrement qu'on s'interdit de changer et
+    # que personne ne lit. La garder aurait bloqué le démarrage sur dev au nom
+    # d'une fonction qui n'existait pas.
+    # Le commentaire d'alors posait la condition du retour : « le jour où le
+    # backend la câble, elle revient ici dans la même PR ». C'est ce jour
+    # (2026-09-26, ADR 0015), et c'est cette PR.
+  preflight:
+    enabled: true
+    resources:
+      requests: { cpu: 25m, memory: 32Mi }
+      limits: { cpu: 200m, memory: 128Mi }
+  # JVM (Java 25 LTS, Spring Boot 4.1 — D5) : la limite mémoire du conteneur
+  # borne le heap via -XX:MaxRAMPercentage, posé dans le ConfigMap et non dans
+  # l'image, pour qu'un changement de limite et le heap bougent ensemble.
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { cpu: "2", memory: 2Gi }
+
+# ── moteur low-code ──────────────────────────────────────────────────────────
+# INTERNE : pas de VirtualServer, pas de route publique. graal-api est son seul
+# client (proxy `/lowcode`, S4). Le Service est en ClusterIP et la default-deny
+# du namespace fait le reste.
+lowcode:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: graal/graal-lowcode
+    tag: ""
+    # VIDE = le rendu échoue : le digest sha256 est ce qui est TIRÉ (graal.image).
+    digest: ""
+    pullPolicy: IfNotPresent
+  # FastAPI (lowcode/Dockerfile : EXPOSE 8000).
+  port: 8000
+  # ⚠️ L'image low-code n'a PAS de `USER` dans son Dockerfile : elle tourne en
+  # root par défaut et serait REFUSÉE par PodSecurity `restricted`. Le chart
+  # impose donc l'uid ici. La correction durable est un `USER 10001` dans
+  # `lowcode/Dockerfile` (périmètre du worktree `assets`) ; tant qu'elle n'est
+  # pas faite, ce forçage est ce qui rend le pod admissible — et il suppose que
+  # rien dans l'image n'écrit hors de /tmp.
+  runAsUser: 10001
+  # Sondes du service low-code. Routes dédiées, exclues des métriques ;
+  # vérifiées au smoke de l'image.
+  probePaths:
+    readiness: /health/readiness
+    liveness: /health/liveness
+  # `/metrics` (starlette_exporter, préfixe `low_code`, lowcode/src/etl/main.py) sur le
+  # port `http` du pod. Même défaut que `api.metrics.podScrape` : ARMÉ, car le paved road
+  # porte l'opérateur VictoriaMetrics ; faux sans opérateur (k3d, vanilla). Prérequis HORS
+  # chart : la NetworkPolicy du namespace admet `victoriametrics` sur ce port (8000).
+  metrics:
+    podScrape:
+      enabled: true
+      interval: "30s"
+  # Journaux du moteur (LOG_FORMAT) : `json` = une ligne JSON par événement,
+  # avec le trace_id de la requête de graal-api (`traceparent`) ; `plain` est
+  # le défaut du service (boucle locale). Vide = non émis.
+  logging:
+    format: "json"
+  config: {}
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
+# ── console React ────────────────────────────────────────────────────────────
+# Servie par nginx-unprivileged (uid 101) sur le MÊME hôte que l'API : l'image
+# a `GRAAL_API_URL=/api/v1` par défaut, donc la console appelle son API en
+# même-origine et la CSP `connect-src 'self'` suffit. Changer d'hôte imposerait
+# CORS côté API ET d'élargir `connect-src`.
+# ── MLflow OSS (décision D3) ─────────────────────────────────────────────────
+# Le serveur de suivi, INTERNE : Service ClusterIP, aucune route. Son seul client
+# est le proxy `/mlflow/<locataire>/<projet>/**` de graal-api, qui reçoit
+# `GRAAL_MLFLOW_URL` quand ce composant est armé (sinon le proxy répond 501).
+#
+# ┌─ ARMÉ PAR DÉFAUT DEPUIS LE 2026-10-10 (ADR 0042 §3) ─────────────────────────┐
+# │ Le registre de modèles (`/api/v1/models`) et les expériences de l'API sont    │
+# │ ceux de MLflow : le chemin par défaut du produit en a besoin. Ce qu'il faut   │
+# │ pour qu'il démarre, dans cet ordre :                                          │
+# │ 1. l'image : épinglée ci-dessous (PipelineRun du Trigger                      │
+# │    `graal-runtime-mlflow-trigger`, runtime-images/mlflow) ;                   │
+# │ 2. la base : `databases.mlflow` / `users.mlflow` de deploy/postgres (git) —   │
+# │    l'opérateur crée la base, le rôle et le Secret d'identifiants ;            │
+# │ 3. le bucket `artifacts.bucket` et son compte S3 DÉDIÉ sur le RGW (geste de   │
+# │    plateforme), puis les deux clés dans le coffre (`accessKeyKey`,            │
+# │    `secretKeyKey`) — sans elles le pod reste en Init (garde preflight).       │
+# │ Un environnement où 3 n'est pas fait le COUPE explicitement                   │
+# │ (`mlflow.enabled: false` dans values-<env>.yaml) : l'API répond alors 501     │
+# │ `mlflow` sur le registre, et les expériences restent dans PostgreSQL.         │
+# └──────────────────────────────────────────────────────────────────────────────┘
+mlflow:
+  enabled: true
+  replicaCount: 1
+  image:
+    # Projet PUBLIC `graal-runtime` (runtime-images/mlflow) : tiré sans secret.
+    repository: graal-runtime/mlflow
+    # SHA du commit construit par Tekton (bbf97e28, 2026-10-02 ; runtime-images/mlflow n'a pas
+    # changé depuis 59315580) — lu dans Harbor le 2026-10-10 (API v2.0, projet graal-runtime).
+    # 2026-11-07 (#682) : MLflow 3.18.0 (CVE-2026-116692) ; 5 migrations jouées au démarrage, testées sur une base
+    # créée par 33c100ea (3.16.1). Retour arrière : restaurer la base, ou `alembic downgrade b7e2c1a4d9f3`, puis 33c100ea.
+    tag: "4d78676a085a7cfe06d957b50fdc01c3efe34b4d"
+    # Le digest sha256 est ce qui est TIRÉ (graal.image). Reconstruite le 2026-10-15, signée.
+    digest: "sha256:7d9f50e04d715ae01fa0d938b82049270694ff5b8fa160dab644f9d6879d2530"
+    pullPolicy: IfNotPresent
+  # MLFLOW_PORT de l'image (EXPOSE 5000) ; le Service expose 80.
+  port: 5000
+  # Un worker uvicorn pour 300 m de CPU : la concurrence suit la LIMITE.
+  workers: 1
+  # `mlflow db upgrade` au démarrage sur une base existante (graal-mlflow.sh).
+  dbUpgrade: "true"
+  database:
+    # Base et rôle DÉDIÉS du cluster Zalando (deploy/postgres, `databases` et
+    # `users`). Le Secret `<user>.<cluster>.credentials.postgresql.acid.zalan.do`
+    # est posé par l'opérateur (ADR 0003) — jamais par Infisical.
+    name: mlflow
+    user: mlflow
+    # `database.provider: external` seulement : le Secret (créé par vous) du rôle
+    # `mlflow`, sur le même serveur que `database.external.host`. Clés : celles
+    # de `database.external.usernameKey` / `passwordKey`.
+    existingSecret: ""
+  artifacts:
+    # Bucket S3 DÉDIÉ (RGW, ou tout S3). Requis quand armé ; values-<env>.yaml le change.
+    bucket: "graal-mlflow"
+    prefix: artifacts
+    # Vide = `api.s3.endpointInternal` (le RGW de la plateforme).
+    endpoint: ""
+    region: ""
+    # Noms des clés dans le coffre (Infisical /app, backend/ENV.md §1).
+    accessKeyKey: MLFLOW_S3_ACCESS_KEY_ID
+    secretKeyKey: MLFLOW_S3_SECRET_ACCESS_KEY
+  # Un téléversement d'artefact transite par /tmp : c'est son plafond.
+  tmpSizeLimit: 2Gi
+  # Le quota de PROD est à 7,7/8 CPU de limites avec le MCP armé : 300 m ici le
+  # portent à 8,0. `deploy/check-quota.py` le compte (composant forcé par
+  # check-charts.sh).
+  resources:
+    requests: { cpu: 50m, memory: 384Mi }
+    limits: { cpu: 300m, memory: 1Gi }
+
+# ── Serveur de vecteurs de la passerelle LLM (ADR 0080 §3, ADR 0115) ─────────
+# Ollama sur CPU, le modèle de vecteurs cuit dans l'image (runtime-images/llm-cpu, ADR 0115).
+# INTERNE : Service ClusterIP, aucune route ; son seul client est la passerelle
+# de graal-api, qui reçoit `GRAAL_AI_PLATFORM_PROVIDER_URL` quand ce composant est
+# armé. Désarmé, la passerelle sert seulement les fournisseurs déclarés par un
+# locataire (`POST /llm/providers` : vLLM sur GPU, un autre Ollama, etc.).
+#
+# ┌─ ARMÉ PAR DÉFAUT ; LES OVERLAYS D'UN CLUSTER LE DÉSARMENT TANT QUE L'IMAGE N'EST PAS LÀ ─┐
+# │ Un tag vide fait échouer le rendu (ADR 0004). Les gestes, dans cet ordre :               │
+# │ 1. un push sur `main` touchant runtime-images/llm-cpu/ déclenche                         │
+# │    `graal-runtime-llm-cpu-trigger` → graal-runtime/llm-cpu:<SHA> (scan, signature) ;     │
+# │ 2. values-<env>.yaml : `llm.image.tag`, `llm.image.digest`, `llm.enabled: true`.         │
+# │ Coût : 2 CPU de limites (le quota prod se relit avant, deploy/check-quota.py).            │
+# └──────────────────────────────────────────────────────────────────────────────────────────┘
+llm:
+  enabled: true
+  replicaCount: 1
+  image:
+    # Projet PUBLIC `graal-runtime` : tiré sans secret. Modèles Apache-2.0, redistribuables.
+    repository: graal-runtime/llm-cpu
+    # Publiée par la CI (1b8efe56, runtime-llm-cpu-k92xn) : vecteurs seulement (ADR 0115).
+    tag: "1b8efe560169113f44e2e1a7493411d9534ff33b"
+    digest: "sha256:0d5d5fd2e6b5b34d1f13f2be4513e3161688e8dc9005a63772640591f43534b7"
+    pullPolicy: IfNotPresent
+  # Les modèles annoncés à la passerelle. Aucun modèle de conversation (ADR 0115) : le locataire
+  # déclare le sien (`POST /llm/providers`), seuls les vecteurs sont servis ici.
+  chatModels: ""
+  embeddingModels: "nomic-embed-text"
+  keepAlive: "24h"
+  parallel: 2
+  tmpSizeLimit: 1Gi
+  # nomic-embed-text : ~0,3 Gi chargé.
+  resources:
+    requests: { cpu: 200m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+
+# ── Site public (graal.systems) ───────────────────────────────────────────────
+# Statique, anonyme, sur un hôte séparé de la console : voir
+# templates/virtualserver-site.yaml pour le pourquoi.
+#
+# ⚠️ Le site est DÉSINDEXÉ (meta robots + robots.txt) tant que la recherche
+# d'antériorité de marque n'est pas faite — c'est une constante du code du site
+# (`web/apps/site/src/site-config.ts`), pas un réglage de ce chart. Déployer ne
+# le publie donc pas aux moteurs de recherche.
+#
+# ┌─ POURQUOI `enabled: false` PAR DÉFAUT, ET CE QUI LE FERA PASSER À `true` ────┐
+# │ Un tag d'image vide fait échouer le rendu de l'UMBRELLA ENTIER (ADR 0004 :  │
+# │ le `required` est délibéré). Ce n'est pas théorique : `graal-app-dev` est   │
+# │ resté en `Unknown` le 2026-09-27 jusqu'à 16 h 39 à cause d'un seul          │
+# │ `lowcode.image.tag` vide — l'API et la console tombaient avec lui.          │
+# │                                                                              │
+# │ Tant que `graal/graal-site` n'a pas d'image dans le registre,                │
+# │ activer le site ici ferait exactement ça. Le site est donc ÉCRIT, RENDU et   │
+# │ VÉRIFIÉ (deploy/check-charts.sh pose un faux tag), mais pas armé.            │
+# │                                                                              │
+# │ Les trois gestes pour l'armer, DANS CET ORDRE et dans le MÊME commit :       │
+# │   1. HARBOR_PUSHER_SECRET=… dev/push-images.sh --app --tag $(git rev-parse   │
+# │      --short HEAD)        ← pousse graal-site avec les trois autres          │
+# │   2. values-dev.yaml : site.image.tag: "<ce tag>" et site.enabled: true      │
+# │   3. le DNS de l'apex (dev.graal.systems) pointe sur l'ingress du cluster    │
+# │      — sans lui le certificat ne peut pas être émis (dns01 sur la zone).     │
+# │ Inverser 1 et 2 met `graal-app-dev` en erreur le temps du push.              │
+# └──────────────────────────────────────────────────────────────────────────────┘
+site:
+  enabled: false
+  replicaCount: 1
+  image:
+    repository: graal/graal-site
+    tag: ""
+    # VIDE = le rendu échoue : le digest sha256 est ce qui est TIRÉ (graal.image).
+    digest: ""
+    pullPolicy: IfNotPresent
+  port: 8080
+  ingress:
+    # Vide = l'apex : `hostPrefix` + `domain` (dev.graal.systems, graal.systems).
+    host: ""
+    # `true` = un second VirtualServer sur `www.<hôte du site>`, qui ne sert RIEN
+    # et rend 301 vers `https://<hôte du site>` (chemin et requête conservés),
+    # avec son propre certificat (dns01). Éteint par défaut : en dev,
+    # `www.dev.graal.systems` n'a ni nom public ni raison d'exister. Armé en prod.
+    wwwRedirect: false
+  # Servir des fichiers statiques depuis un tmpfs ne demande presque rien, et le
+  # quota du namespace est serré : mesuré le 2026-09-27, la PROD est à 7,5/8 CPU
+  # de limites une fois les trois charts additionnés. Prendre 200 m ici pour un
+  # site désindexé, c'est prendre le quart de ce qui reste.
+  #
+  # Effet de bord utile : le nombre de workers nginx est déduit du quota CPU du
+  # cgroup (docker/entrypoint.d/05-graal-prepare.sh), donc 100 m ⇒ 1 worker, au
+  # lieu des 24 qu'un `worker_processes auto` demanderait sur un nœud du châssis.
+  #
+  # ⚠️ Ce qui coince n'est PAS le LimitRange (qui borne par conteneur : ≤ 2 CPU,
+  # ≤ 4 Gi) mais le TOTAL du namespace — et son échec est invisible : le dernier
+  # pod demandé est refusé à l'ADMISSION, l'Application reste `Synced`, et rien
+  # dans `helm lint` ni dans le sync ne le dit. Le seul endroit qui le voit avant
+  # le cluster est `deploy/check-quota.py` (7ᵉ couche de check-charts.sh), qui
+  # compte `max(somme des conteneurs, max des initContainers)` par pod et ajoute
+  # le CR `postgresql` À LA MAIN — aucun `helm template` ne rend le StatefulSet de
+  # l'opérateur, et c'est 3 des 7,4 CPU de la prod.
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 100m
+      memory: 96Mi
+
+console:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: graal/graal-console
+    tag: ""
+    # VIDE = le rendu échoue : le digest sha256 est ce qui est TIRÉ (graal.image).
+    digest: ""
+    pullPolicy: IfNotPresent
+  port: 8080
+  # Injecté dans /env.js au démarrage par l'envsubst de nginx (filtre GRAAL_).
+  # Rien de confidentiel ici — uniquement des URLs publiques et des libellés :
+  # le contenu de /env.js est servi tel quel à tout navigateur.
+  env:
+    # `/api/v1`, PAS `/api` : c'est la BASE du contrat, et tous les appels de la
+    # console s'y ajoutent (`/tenants/…`, `/devices`…). Avec `/api`, le lookup
+    # public devient `GET /api/tenants/{id}?attribute=realm` → 401, et la page de
+    # connexion affiche « Service d'authentification injoignable » (mesuré sur
+    # dev le 2026-09-28). La valeur par défaut de l'image est déjà `/api/v1`.
+    apiUrl: "/api/v1"
+    oidcBaseUrl: ""       # défaut : https://identity.<hostPrefix><domain>
+    oidcClientId: "graal-ui"
+    # Interrupteurs de développement. Vides en dev comme en prod : `auth: "mock"`
+    # ouvrirait la console SANS authentification.
+    mocks: ""
+    auth: ""
+    # Adresse COMPLÈTE du point d'entrée MCP, que la console recopie telle quelle dans
+    # `claude mcp add --transport http graal <mcpUrl>` : le chemin `/mcp` en fait partie (le
+    # serveur ne répond à rien d'autre, `/` rend 404). Vide = `https://<hôte du VirtualServer
+    # mcp>/mcp` SI `mcp.enabled`, sinon RIEN — la console affiche alors « aucune adresse de
+    # serveur MCP configurée » au lieu d'un lien vers un hôte qui n'est pas servi.
+    mcpUrl: ""
+    # Hébergeur affiché par la console (ex. « Exploitant — Ville »). Vide : rien d'affiché. Aucun défaut (DP-1).
+    hostingLabel: ""
+    hostingCountry: ""
+    defaultTenant: ""
+    # Élargissement de `connect-src` de la CSP. Vide = l'origine de Keycloak,
+    # dérivée comme oidcBaseUrl — obligatoire depuis le silent renew (le front
+    # appelle l'endpoint token en fetch). Ne mettre une valeur ici que pour
+    # AJOUTER une origine, jamais pour retirer celle de Keycloak.
+    cspConnectSrc: ""
+  resources:
+    requests: { cpu: 25m, memory: 32Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+
+# ── serveur MCP (web/apps/mcp) ───────────────────────────────────────────────
+# Hôte SÉPARÉ `mcp.<hostPrefix><domain>` (templates/virtualserver-mcp.yaml), mode « jeton
+# présenté » FIGÉ (`GRAAL_MCP_REQUIRE_BEARER=1` dans le template, pas en valeur) : le serveur ne
+# détient AUCUN secret, il ne consomme donc aucune clé Infisical et n'en demande aucune.
+#
+# ┌─ POURQUOI `enabled: false` PAR DÉFAUT — MÊME RAISON QUE LE SITE ────────────────┐
+# │ Un tag vide fait échouer le rendu de l'UMBRELLA ENTIER (ADR 0004), API et       │
+# │ console comprises. Tant que `graal/graal-mcp` n'a                               │
+# │ pas d'image, l'activer mettrait `graal-app-dev` en erreur. Le composant est     │
+# │ ÉCRIT, RENDU et VÉRIFIÉ (deploy/check-charts.sh le force avec un faux tag),     │
+# │ pas armé. Les gestes pour l'armer sont en tête de la section `mcp:` de          │
+# │ values-dev.yaml.                                                                │
+# └─────────────────────────────────────────────────────────────────────────────────┘
+# ── Espaces de travail (ADR 0028) ──────────────────────────────────────────────
+# Jupyter et VS Code servis par graal-api, un hôte par espace : `<id>.<prefix>.<hostPrefix><domain>`.
+# Prérequis : un DNS wildcard vers l'ingress, la clé GRAAL_PLATFORM_WORKSPACE_PROXY_COOKIE_SECRET au
+# coffre (≥ 16 octets) et les images `api.runtimeImages.vscode` / `.jupyter`. Coupé : 501.
+workspaces:
+  enabled: false
+  prefix: ws
+  domain: ""                # surcharge complète du domaine des espaces (sans `*.`)
+
+# Pont YARN (ADR 0054) : ResourceManager et historique MapReduce émulés, pour qu'un client Hadoop stock
+# soumette `hadoop jar …` à graal. Aucun droit Kubernetes, aucun identifiant vers graal-api (il relaie le jeton
+# de pont du client). Coupé tant que l'image n'est pas publiée par la CI avec son digest (ADR 0004/0030) :
+# l'activer = poser image.tag/digest ET la clé YARN_BRIDGE_TOKEN_KEY dans le coffre.
+yarnBridge:
+  enabled: false
+  image:
+    repository: graal-runtime/yarn-bridge
+    tag: ""
+    digest: ""
+    pullPolicy: IfNotPresent
+  rmPort: 8032
+  historyPort: 10020
+  # Mode réparti (ADR 0054, phase 2) : l'ordonnanceur émulé (ApplicationMaster → pont) et le guichet HTTP des
+  # NodeManagers émulés (un par pod de run). Joints DEPUIS graal-run : la NetworkPolicy de chaque run les ouvre
+  # (GRAAL_RUN_NETWORK_POLICY_PLATFORM_PORTS), et la baseline du locataire doit laisser entrer graal-run dans
+  # graal sur ces ports (politique réseau de la plateforme hôte, action hors de ce dépôt).
+  schedulerPort: 8030
+  nodesPort: 8031
+  # Bornes d'une application : nombre de conteneurs (pods), mémoire et cœurs d'un conteneur.
+  maxContainers: 8
+  maxContainerMemoryMb: 4096
+  maxContainerVcores: 2
+  # H11 (ADR 0105) : `graal-s3.env` d'un client externe porte des clés TEMPORAIRES (STS GetSessionToken, signé par
+  # les clés du bucket du pont, qui ne sortent plus de graal-api) au lieu des clés du bucket. `endpoint` : le STS de
+  # l'exploitant (RGW : l'endpoint S3 avec `rgw_sts_key`), jamais celui d'un bucket ; seul un bucket servi par le même
+  # hôte en profite, et un échec STS = pas de graal-s3.env (jamais de repli sur les clés durables). Vide = clés du
+  # bucket, comme avant. `sessionSeconds` : 900 à 129600 s (bornes de GetSessionToken).
+  s3Sts:
+    endpoint: ""
+    sessionSeconds: 43200
+    # Mode AssumeRole (2026-11-06) : le rôle que l'appelant de la plateforme (`api.s3.sts`, clés STORAGE_STS_*) assume,
+    # la politique de session bornant au SEUL bucket du pont (lecture-écriture). Le RGW refuse GetSessionToken aux
+    # utilisateurs de bucket : c'est ce mode qui arme vraiment les clés temporaires. Exige `endpoint`.
+    roleArn: ""
+  # « distributed » (un pod par conteneur YARN) ou « local » (rejeu dans un pod) ; la métadonnée `mode` d'un
+  # pont l'emporte.
+  defaultMode: distributed
+  # Exposition HORS du cluster d'un client Hadoop (RM 8032 et historique 10020 seulement : l'ordonnanceur et le
+  # guichet restent internes). Vide = ClusterIP seul (défaut). « NodePort » ou « LoadBalancer » : le Service porte
+  # aussi ces deux ports à l'extérieur. Sur une plateforme qui refuse LoadBalancer (quota 0), le chemin
+  # est un TransportServer NGINX sur un listener dédié, posé par la plateforme (ADR 0054).
+  # `externalAddress` (hôte) : ce que rendent les fichiers de configuration Hadoop et le service des jetons —
+  # il doit être l'adresse que le client joint, sinon son jeton n'est pas choisi.
+  # « TransportServer » (ADR 0105, lot H11) : deux TransportServer NGINX (RM, historique) vers le Service interne,
+  # chacun sur un listener TCP DÉDIÉ que la GlobalConfiguration du contrôleur déclare (infra, cluster-scoped) ;
+  # `rmListener` et `historyListener` sont leurs noms, exigés.
+  exposure:
+    type: ""
+    rmNodePort: 30832
+    historyNodePort: 30020
+    externalAddress: ""
+    transportServer:
+      ingressClassName: ""
+      rmListener: ""
+      historyListener: ""
+      # Les ports de ces listeners (GlobalConfiguration) : ceux que rendent yarn-site.xml et le service du jeton.
+      rmPort: 8032
+      historyPort: 10020
+  resources:
+    requests: { cpu: 100m, memory: 512Mi }
+    limits: { cpu: "1", memory: 1Gi }
+
+mcp:
+  enabled: false
+  replicaCount: 1
+  image:
+    repository: graal/graal-mcp
+    # VIDE = le rendu échoue (ADR 0004). SHA du commit construit par la CI.
+    tag: ""
+    # VIDE = le rendu échoue : le digest sha256 est ce qui est TIRÉ (graal.image).
+    digest: ""
+    pullPolicy: IfNotPresent
+  # `GRAAL_MCP_PORT` et `EXPOSE` de web/apps/mcp/Dockerfile.
+  port: 7332
+  # Métriques Prometheus des appels d'outils (`graal_mcp_tool_calls_total`,
+  # `graal_mcp_tool_duration_seconds`, web/apps/mcp/src/telemetry.ts) sur un listener SÉPARÉ :
+  # `GRAAL_MCP_METRICS_PORT` + port de conteneur nommé `metrics`. Ni le Service ni l'ingress ne le
+  # publient (l'ingress route `/` du port principal en entier : des métriques y seraient
+  # publiques) ; seul un scrape de pod l'atteint (VMPodScrape ci-dessous).
+  # Vide = aucun listener, ni variable ni port.
+  # Scrape du listener Prometheus SÉPARÉ du serveur MCP (port de conteneur nommé
+  # `metrics`, `mcp.metrics.port` / GRAAL_MCP_METRICS_PORT) : le VMPodScrape (et le
+  # PodMonitor) ne sont rendus QUE si `mcp.metrics.port` est renseigné — sans listener,
+  # rien à scraper. Même défaut que `api.metrics.podScrape`.
+  metrics:
+    port: 9464
+    podScrape:
+      enabled: true
+      interval: "30s"
+  ingress:
+    host: ""                  # défaut : mcp.<hostPrefix><domain>
+    readTimeout: "300s"
+    clientMaxBodySize: "2m"
+  env:
+    # Vide = `http://<release>-api-svc/api/v1` (Service interne, préfixe compris).
+    apiUrl: ""
+    # Vide = `https://identity.<hostPrefix><domain>` — l'ÉMETTEUR des jetons, pas le Service
+    # interne (voir mcp-configmap.yaml).
+    keycloakUrl: ""
+    # Vide = `http://graal-keycloak-http` (Service interne de deploy/keycloak, même namespace) : lecture
+    # des métadonnées RFC 8414 du connecteur claude.ai. Inutilisé tant que `mcp.oauth.enabled` est faux.
+    keycloakInternalUrl: ""
+    # Vide = l'hôte public du VirtualServer. Liste séparée par des virgules ; `*` est refusé par
+    # le serveur au démarrage.
+    allowedHosts: ""
+    # Vide = aucune origine de navigateur (les clients MCP n'en envoient pas).
+    allowedOrigins: ""
+    # Vide = défaut du serveur (1 048 576 octets) ; la clé n'est alors pas émise.
+    maxBodyBytes: ""
+    # "0" coupe les notifications « Agent » de la console — jamais pendant la démo.
+    notify: "1"
+    # Part des appels d'outils dont le `traceparent` W3C (propagé à graal-api) est marqué
+    # échantillonné, entre 0 et 1. Vide = défaut du serveur (0.1) ; la clé n'est alors pas émise.
+    traceSampleRatio: ""
+  # Un tenant par REALM admis. En mode jeton présenté, le tenant d'une requête est DÉDUIT du realm
+  # porté par le jeton (`iss`) ; un jeton d'un realm absent d'ici reçoit 403. `clientId` est exigé
+  # par le schéma de `config.ts` mais ne sert à rien dans ce mode ; `clientSecret` est REFUSÉ par
+  # le template (ce ConfigMap est en clair). Champs facultatifs : `projectId`, `identityId`,
+  # `instanceType`, `infrastructureId`, `notifyTo` (web/apps/mcp/README.md).
+  # ⚠️ Une liste REMPLACE, elle ne fusionne pas : un overlay qui ajoute un tenant doit recopier
+  # celui-ci.
+  # Cette liste est une SURCHARGE FACULTATIVE pour `/t/<tenant>/…` (connecteur claude.ai) : un tenant
+  # qui n'y est pas voit son realm cherché dans graal-api (`GET /tenants/<t>?attribute=realm`, cache
+  # 5 min). Elle reste la seule source de `/mcp` (Bearer de Claude Code).
+  tenants:
+    # Le tenant d'administration existe dans les deux environnements (realm `admin`,
+    # `wiring.keycloakAdminRealm`) ; `graal-seed` est le client machine de ce realm.
+    - { tenant: graal-admin, realm: admin, clientId: graal-seed }
+  # Connecteur claude.ai : le serveur MCP est une RESSOURCE protégée dont l'AS est KEYCLOAK (RFC 9728
+  # métadonnées de ressource → issuer Keycloak ; RFC 8414 : le document de Keycloak, republié à son URL
+  # par deploy/keycloak `mcpUpstream`, sauf l'inscription ; RFC 7591 inscription en LISTE BLANCHE
+  # ici). `false` = `/mcp` et le jeton d'agent seuls, comme avant. `true` expose `/t/<tenant>/mcp` et
+  # `/.well-known/oauth-protected-resource/…` ; l'adresse à
+  # coller dans claude.ai est `https://mcp.<domaine>/t/<tenant>/mcp`. Prérequis côté Keycloak :
+  # `api.keycloak.uiExtraRedirectUris` (sinon l'autorisation échoue sur « redirect_uri invalide »).
+  oauth:
+    enabled: false
+    # Vide = `graal-ui`, le client public des realms de tenant.
+    clientId: ""
+    # En plus de https://claude.ai/api/mcp/auth_callback et https://claude.com/api/mcp/auth_callback.
+    redirectUris: []
+  # Node, un seul processus, sans état. Le quota de PROD est à 7,5/8 CPU de limites (mesuré le
+  # 2026-09-27) : 200 m ici le portent à 7,7 le jour où l'on arme le MCP en prod — c'est
+  # `deploy/check-quota.py` qui le compte, le composant étant forcé par check-charts.sh.
+  resources:
+    requests: { cpu: 25m, memory: 64Mi }
+    limits: { cpu: 200m, memory: 256Mi }
+
+# ── Trino : le moteur SQL de la PLATEFORME (ADR 0020 §3, ADR 0021 D-O12) ──────
+# UN Trino par installation, dans `graal`, jamais un Trino par locataire dans
+# `graal-run` : un entrepôt de type `trino` est un SCHÉMA du catalogue Iceberg
+# (`iceberg.t_<locataire>`), pas un déploiement. Pas de VirtualServer, pas
+# d'Ingress, Service ClusterIP : graal-api est son seul client (opération
+# `POST /datawarehouses/{id}/queries`).
+#
+# ┌─ POURQUOI `enabled: false` PAR DÉFAUT, ET CE QUI LE FERA PASSER À `true` ────┐
+# │ Il consomme QUATRE clés Infisical `/app` qui n'existent pas encore, un        │
+# │ bucket qui n'existe pas encore, et 1 CPU de limites : la PROD est à 7,7/8.    │
+# │ Armé sans elles, le pod reste en `Init:Error` (garde `trino.requiredSecretKeys`│
+# │ ci-dessous) — l'API, elle, démarre : sa clé JWT est `optional`.               │
+# │ Écrit, rendu et vérifié (deploy/check-charts.sh le force), pas armé.          │
+# │ Gestes, DANS CET ORDRE : docs/handoff/sql-trino-iceberg.md, « Armer Trino ».  │
+# └──────────────────────────────────────────────────────────────────────────────┘
+trino:
+  enabled: false
+  image:
+    # IMAGE DÉRIVÉE depuis le 2026-10-05 : `runtime-images/trino` = la copie `graal/trino:483`
+    # (copie par digest de l'image amont, conforme au FROM du Dockerfile)
+    # avec netty 4.2.18.Final à la place des 418 jars 4.2.16 des greffons — CVE-2026-75595, dont
+    # l'exception Trivy expirait le 2026-10-17 sans Trino 484 publié. PipelineRun
+    # `runtime-trino-manual-595lm` (main feb0d76c) : supply-chain VERTE, CRITICAL 0, SBOM
+    # `sha256:ba3a0900…`, SIGNED=true, vérifiée par `cosign verify --key deploy/cosign.pub`
+    # (cosign v3) le 2026-10-05. Monter Trino : runtime-images/README.md, section « trino ».
+    repository: graal-runtime/trino
+    tag: "8864f5e8cd56a7dea2b34747c83e47944d8e3e82"
+    digest: "sha256:1cc0fbedc3f88a135f3823c633feeec74bc04e8f8eed87e2a69f5dc50f4b527e"
+    pullPolicy: IfNotPresent
+  # L'image tourne en `trino` (uid 1000) ; PSA restricted l'admet tel quel.
+  runAsUser: 1000
+  # HTTP : échanges internes des nœuds Trino seulement (clients refusés).
+  port: 8080
+  # HTTPS : le port des clients (graal-api). Trino n'authentifie QUE sur HTTPS : en
+  # HTTP il croit l'en-tête `X-Trino-User` (mesuré sur k3d le 2026-09-30).
+  httpsPort: 8443
+  tls:
+    # Certificat émis par un Issuer AUTO-SIGNÉ namespacé (cert-manager) ; graal-api en
+    # vérifie la chaîne et le nom (Secret `graal-trino-tls`, clé `ca.crt`).
+    duration: 8760h
+    renewBefore: 720h
+    # Noms supplémentaires du certificat (k3d : le nœud qui porte le NodePort du poste).
+    extraDnsNames: []
+  # `node.environment` de Trino : minuscules, chiffres, `_`.
+  environment: graal
+  # Catalogue Iceberg, JDBC, dans le PostgreSQL de graal (deploy/postgres :
+  # base `iceberg`, rôle `trino`, Secret généré par l'opérateur — ADR 0003).
+  catalog:
+    name: iceberg
+    # `iceberg.jdbc-catalog.catalog-name` : l'espace de noms des tables DANS la base.
+    jdbcCatalogName: graal
+    postgresUser: trino
+    postgresDatabase: iceberg
+    # Vide = `wiring.postgresSslMode` (Spilo refuse toute connexion sans TLS).
+    postgresSslMode: ""
+    # Emplacement des tables. Le bucket est un fait de plateforme (RGW) : créé hors
+    # git (action de Vincent), avec un utilisateur RGW qui n'a droit qu'à lui — ses
+    # clés sont TRINO_S3_ACCESS_KEY_ID / TRINO_S3_SECRET_ACCESS_KEY.
+    warehouse: "s3://graal-iceberg/"
+    # Vide = `api.s3.endpointInternal` (le RGW, dont l'egress est déjà ouvert).
+    s3Endpoint: ""
+    s3Region: "us-east-1"
+    s3PathStyleAccess: "true"
+    # Rôle RGW endossé par graal-api pour signer les requêtes S3 des runs (ADR 0029 §5) : confiance =
+    # l'utilisateur RGW de l'entrepôt, politique = s3:* sur le bucket. Chaque signature réduit ce rôle
+    # au préfixe du locataire (politique de session). Créé hors git (radosgw-admin, action de Vincent).
+    stsRoleArn: "arn:aws:iam:::role/graal-iceberg-tenant"
+    # ┌─ LE DRAPEAU DE BASCULE (ADR 0084 §5, ADR 0087 §7) ────────────────────────────────────┐
+    # │ `jdbc` : le catalogue JDBC de l'ADR 0020 (base `iceberg`), clé S3 statique, règles     │
+    # │ `rules.json` + contrôle `EXPLAIN` de graal-api. C'est l'état de dev et de prod.        │
+    # │ `rest` : Polaris (`polaris.enabled` exigé) — OAuth2 (client `trino-catalog`, jeton de  │
+    # │ graal-api), identifiants S3 VENDUS par table, plus de clé S3 dans Trino. Contrôle      │
+    # │ d'accès : les MÊMES `rules.json` qu'en `jdbc` (graal-query lit, graal-api administre), │
+    # │ l'isolation entre locataires restant le contrôle `EXPLAIN` de graal-api jusqu'à        │
+    # │ l'étape 5 (ADR 0087 §5 : Polaris n'a pas de pont OPA). graal-api lit le MÊME choix     │
+    # │ (GRAAL_ICEBERG_CATALOG) : runs et SQL basculent ensemble. Retour arrière : `jdbc`,     │
+    # │ puis la réconciliation inverse (`polaris.reverse`).                                    │
+    # └─────────────────────────────────────────────────────────────────────────────────────────┘
+    type: jdbc
+    # Étape 3 du plan de bascule : un SECOND catalogue Trino, `iceberg_rest`, en LECTURE sur
+    # Polaris, à côté du catalogue JDBC (mêmes règles de fichier : graal-query lit, rien
+    # d'autre) — pour comparer les résultats avant la bascule. Ignoré en mode `rest`.
+    restShadow: false
+  # Authentification : JWT HS256 signé par graal-api avec la clé TRINO_JWT_KEY
+  # (base64, au moins 32 octets). Trino n'accepte que `iss=graal-api`, `aud=trino`.
+  # Un pod de `graal-run` qui joindrait le Service n'a pas cette clé : refusé (401)
+  # avant toute requête. Les droits viennent ensuite de `rules.json` (ConfigMap) :
+  # `graal-api` administre, `graal-query` (l'utilisateur de SESSION des requêtes des
+  # locataires, par impersonation) ne fait que LIRE.
+  # Le jeton (5 min) ne circule que sur HTTPS (voir `httpsPort`).
+  jwt:
+    issuer: graal-api
+    audience: trino
+  # Clés Infisical `/app` consommées par Trino. Même garde que l'API (ADR 0005) :
+  # une clé absente ou égale à la sentinelle arrête le pod en la NOMMANT.
+  # ⚠️ NOMS INFISICAL. `deploy/check-vault-keys.py` rapproche cette liste des
+  # `secretKeyRef` rendus, dans les deux sens, comme `api.requiredSecretKeys`.
+  requiredSecretKeys:
+    - TRINO_JWT_KEY
+    - TRINO_SHARED_SECRET
+    - TRINO_S3_ACCESS_KEY_ID
+    - TRINO_S3_SECRET_ACCESS_KEY
+  # Mode `trino.catalog.type: rest` (ADR 0084, Polaris : ADR 0087) : plus aucune clé S3 dans Trino, le
+  # secret du client `trino-catalog` à la place. `restShadow` (mode `jdbc`) ajoute ce secret à la liste
+  # ci-dessus.
+  restRequiredSecretKeys:
+    - TRINO_JWT_KEY
+    - TRINO_SHARED_SECRET
+    - POLARIS_TRINO_CLIENT_SECRET
+  # Mémoire de requête : bornée sous le heap (70 % de la limite du conteneur), en
+  # laissant la marge (`heap-headroom`, 30 % du heap par défaut) que Trino exige.
+  queryMaxMemory: "512MB"
+  queryMaxMemoryPerNode: "512MB"
+  # Délai maximal d'une requête, côté moteur (graal-api pose aussi le sien).
+  queryMaxRunTime: "5m"
+  coordinator:
+    resources:
+      requests: { cpu: 250m, memory: 1Gi }
+      limits: { cpu: "1", memory: 2Gi }
+  # Workers : 0 = le coordinateur exécute lui-même (`node-scheduler.include-coordinator`).
+  # Chaque worker coûte ses limites au quota du namespace (deploy/check-quota.py).
+  workers: 0
+  worker:
+    resources:
+      requests: { cpu: 250m, memory: 1Gi }
+      limits: { cpu: "1", memory: 2Gi }
+  preflight:
+    resources:
+      requests: { cpu: 25m, memory: 32Mi }
+      limits: { cpu: 200m, memory: 128Mi }
+
+# ── Broker de l'edge événementiel (ADR 0085, lot E3) ─────────────────────────
+# RabbitMQ 4 avec MQTT 5 sur WebSocket : les boîtiers sur site se connectent en
+# `wss://<hôte de l'API>/mqtt` (pas de DNS de plus, TLS terminé par l'Ingress), et
+# graal-api parle AMQP 0.9.1 à `amq.topic` (protocole : devices/protocole-v1.md).
+# Un seul StatefulSet, une réplique, un PVC : les sessions MQTT persistantes (7 j) et
+# la file quorum `graal.edge.events` survivent à un redémarrage.
+#
+# ┌─ POURQUOI `enabled: false` PAR DÉFAUT, ET EN PROD ──────────────────────────────┐
+# │ Pas de client edge en prod (ADR 0085 §9) : 0,5 CPU de limites pour rien. Dev   │
+# │ l'arme (values-dev.yaml). Prérequis AVANT d'armer un environnement :           │
+# │  1. l'image `graal/rabbitmq:4.3.6` copiée dans le registre ;                    │
+# │  2. `EDGE_BROKER_PASSWORD` et `EDGE_SIGNING_KEY` dans Infisical `/app` de       │
+# │     l'environnement. Sans le mot de passe, le pod du broker reste en           │
+# │     `Init:Error` en NOMMANT la clé ; graal-api démarre quand même (clés        │
+# │     `optional`, l'AMQP se reprend tout seul).                                  │
+# │ Gestes exacts : docs/handoff/edge-e3-chart.md.                                  │
+# └─────────────────────────────────────────────────────────────────────────────────┘
+edge:
+  enabled: false
+  image:
+    # Copie par digest de docker.io/library/rabbitmq:4.3.6 (la version du banc E0,
+    # dev/devices/edge-bench/bench.sh), linux/amd64 seule : `crane digest --platform linux/amd64
+    # docker.io/library/rabbitmq@sha256:3e5cc232…` relevé le 2026-10-19.
+    repository: graal/rabbitmq
+    tag: "4.3.6"
+    digest: "sha256:49bf725e596e1b0f74e5461a09163372292611258ce85073fbbdd61cc9d56644"
+    pullPolicy: IfNotPresent
+  # `rabbitmq` de l'image (uid/gid 999).
+  runAsUser: 999
+  amqpPort: 5672
+  # web_mqtt en CLAIR, joint par l'Ingress seulement (TLS terminé par lui).
+  webMqttPort: 15675
+  vhost: "/"
+  # Le compte AMQP INTERNE de graal-api (jamais délégué au hook HTTP). Son mot de
+  # passe : clé Infisical `/app` ci-dessous, lue par graal-api ET par le broker.
+  username: graal-api
+  passwordKey: EDGE_BROKER_PASSWORD
+  # Clé privée de la plateforme qui signe les commandes (graal-api seul).
+  signingKeyKey: EDGE_SIGNING_KEY
+  # Protocole edge v1 §3.1 : pendant une rotation, l'ANCIENNE clé privée, qui endosse SEULEMENT la liste de
+  # GET /edge/keys (les devices enrôlés avant la rotation apprennent la nouvelle). Clé absente du coffre : la clé
+  # courante signe la liste (comportement d'avant). Retirée du coffre 7 j + 1 h après la rotation.
+  endorsingKeyKey: EDGE_ENDORSING_KEY
+  # Vrai après une FUITE de l'ancienne clé : elle endosse la liste {nouvelle} sans y figurer (§3.1, « Fuite de A »).
+  endorsingKeyRevoked: false
+  # Changer cette valeur redémarre graal-api par ArgoCD (annotation du gabarit) : c'est le geste qui fait lire une clé
+  # edge tournée dans le coffre, sans `kubectl rollout restart` en prod. Vide : aucune annotation.
+  keyGeneration: ""
+  # Sessions MQTT jusqu'à 7 j (protocole §1). Le plugin plafonne à 86400 s sans ce
+  # réglage, quelle que soit la demande du client (mesuré au banc E0).
+  maxSessionExpirySeconds: 604800
+  # Plus gros paquet MQTT accepté d'un client authentifié : l'enveloppe signée est
+  # bornée à 1 Mio par graal-api et par l'agent ; ~1,1 Mio laisse l'en-tête MQTT.
+  maxPacketSizeAuthenticated: 1153434
+  # Cache des réponses du hook d'authentification de graal-api (ms).
+  authCacheTtlMs: 15000
+  # Image de l'agent posée par install.sh sur chaque site, ÉPINGLÉE par digest
+  # (`<dépôt>@sha256:<64 hex>`, graal-api refuse autre chose). Construite par
+  # la CI dans le projet PUBLIC graal-runtime (un site
+  # n'a pas d'identifiant Harbor). Vide : install.sh exige `--image` (miroir du client).
+  agentImage: ""
+  # Port DÉDIÉ du hook du broker sur graal-api (`graal.edge.broker-hook.port`,
+  # GRAAL_EDGE_BROKER_HOOK_PORT) : 0 = le hook reste sur le port de l'API (8080, Service
+  # port 80). Posé (ex. 8082 ; 8081 est le port de gestion de l'actuator) : graal-api ouvre ce port pour `/internal/edge/broker/*`
+  # SEUL, le Service `graal-api-svc` le publie, le broker l'appelle — et une
+  # CiliumNetworkPolicy de la plateforme hôte peut le réserver au pod du broker (L4 : un
+  # chemin HTTP ne se filtre pas). ⚠️ À ne poser qu'avec une image graal-api qui
+  # l'implémente : sinon chaque connexion de boîtier est refusée (hook injoignable).
+  hookPort: 0
+  # File quorum des événements (`graal.edge.events`, déclarée par graal-api) : une
+  # POLICY du broker la borne (edge-configmap.yaml). `deliveryLimit` y est un PLAFOND :
+  # RabbitMQ retient le MIN de la policy et de l'argument `x-delivery-limit` de la
+  # déclaration (mesuré sur 4.3.6 le 2026-10-19 : argument 5 → 5, argument 30 → 20).
+  eventsQueue:
+    deliveryLimit: 20
+    maxLengthBytes: 536870912
+  # Le broker bloque les éditeurs au-delà de ce seuil de mémoire : sous la limite
+  # du conteneur, RabbitMQ ne lit pas le cgroup (mesuré : 60 Gio retenus pour un
+  # conteneur à 512 Mio).
+  memoryHighWatermark: "256MiB"
+  diskFreeLimit: "200MB"
+  persistence:
+    size: 2Gi
+    # Vide = la StorageClass par défaut du cluster (`local-path` sur dev et prod).
+    storageClass: ""
+  ingress:
+    # Plafond de silence d'une connexion MQTT par WebSocket (keep-alive MQTT 60 s).
+    readTimeout: "3600s"
+  # Vide = `<schéma>://<hôte app>` : l'URL de l'API telle que les sites la joignent
+  # (commande d'installation, install.sh, URL MQTT dérivée).
+  apiEndpoint: ""
+  # Vide = `wss://<hôte app>/mqtt` (`ws://` sans TLS).
+  mqttUrl: ""
+  # Mesuré sous `--cpus 0.5 --memory 512m` (2026-10-19) : prêt en 31 s, 124 Mio au
+  # repos, 1 ordonnanceur Erlang (OTP lit le quota CPU du cgroup).
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+  init:
+    resources:
+      requests: { cpu: 10m, memory: 16Mi }
+      limits: { cpu: 100m, memory: 64Mi }
+  # Relais d'images des sites (ADR 0099) : quand le registre de la plateforme n'a pas d'adresse sur
+  # Internet, un site hors du réseau de l'exploitant ne tire ni l'agent ni les runtimes (preuve publique du
+  # 2026-10-27). Un nginx relaie le projet PUBLIC `graal-runtime` sous `/v2/` de l'hôte de l'API :
+  # GET/HEAD seulement, PAR DIGEST seulement, jeton anonyme seulement (le realm du défi est réécrit
+  # vers `/v2/_token`). install.sh le détecte et écrit le miroir dans registries.yaml du site.
+  # ⚠️ Exige la sortie du pod vers Harbor (la plateforme hôte, `fqdnEgress` sur `app: graal-edge-registry`) :
+  # sans elle, le relais répond 502/504.
+  registry:
+    enabled: false
+    image:
+      # 2026-11-08 : image DÉRIVÉE runtime-images/edge-registry (#695) — nginxinc/nginx-unprivileged:1.29-alpine
+      # (la base de la console) + brotli-libs 1.2.1-r0 (CVE-2026-111497 ; aucun tag amont corrigé). Signée,
+      # CRITICAL 0 sans exception. Remplace l'ancienne copie de nginx-unprivileged (retirée).
+      # Retour : graal/nginx-unprivileged:1.29.8-alpine@sha256:8059701048a6cc7d64e8ab2812a44be70161bfa9ecfc01d69e95b8ff2a648705
+      repository: graal-runtime/edge-registry
+      tag: "34df5a84ae27556d7382b69074beb0056d97d3f5"
+      digest: "sha256:7d92a175742a5ee8b61491318921dbafef59717f4b0642cdf877d414ef062a0b"
+      pullPolicy: IfNotPresent
+    # `nginx` de l'image (uid 101).
+    runAsUser: 101
+    port: 8080
+    # Le registre relayé (hôte, sans chemin ; OBLIGATOIRE si `enabled`, aucun défaut : DP-1) et le SEUL
+    # projet servi (public dans ce registre).
+    upstream: ""
+    project: graal-runtime
+    # Le DNS du cluster, par lequel nginx RE-RÉSOUT `upstream` toutes les `resolveEvery` : Cilium (règle
+    # `toFQDNs` de la plateforme hôte) ne laisse passer vers Harbor que des IP vues dans une réponse DNS encore
+    # valide (edge-registry-configmap.yaml). Nom résolu au démarrage de nginx.
+    resolver: kube-dns.kube-system.svc.cluster.local
+    resolveEvery: "10s"
+    # Durée de vie maximale et inactivité maximale d'une connexion persistante vers Harbor : en dessous
+    # des ~40 s au bout desquelles le chemin de prod la tue sans la fermer (edge-registry-configmap.yaml).
+    keepaliveTime: "20s"
+    keepaliveIdle: "10s"
+    # Par adresse cliente (X-Real-IP posé par l'Ingress). Un premier tirage de runtime python, c'est
+    # une trentaine de couches : la rafale les laisse passer d'un coup.
+    # `totalConnections` : plafond GLOBAL (toutes adresses) ; `bytesPerConnection` : débit d'une couche.
+    rateLimit: { perSecond: 20, burst: 200, connections: 8, totalConnections: 64, bytesPerConnection: "20m" }
+    # Une couche de runtime pèse jusqu'à ~1 Gio : rien n'est tamponné, ni ici ni dans l'Ingress. C'est un
+    # délai de SILENCE (entre deux lectures), pas une durée de transfert. 30 s : mesuré le 2026-10-28, un flux
+    # Harbor → relais s'est figé à 5,2 Mo sur 25 jusqu'au plafond (alors 300 s) et le tirage de l'agent a
+    # échoué ; cause non trouvée (2 cas sur ~30 transferts, non reproduits). Coupé vite, le tirage est
+    # relancé par kubelet dans la fenêtre d'install.sh, et containerd reprend le blob par `Range`.
+    readTimeout: "30s"
+    resources:
+      requests: { cpu: 10m, memory: 16Mi }
+      limits: { cpu: 250m, memory: 64Mi }
+
+# ── Catalogue Iceberg REST : Apache Polaris (ADR 0084 ; produit : ADR 0087) ────────
+# ┌─ DÉSARMÉ PAR DÉFAUT ; ARMÉ PAR ÉTAPES (ADR 0084 §5, ADR 0087 §7) ──────────────────────────────┐
+# │ `polaris.enabled: true` pose Polaris et donne à graal-api son adresse : il y crée le catalogue  │
+# │ `graal`, un namespace `t_<locataire>` par locataire, et y projette les droits du RBAC de graal  │
+# │ (étape 1). Trino et les runs restent sur le catalogue JDBC tant que `trino.catalog.type` vaut  │
+# │ `jdbc`. Il REMPLACE Lakekeeper, OpenFGA et le pont OPA de l'ADR 0084, retirés le 2026-10-23 :  │
+# │ Lakekeeper ne bornait pas l'emplacement d'une table à son namespace (critère rouge), Polaris   │
+# │ le borne par défaut (mesuré, ADR 0087).                                                         │
+# │ Gabarit PROPRE à ce chart (templates/polaris.yaml), pas le chart amont. Aucun Secret, aucun    │
+# │ RBAC, aucune NetworkPolicy ici (règle 4) : l'entrée `graal-run → graal` sur le port 8181 est   │
+# │ un geste de plateforme (ADR 0084 §6.2, values-graal-run-<env>.yaml).                           │
+# └────────────────────────────────────────────────────────────────────────────────────────────────┘
+polaris:
+  enabled: false
+  replicaCount: 1
+  image:
+    # Image DÉRIVÉE de la copie de apache/polaris:1.8.0 (runtime-images/polaris, #812 ; ADR 0087 « Précision du
+    # 2026-11-11 ») : ca-certificates 2026.2.92 et racines eMudhra retirées (CVE-2026-114406), rien d'autre.
+    # runtime-polaris-bqllv : SIGNED=true (cosign3 verify OK), CRITICAL 0. Prouvée sur dev le 2026-11-11 (#816) :
+    # polaris-server 1.8.0 démarré en 18,5 s, 0 ERROR ; entrepôt `entrepot-dev` d'energie-demo, SHOW TABLES 200,
+    # SELECT count(*) FROM preuve_polaris = 12, bilan_mensuel_2024 = 144. Retour arrière : la copie
+    # graal/polaris:1.8.0@sha256:532cb22f6ddaf479f0e6b7d50f5561cd4d5c001b4d6c02da984ca9321e8d16c0.
+    repository: graal-runtime/polaris
+    # 2026-12-05 (#1008) : JDK 21.0.13.1.2 (CVE-2026-114938). runtime-polaris-hxxcm : SIGNED=true, CRITICAL 0.
+    # Retour arrière : tag 2e40006b…, digest sha256:56243a98406b3414f6d1d95679c3257b484a6f1578941ce2bee074d6e658f13e.
+    tag: "c3086b437ecb3b371549d30f4e851a2c3131b9c6"
+    digest: "sha256:436f29c1fd95ac2185d54dd9b23602f43207bc19e3ebb01b3232b95b4a8ed5ff"
+    pullPolicy: IfNotPresent
+  # L'outil d'administration (amorce du realm, initContainer `bootstrap`) : copie Harbor de
+  # docker.io/apache/polaris-admin-tool:1.8.0, MÊME
+  # version que le serveur (le schéma de la base est le sien). Manifeste linux/amd64 ; index amont
+  # sha256:34dde19bb321aef5925a14ba90b69e26e982a5dcbda76a9d0cfc1aac1534ba4e.
+  # Depuis le 2026-11-12 : outil DÉRIVÉ (runtime-images/polaris-admin-tool, #827, #830) : ca-certificates 2026.2.92,
+  # racines eMudhra retirées. SIGNED=true, CRITICAL 0 ; prouvé sur dev (#831 : amorce passée, Polaris prêt).
+  # Retour arrière : la copie graal/polaris-admin-tool:1.8.0@sha256:5b0a4f3a….
+  adminToolImage:
+    repository: graal-runtime/polaris-admin-tool
+    # 2026-12-05 (#1008) : JDK 21.0.13.1.2. runtime-polaris-admin-tool-wqfnq : SIGNED=true, CRITICAL 0.
+    # Retour arrière : tag 10e3a301…, digest sha256:ec08112e7f4a590ec7ac89ebece73a94331cd8e48c881a5e4491fd91c07d7cdf.
+    tag: "c3086b437ecb3b371549d30f4e851a2c3131b9c6"
+    digest: "sha256:5c676e41b90956e7ac3e9ed81a3e0b8e70fa16d0227a14f8ba6c06608b5a8b78"
+    pullPolicy: IfNotPresent
+  # Mesuré dans les deux images (2026-10-23) : uid=10000(polaris) gid=10001(polaris). Le serveur et
+  # l'outil tournent en `--read-only --tmpfs /tmp --user 10000:10001`.
+  runAsUser: 10000
+  runAsGroup: 10001
+  # Port DÉDIÉ (ADR 0084 §6.2) : pas 8080, que la baseline ouvre déjà vers graal-api. Le SEUL que
+  # publie le Service, et celui qu'on ouvre aux runs en mode `rest`.
+  port: 8181
+  # Santé et métriques de Quarkus (`/q/*`) : sondes du kubelet seulement, JAMAIS publié par le
+  # Service ni ouvert aux runs. Mesuré : `/q/*` répond 404 sur 8181, 200 sur 8182.
+  managementPort: 8182
+  # Le catalogue UNIQUE de l'installation (ADR 0087 §2, type INTERNAL) : celui que désignent Trino
+  # (`iceberg.rest-catalog.warehouse`) et les runs.
+  catalog: graal
+  # Le realm Polaris : celui de l'amorce, de `POLARIS_REALM_CONTEXT_REALMS` et de graal-api
+  # (GRAAL_ICEBERG_POLARIS_REALM). Lettres, chiffres, `_`, `-` (écrit dans le script d'amorce).
+  realm: POLARIS
+  database:
+    # Base et rôle DÉDIÉS du cluster Zalando (deploy/postgres, `catalogueRest.enabled`) ; Secret de
+    # l'opérateur (ADR 0003). `existingSecret` : profil `database.provider: external` seulement.
+    name: polaris
+    user: polaris
+    existingSecret: ""
+  # Le profil de stockage que graal-api déclare à Polaris en créant le catalogue (S3, STS du RGW,
+  # `kmsUnavailable: true`, ADR 0087 §2). Vides : ceux du catalogue JDBC (`trino.catalog.*`) — même
+  # bucket, même préfixe `t_<locataire>/`, donc reprise des tables par `register`, SANS copie
+  # (ADR 0084 §5, étape 2).
+  storage:
+    bucket: ""
+    keyPrefix: ""
+    # Celui que Polaris VEND aux clients (runs, Trino). Vide : `trino.catalog.s3Endpoint`, puis
+    # `api.s3.endpointInternal`.
+    endpoint: ""
+    # Celui que Polaris joint lui-même, s'il diffère. Vide : non émis (graal-api prend `endpoint`).
+    endpointInternal: ""
+    region: ""
+    # Vide : `trino.catalog.stsRoleArn`. Sur le RGW, le rôle doit faire confiance au compte RGW de
+    # Polaris (POLARIS_S3_ACCESS_KEY_ID, action de Vincent).
+    stsRoleArn: ""
+    # Le STS du RGW. Vide : `endpointInternal`, sinon `endpoint` — jamais le STS d'AWS.
+    stsEndpoint: ""
+  # Étape 2 (ADR 0084 §5) : chaque table du catalogue JDBC est ENREGISTRÉE dans Polaris
+  # (`register`, metadata_location courant, aucune donnée copiée). Le JDBC reste maître.
+  shadowRegister: false
+  # Mode rest : les runs joignent Polaris par le RELAIS de graal-api (/iceberg/<locataire>/polaris/v1/**),
+  # joignable partout où graal-api l'est — y compris d'un namespace d'infrastructure par kubeconfig (ADR 0088),
+  # que la NetworkPolicy de Polaris n'admet pas. Seules les métadonnées passent par graal-api ; les fichiers
+  # vont au RGW avec les identifiants vendus. false = Polaris en direct (namespace graal-run, NetworkPolicy G2).
+  runRelay: true
+  # Étape 4.1 (ADR 0084 §5) : la façade JDBC refuse les écritures (503 nommé), les lectures restent servies ;
+  # avec shadowRegister, chaque passe écrase Polaris avec le JDBC. Retiré à l'étape 4.2 (mode rest).
+  facadeFrozen: false
+  # Retour arrière (ADR 0084 §5) : réconciliation inverse Polaris → JDBC à chaque passe de la réplique
+  # leader. Exige `trino.catalog.type: jdbc` (graal-api refuse de démarrer sinon) ; l'emporte sur
+  # shadowRegister. Aucune route d'administration : le geste passe par git et ArgoCD.
+  reverse: false
+  # Clés du coffre (Infisical /app), noms d'INFISICAL, gardées par `preflight-secrets` du pod Polaris.
+  # Voir backend/ENV.md §1.
+  #   POLARIS_S3_ACCESS_KEY_ID      le compte RGW DÉDIÉ de Polaris (AssumeRole sur le STS du RGW)
+  #   POLARIS_S3_SECRET_ACCESS_KEY  son secret
+  # graal-api consomme les siennes en `optional` (api-deployment.yaml) : ICEBERG_CATALOG_SIGNING_KEY,
+  # ICEBERG_CATALOG_PREVIOUS_SIGNING_KEY, POLARIS_TRINO_CLIENT_SECRET, POLARIS_S3_ACCESS_KEY_ID,
+  # POLARIS_S3_SECRET_ACCESS_KEY.
+  requiredSecretKeys:
+    - POLARIS_S3_ACCESS_KEY_ID
+    - POLARIS_S3_SECRET_ACCESS_KEY
+  # Image du garde `preflight-secrets` : `toolbox` (graal-runtime, public, signée) — la même que
+  # api.runtimeImages.toolbox. Celle de Polaris aurait un shell, mais le garde reste le même partout.
+  preflightImage:
+    repository: graal-runtime/toolbox
+    tag: "89ed1ab7d4eba34cbf7b100630f31bb0145d72c1"
+    digest: "sha256:219f1079eec4c28742be570ed047317f5581ecea9175af8f36b69c424112c047"
+    pullPolicy: IfNotPresent
+  preflight:
+    resources:
+      requests: { cpu: 10m, memory: 16Mi }
+      limits: { cpu: 100m, memory: 64Mi }
+  # `-XX:MaxRAMPercentage` de la JVM (run-java.sh de l'image ; 80 par défaut). 60 % de 1 Gi laissent
+  # ~400 Mi au métaspace, aux fils et aux tampons hors tas.
+  javaMaxMemRatio: 60
+  # Mesuré au repos (2026-10-23) : 620 à 660 Mio de JVM (625 Mio sous JAVA_MAX_MEM_RATIO=60). À réviser
+  # après le POC k3d avec graal-api. Valent aussi pour l'amorce (initContainer, même JVM) : le quota
+  # retient le max des initContainers, elle ne coûte donc rien de plus.
+  resources:
+    requests: { cpu: 250m, memory: 768Mi }
+    limits: { cpu: "1", memory: 1Gi }

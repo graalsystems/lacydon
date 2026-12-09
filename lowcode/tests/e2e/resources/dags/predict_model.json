@@ -1,0 +1,94 @@
+{
+  "id": "dag1",
+  "tasks": [
+    {
+      "id": "task1",
+      "type": "read",
+      "params": {
+        "type": "file",
+        "object": {
+          "header": true,
+          "type": "csv",
+          "path": "/mnt/data/iris"
+        },
+        "connector": {
+          "type": "local"
+        },
+        "structure": [
+          {
+            "name": "sepal_length_cm",
+            "type": "double"
+          },
+          {
+            "name": "sepal_width_cm",
+            "type": "double"
+          },
+          {
+            "name": "petal_length_cm",
+            "type": "double"
+          },
+          {
+            "name": "petal_width_cm",
+            "type": "double"
+          },
+          {
+            "name": "species",
+            "type": "str"
+          },
+          {
+            "name": "species_bool",
+            "type": "double"
+          }
+        ]
+      }
+    },{
+      "id": "task2",
+      "type": "drop",
+      "dependency": ["task1"],
+      "params": {
+        "columns": ["species"]
+      }
+    },
+    {
+      "id": "task2",
+      "type": "train_model",
+      "dependency": ["task1"],
+      "params": {
+        "model": "random_forest",
+        "test_size": 0.3,
+        "predict_column": "species_bool",
+        "features_column": [
+          "sepal_length_cm",
+          "sepal_width_cm",
+          "petal_length_cm",
+          "petal_width_cm"
+        ],
+        "number_trees": 500,
+        "max_depth": 4,
+        "seed": 42
+      }
+    },
+    {
+      "id": "task3",
+      "type": "predict_model",
+      "dependency": ["task2", "task1"],
+      "params": {}
+    },
+    {
+      "id": "task4",
+      "type": "write",
+      "dependency": ["task3"],
+      "params": {
+        "type": "file",
+        "object": {
+          "header": true,
+          "type": "csv",
+          "path": "/mnt/result/data"
+        },
+        "connector": {
+          "type": "local"
+        }
+      }
+    }
+  ]
+}

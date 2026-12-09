@@ -1,0 +1,52 @@
+# Rendu par /docker-entrypoint.d/20-envsubst-on-templates.sh vers $NGINX_ENVSUBST_OUTPUT_DIR.
+# Seules les variables préfixées GRAAL_ sont substituées (NGINX_ENVSUBST_FILTER=GRAAL_) :
+# $uri, $host & co. de nginx restent intacts sans avoir à les échapper.
+
+# Piège nginx : un `add_header` dans un `location` ANNULE tous ceux du `server`.
+# On ne pose donc les en-têtes qu'une fois, au niveau server, et le Cache-Control
+# varie via une map (contexte http — ce fichier est inclus depuis http).
+map $uri $graal_cache_control {
+  default                "no-cache";
+  ~^/assets/             "public, max-age=31536000, immutable";
+  ~^/env\.js$            "no-store";
+}
+
+server {
+  listen 8080;
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+
+  add_header X-Content-Type-Options nosniff always;
+  add_header X-Frame-Options DENY always;
+  add_header Referrer-Policy strict-origin-when-cross-origin always;
+  add_header Cross-Origin-Opener-Policy same-origin always;
+  # GRAAL_CSP_SCRIPT_SRC / GRAAL_CSP_FRAME_SRC : vides par défaut. Le chart ne les ouvre à Stripe
+  # (js.stripe.com, hooks.stripe.com) que si une clé publiable Stripe est configurée (ADR 0038).
+  # `frame-src blob:` (2026-10-30) : l'aperçu PDF d'un fichier (bucket, librairie) l'affiche dans un
+  # cadre sur une URL blob: de type application/pdf posé par la console — `'self'` ne couvre pas
+  # `blob:` (CSP 3). `object-src 'none'` reste : l'aperçu n'utilise ni <object> ni <embed>.
+  add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' ${GRAAL_CSP_SCRIPT_SRC}; frame-src 'self' blob: ${GRAAL_CSP_FRAME_SRC}; connect-src 'self' ${GRAAL_CSP_CONNECT_SRC}; form-action 'self'" always;
+  add_header Cache-Control $graal_cache_control always;
+
+  # Configuration d'exécution : rendue au démarrage dans le répertoire de sortie d'envsubst.
+  location = /env.js {
+    alias /tmp/nginx/env.js;
+    default_type application/javascript;
+  }
+
+  location = /healthz {
+    access_log off;
+    return 200 "ok\n";
+  }
+
+  # Empreintes de build : jamais de repli SPA sur un asset manquant (sinon du HTML servi en .js).
+  location /assets/ {
+    try_files $uri =404;
+  }
+
+  # SPA : toute route inconnue retombe sur index.html.
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+}

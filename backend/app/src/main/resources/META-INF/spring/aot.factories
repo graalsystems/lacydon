@@ -1,0 +1,9 @@
+# Chantier natif (ADR 0107) : l'index des drapeaux et conditions décidés au démarrage, calculé au build.
+org.springframework.beans.factory.aot.BeanFactoryInitializationAotProcessor=\
+graal.systems.app.disabled.RuntimeFlagIndexAotProcessor
+# Chantier natif (ADR 0107 « Natif ») : les ressources du classpath lues à l'exécution, embarquées dans l'image native,
+# et les classes que Liquibase remplit par réflexion (toutes les surcharges : son choix de setter n'est pas déterministe).
+org.springframework.aot.hint.RuntimeHintsRegistrar=\
+graal.systems.app.nativeimage.ClasspathResourceHints,\
+graal.systems.app.nativeimage.LiquibaseReflectionHints,\
+graal.systems.app.nativeimage.BoundTypesReflectionHints

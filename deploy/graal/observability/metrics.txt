@@ -1,0 +1,42 @@
+# Métriques Prometheus graal_* exposées par graal-api sur /actuator/prometheus (VMPodScrape du chart).
+# Rendu depuis le catalogue GraalMeter (backend/app/.../core/metrics/GraalMeter.java) par
+# MetricsCatalogueContextTest ; régénérer par INVENTORY_UPDATE=true, ne jamais éditer à la main.
+# Tags : aucun locataire, projet, job, run ni utilisateur (MeterTagsContextTest).
+graal_agent_decisions_total
+graal_audit_actions_total
+graal_billing_monthly_invoices_total
+graal_client_errors_rejected_total
+graal_client_errors_total
+graal_cluster_leader
+graal_k8s_api_requests_total
+graal_llm_requests_seconds_count
+graal_llm_requests_seconds_max
+graal_llm_requests_seconds_sum
+graal_llm_tokens_total
+graal_logs_archives_total
+graal_logs_streams_open
+graal_logs_streams_total
+graal_metrics_samples_total
+graal_metrics_sampling_failures_total
+graal_notifications_deliveries_total
+graal_run_duration_seconds_count
+graal_run_duration_seconds_max
+graal_run_duration_seconds_sum
+graal_run_last_success_timestamp_seconds
+graal_run_watcher_events_total
+graal_run_watcher_watches
+graal_runs_duration_seconds_bucket
+graal_runs_duration_seconds_count
+graal_runs_duration_seconds_max
+graal_runs_duration_seconds_sum
+graal_runs_finished_total
+graal_runs_launched_total
+graal_runs_queue_seconds_bucket
+graal_runs_queue_seconds_count
+graal_runs_queue_seconds_max
+graal_runs_queue_seconds_sum
+graal_storage_sts_calls_total
+graal_workflow_steps_total
+graal_workflow_ticks_seconds_count
+graal_workflow_ticks_seconds_max
+graal_workflow_ticks_seconds_sum

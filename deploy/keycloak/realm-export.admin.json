@@ -1,0 +1,160 @@
+{
+  "realm": "admin",
+  "displayName": "graal — administration",
+  "enabled": true,
+  "loginTheme": "graal",
+  "sslRequired": "all",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "failureFactor": 10,
+  "permanentLockout": false,
+  "internationalizationEnabled": true,
+  "supportedLocales": ["fr", "en"],
+  "defaultLocale": "fr",
+  "eventsEnabled": true,
+  "eventsExpiration": 604800,
+  "eventsListeners": ["jboss-logging"],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": false,
+{{- if .Values.realm.smtp.enabled }}
+  "smtpServer": {
+    "host": "{{ .Values.realm.smtp.host }}",
+    "port": "{{ .Values.realm.smtp.port }}",
+    "from": "{{ .Values.realm.smtp.from }}",
+    "fromDisplayName": "{{ .Values.realm.smtp.fromDisplayName }}",
+    "auth": "true",
+    "user": "${SMTP_USERNAME}",
+    "password": "${SMTP_PASSWORD}",
+    "ssl": "false",
+    "starttls": "true"
+  },
+{{- end }}
+  "roles": {
+    "realm": [
+      {
+        "name": "platform-admin",
+        "description": "Administrateur de la plateforme graal (API d'administration : tenants, capacité, runtimes). graal-api doit l'exiger sur les jetons du realm admin une fois le correctif RBAC des jetons client fait (S3 du plan)."
+      }
+    ]
+  },
+  "users": [
+{{- if .Values.realm.seedUsers }}
+    {
+      "username": "platform-admin",
+      "email": "{{ .Values.realm.platformAdminEmail }}",
+      "emailVerified": true,
+      "firstName": "Platform",
+      "lastName": "Admin",
+      "enabled": true,
+      "realmRoles": ["default-roles-admin", "platform-admin"],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${PLATFORM_ADMIN_PASSWORD}",
+          "temporary": false
+        }
+      ]
+    },
+{{- end }}
+{{- if .Values.realm.seedClients }}
+    {
+      "username": "service-account-graal-seed",
+      "enabled": true,
+      "serviceAccountClientId": "graal-seed",
+      "realmRoles": ["default-roles-admin", "platform-admin"]
+    },
+{{- end }}
+    {
+      "username": "service-account-graal-internal",
+      "enabled": true,
+      "serviceAccountClientId": "graal-internal",
+      "realmRoles": ["default-roles-admin", "platform-admin"]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "graal-ui",
+      "name": "graal — console",
+      "description": "Console React (SPA). Client public : code flow + PKCE S256 uniquement.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": {{ .Values.realm.uiDirectAccessGrants | default false }},
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": true,
+      "rootUrl": "{{ .Values.urls.console }}",
+      "baseUrl": "{{ .Values.urls.console }}/",
+      "redirectUris": ["{{ .Values.urls.console }}/*"],
+      "webOrigins": ["{{ .Values.urls.console }}"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "{{ .Values.urls.console }}/*",
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false",
+        "backchannel.logout.session.required": "true"
+      }
+    },
+{{- if .Values.realm.seedClients }}
+    {
+      "clientId": "graal-seed",
+      "name": "graal — seed / smoke",
+      "description": "Compte de service des scripts de seed et de smoke. client_credentials uniquement ; rôle realm platform-admin.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${GRAAL_SEED_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "attributes": {
+        "client_credentials.use_refresh_token": "false"
+      }
+    },
+{{- end }}
+    {
+      "clientId": "graal-internal",
+      "name": "graal — appels internes",
+      "description": "Remplace à lui seul les 15 clients *-api du legacy : jeton client_credentials des appels loopback résiduels de graal-api (propriétés internal.*).",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${GRAAL_INTERNAL_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "attributes": {
+        "client_credentials.use_refresh_token": "false"
+      }
+    },
+    {
+      "clientId": "graal-broker",
+      "name": "graal — fédération des admins plateforme",
+      "description": "Amont de l'IdP « admin » des realms tenant (keycloak.federated-client-*). Joker en fin d'URI seulement : /realms/*/broker/*/endpoint était refusé (2026-11-03).",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${KEYCLOAK_FEDERATED_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["{{ .Values.urls.identity }}/realms/*"],
+      "webOrigins": [],
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "false",
+        "oidc.ciba.grant.enabled": "false"
+      }
+    }
+  ]
+}

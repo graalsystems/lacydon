@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-10-29-connection-kerberos.xml">
+
+    <!-- 2026-10-29 (ADR 0105, lot H1) : une connexion `hdfs` kerbérisée. Principal du compte de service, KDC et
+         principal du namenode (listes jointes par des virgules), datanodes déclarés pour l'egress des runs. La keytab
+         reste le secret `secret_id` (jamais ici). Nulles pour toutes les connexions existantes (authentification
+         simple, comportement inchangé). Colonnes ADDITIVES ; rollback : les supprimer. -->
+    <changeSet author="graal" id="2026-10-29-connection-kerberos-1-columns">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="data_connection" columnName="kerberos_principal"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="data_connection">
+            <column name="kerberos_principal" type="VARCHAR(600)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="kerberos_kdcs" type="VARCHAR(1500)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="kerberos_service_principal" type="VARCHAR(600)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="datanodes" type="TEXT">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="data_connection" columnName="datanodes"/>
+            <dropColumn tableName="data_connection" columnName="kerberos_service_principal"/>
+            <dropColumn tableName="data_connection" columnName="kerberos_kdcs"/>
+            <dropColumn tableName="data_connection" columnName="kerberos_principal"/>
+        </rollback>
+    </changeSet>
+
+    <!-- 2026-10-29 (ADR 0106, lot H2b) : un métastore Hive dont les tables sont publiées dans la couche `hive` du
+         catalogue du locataire. Faux pour toutes les connexions existantes. Colonne ADDITIVE ; rollback : la supprimer. -->
+    <changeSet author="graal" id="2026-10-29-connection-kerberos-2-catalog-sync">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="data_connection" columnName="catalog_sync"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="data_connection">
+            <column name="catalog_sync" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="data_connection" columnName="catalog_sync"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

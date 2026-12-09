@@ -1,0 +1,7 @@
+id;tenant_id;project_id;job_id;status;name;description;parameters;created;updated;metadata
+run-1;platform-demo-azure;default;job-1;complete;Run example on subset;Just a run;;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "key": "value"
+}'
+run-2;platform-demo-azure;default;job-1;failed;Run on whole data;;;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "key": "value"
+}'

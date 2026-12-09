@@ -1,0 +1,23 @@
+{
+  "description" : "GET /api/v1/edge/keys rendu par graal-api (EdgeKeysListTest) : rotation, la clé d'ancrage (ancienne) endosse la liste {nouvelle, ancienne}. Clés de TEST, sans valeur.",
+  "trusted" : {
+    "5dcc4f569c7d9146" : "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFmzN6txpVl83+IkFX87ZFVNMlPPb\nzFY+NUM2K1rb9ld6I1182jtyf/YbtYXyxYQik1IYM5fIgfOruqmVtCfvFw==\n-----END PUBLIC KEY-----\n"
+  },
+  "response" : {
+    "payload" : "eyJ2IjoxLCJpZCI6IjNmNWQyZGU3LTc5ZjMtNDM2ZS1iMTlmLTA1YThkNmM3NzYyYyIsImtpbmQiOiJrZXlzIiwiYXQiOjE3OTI0MDQwMDAwMDAsImJvZHkiOnsia2V5cyI6W3sia2lkIjoiOGI0OTdkYmI5OWQ4NzEwNSIsInB1YmxpY19rZXlfcGVtIjoiLS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS1cbk1Ga3dFd1lIS29aSXpqMENBUVlJS29aSXpqMERBUWNEUWdBRU9FQ2NRaVFHUE1PMUNuRWhBR25yaUwvM2xGSlRcbk5XSGdIVWYyYUNvVkFxeGhPZUZTOFN2YkttSzdwK1JCOGpHUDJYdzYxT1BCdGpvblFiTzBCbXBtWEE9PVxuLS0tLS1FTkQgUFVCTElDIEtFWS0tLS0tXG4ifSx7ImtpZCI6IjVkY2M0ZjU2OWM3ZDkxNDYiLCJwdWJsaWNfa2V5X3BlbSI6Ii0tLS0tQkVHSU4gUFVCTElDIEtFWS0tLS0tXG5NRmt3RXdZSEtvWkl6ajBDQVFZSUtvWkl6ajBEQVFjRFFnQUVGbXpONnR4cFZsODMrSWtGWDg3WkZWTk1sUFBiXG56RlkrTlVNMksxcmI5bGQ2STExODJqdHlmL1lidFlYeXhZUWlrMUlZTTVmSWdmT3J1cW1WdENmdkZ3PT1cbi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLVxuIn1dfX0=",
+    "sig" : "MEUCIHtaNDQfmB4nJ97rKGzoGLY7qYbiOZT/vSfz5eBcv2EaAiEAuLYHUtE9MxEyxsWUeIAWeYbAxqnfW8X+hR2d40sUVqc=",
+    "kid" : "5dcc4f569c7d9146",
+    "keys" : [ {
+      "kid" : "8b497dbb99d87105",
+      "public_key_pem" : "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEOECcQiQGPMO1CnEhAGnriL/3lFJT\nNWHgHUf2aCoVAqxhOeFS8SvbKmK7p+RB8jGP2Xw61OPBtjonQbO0BmpmXA==\n-----END PUBLIC KEY-----\n"
+    }, {
+      "kid" : "5dcc4f569c7d9146",
+      "public_key_pem" : "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFmzN6txpVl83+IkFX87ZFVNMlPPb\nzFY+NUM2K1rb9ld6I1182jtyf/YbtYXyxYQik1IYM5fIgfOruqmVtCfvFw==\n-----END PUBLIC KEY-----\n"
+    } ]
+  },
+  "expected" : {
+    "signer_kid" : "5dcc4f569c7d9146",
+    "kids" : [ "8b497dbb99d87105", "5dcc4f569c7d9146" ],
+    "at" : 1792404000000
+  }
+}

@@ -1,0 +1,2 @@
+org.springframework.boot.SpringApplicationRunListener=graal.systems.app.context.ModuleTestClassesExclusion
+org.springframework.context.ApplicationContextInitializer=graal.systems.jdbc.cluster.IntegrationTestDatabaseInitializer

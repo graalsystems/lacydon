@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.16-run-instance-type-gpu.xml">
+
+    <!-- 2026-10-10, lot L05 (F4.2) : le type d'instance CHOISI AU LANCEMENT d'un run. Facultatif :
+         absent, le run prend ceux de son job (comme avant). Immuable une fois le run écrit : il dit
+         ce que le run a demandé, et l'usage facturé le relit. Additive. -->
+    <changeSet author="graal" id="updates-1.16-run-instance-type-1-column">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="run" columnName="instance_type"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="run">
+            <column name="instance_type" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <!-- 2026-10-10, lot L05 (F4.3) : deux types d'instance GPU au catalogue (aucun n'existait :
+         gpus = 0 partout). Un job `gpu` exige un type dont gpus >= 1 ; le pod demande alors
+         `nvidia.com/gpu` (ou la ressource que déclare l'infrastructure) à hauteur de gpus. Insérés
+         seulement s'ils manquent : un catalogue déjà adapté n'est pas réécrit. -->
+    <changeSet author="graal" id="updates-1.16-instance-type-gpu-n1">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">select count(*) from ${database.defaultSchemaName}.instance_type where id = 'Standard_GPU_N1_v1'</sqlCheck>
+        </preConditions>
+        <insert tableName="instance_type">
+            <column name="id" value="Standard_GPU_N1_v1"/>
+            <column name="cpus" valueNumeric="4"/>
+            <column name="family" value="gpu"/>
+            <column name="generation" valueNumeric="1"/>
+            <column name="gpus" valueNumeric="1"/>
+            <column name="gpu_memory" value="16GB"/>
+            <column name="memory" value="16GB"/>
+            <column name="storage" value="64GB"/>
+        </insert>
+    </changeSet>
+    <changeSet author="graal" id="updates-1.16-instance-type-gpu-n2">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">select count(*) from ${database.defaultSchemaName}.instance_type where id = 'Standard_GPU_N2_v1'</sqlCheck>
+        </preConditions>
+        <insert tableName="instance_type">
+            <column name="id" value="Standard_GPU_N2_v1"/>
+            <column name="cpus" valueNumeric="8"/>
+            <column name="family" value="gpu"/>
+            <column name="generation" valueNumeric="1"/>
+            <column name="gpus" valueNumeric="2"/>
+            <column name="gpu_memory" value="32GB"/>
+            <column name="memory" value="32GB"/>
+            <column name="storage" value="128GB"/>
+        </insert>
+    </changeSet>
+
+</databaseChangeLog>

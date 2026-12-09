@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Validateur de connexion de RStudio Server (--auth-pam-helper-path), ADR 0028.
+# rserver l'appelle ainsi : <helper> <utilisateur> <exiger-une-invite>, avec le mot de passe sur stdin.
+# Seul l'utilisateur du conteneur est accepté, et seulement avec l'identifiant DÉRIVÉ que graal-api
+# pose dans GRAAL_TOOL_CREDENTIAL : 64 caractères hexadécimaux, jamais vide. Rien n'est journalisé.
+set -u
+IFS= read -r password || true
+# Posé par graal-rstudio-start (umask 077), qui retire ensuite la variable de l'environnement.
+expected="$(cat /tmp/rstudio-server/credential 2>/dev/null || true)"
+[[ ${#expected} -ge 32 && "$1" == "$(id -un)" && "$password" == "$expected" ]]

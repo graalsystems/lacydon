@@ -1,0 +1,6 @@
+# Contexte backend/ : le build recompile tout, les sorties d'un build du poste n'ont rien à y faire
+# (plusieurs centaines de Mo de target/ partaient au démon).
+**/target/
+**/node_modules/
+**/*.iml
+.idea/

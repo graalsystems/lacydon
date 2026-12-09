@@ -1,0 +1,2 @@
+id;type;name;realm;sku;email;description;metadata;created;updated
+graal-admin;admin;Admin tenant;admin;admin;admin@graal.systems;Admin tenant;'{}';2021-05-06T17:30:00;2021-05-06T17:30:00

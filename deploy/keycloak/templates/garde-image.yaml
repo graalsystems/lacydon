@@ -1,0 +1,11 @@
+{{- /*
+Garde de l'image de Keycloak (DP-1, 2026-11-12). Ne rend AUCUN objet.
+
+Le sous-chart keycloakx (vendoré) rend `image.repository` tel quel : il ne sait pas préfixer un
+registre. Le chart ne porte donc AUCUN dépôt par défaut — un défaut serait le registre d'un
+exploitant — et chaque installation le pose (values-<env>.yaml, values-vanilla.example.yaml). Vide,
+le sous-chart rendrait `@sha256:…`, refusé seulement à la création du pod ; ici, le rendu échoue.
+*/ -}}
+{{- if not .Values.keycloakx.image.repository -}}
+{{- fail "keycloak: keycloakx.image.repository est requis — le dépôt `graal-runtime/keycloak` de VOTRE registre, référence complète (ex. registry.example.com/graal-runtime/keycloak). Aucun défaut : voir values.yaml." -}}
+{{- end -}}

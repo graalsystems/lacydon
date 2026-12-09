@@ -1,0 +1,13 @@
+# Exceptions à la règle des sondes de deploy/check-rendered.py (2026-10-06).
+#
+# Toute charge longue (Deployment, StatefulSet, DaemonSet) porte, sur chaque conteneur principal,
+# startupProbe, readinessProbe et livenessProbe, avec des seuils raisonnables (liveness et startup :
+# au moins 30 s avant d'abandonner ; readiness et liveness : période ≥ 5 s ; délai entre 1 s et la
+# période). Une exception se déclare ICI, une par ligne, avec son motif — une ligne sans motif fait
+# échouer le contrôle :
+#
+#   <Kind>/<nom rendu>/<conteneur><TAB><motif>
+#
+# Liste vide au 2026-10-06 : les sept charges rendues (graal-api, graal-lowcode, graal-console,
+# graal-site, graal-mcp, graal-trino-coordinator, graal-mlflow) et Keycloak portent les trois sondes.
+# Le CR `postgresql` de deploy/postgres n'a pas de pod spec : ses sondes sont celles de l'opérateur.

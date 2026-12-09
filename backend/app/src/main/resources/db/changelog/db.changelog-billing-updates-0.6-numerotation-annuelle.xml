@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-billing-updates-0.6-numerotation-annuelle.xml">
+    <!-- Numérotation des factures par année civile (décision D7 de Vincent, 2026-10-27, ADR 0098) : `GS-<année>-<rang>`,
+         une séquence par émetteur (pas par locataire), factures et avoirs dans la même, rang remis à 1 chaque 1er janvier.
+         La séquence de l'année vit dans `identifier` sous la clé `invoice:<année>`, créée à son premier document
+         (`R2DbcIdentifierGeneratorRepositoryAdapterImpl`) ; la ligne `invoice` d'avant n'est plus incrémentée, elle sert
+         de verrou.
+
+         Les documents déjà émis GARDENT leur numéro `GS<n>` : un numéro émis ne se réécrit pas (il est imprimé, signé
+         PAdES, envoyé, et sert de référence de virement). Pour que la numérotation de l'année en cours reste continue, la
+         séquence de l'année de la migration REPREND le compteur d'avant si des documents ont déjà été émis cette année-là :
+         mesuré le 2026-10-27, dev porte GS1…GS10 (2026, compteur 10) → premier numéro GS-2026-0011 ; prod n'a aucune
+         facture (compteur 0) → GS-2026-0001. Sans document de l'année, elle part de 0 (premier numéro …-0001).
+         ADDITIF : une seule ligne insérée, rien d'existant n'est modifié ; une ligne de l'année déjà présente n'est pas
+         écrasée. Contrôle : InvoiceNumberSequenceOnPostgresTest. -->
+    <changeSet author="graal" id="billing-updates-0.6-numerotation-annuelle" dbms="postgresql">
+        <sql splitStatements="false"><![CDATA[
+insert into ${database.defaultSchemaName}.identifier ("identifier", "value")
+select 'invoice:' || y.year,
+       case when exists (select 1 from ${database.defaultSchemaName}.invoice i
+                         where extract(year from i.created)::int = y.year)
+            then coalesce((select "value" from ${database.defaultSchemaName}.identifier where "identifier" = 'invoice'), 0)
+            else 0 end
+from (select extract(year from (now() at time zone 'UTC'))::int as year) y
+on conflict ("identifier") do nothing
+        ]]></sql>
+        <rollback>
+            <sql>delete from ${database.defaultSchemaName}.identifier where "identifier" like 'invoice:%'</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

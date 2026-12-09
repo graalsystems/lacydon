@@ -1,0 +1,12 @@
+{
+  "query": "SELECT region FROM temperature_quotidienne",
+  "columns": [
+    {
+      "name": "region",
+      "catalog": "iceberg",
+      "schema": "t_energie_demo",
+      "table": "temperature_quotidienne",
+      "type": "varchar"
+    }
+  ]
+}

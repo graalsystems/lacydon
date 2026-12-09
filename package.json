@@ -1,0 +1,7 @@
+{
+  "name": "graal-repo-root",
+  "license": "Apache-2.0",
+  "private": true,
+  "description": "Ne sert qu'à corepack : `pnpm -C web …` lancé depuis la racine prend cette version (la même que web/package.json).",
+  "packageManager": "pnpm@12.4.2"
+}

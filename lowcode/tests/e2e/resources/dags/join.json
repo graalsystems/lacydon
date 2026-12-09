@@ -1,0 +1,115 @@
+{
+  "id": "dag1",
+  "tasks": [
+    {
+      "id": "task1",
+      "type": "read",
+      "params": {
+        "type": "file",
+        "object": {
+          "header": true,
+          "type": "parquet",
+          "path": "/mnt/data/postes-publics-bibliotheques"
+        },
+        "connector": {
+          "type": "local"
+        },
+        "structure": [
+          {
+            "name": "identifiant",
+            "type": "int32"
+          },
+          {
+            "name": "tri",
+            "type": "int32"
+          },
+          {
+            "name": "etablissement",
+            "type": "str"
+          },
+          {
+            "name": "type_poste",
+            "type": "str"
+          },
+          {
+            "name": "nombre_ordinateurs",
+            "type": "int64"
+          },
+          {
+            "name": "position",
+            "type": "str"
+          }
+        ]
+      }
+    },
+    {
+      "id": "task2",
+      "type": "distinct",
+      "dependency": ["task1"],
+      "params": {
+        "columns": ["etablissement"]
+      }
+    },
+    {
+      "id": "task3",
+      "type": "drop",
+      "dependency": ["task2"],
+      "params": {
+        "columns": ["nombre_ordinateurs", "position", "tri", "type_poste"]
+      }
+    },
+    {
+      "id": "task4",
+      "type": "drop",
+      "dependency": ["task2"],
+      "params": {
+        "columns": ["etablissement", "nombre_ordinateurs", "tri", "type_poste"]
+      }
+    },
+    {
+      "id": "task5",
+      "type": "rename",
+      "dependency": ["task4"],
+      "params": {
+        "old_name": "identifiant",
+        "new_name": "id_bibliotheque"
+      }
+    },
+    {
+      "id": "task6",
+      "type": "join",
+      "dependency": ["task3", "task5"],
+      "params": {
+        "join_type": "left",
+        "columns":[{
+          "left": "identifiant",
+          "right": "id_bibliotheque"
+        }]
+      }
+    },
+    {
+      "id": "task7",
+      "type": "drop",
+      "dependency": ["task6"],
+      "params": {
+        "columns": ["id_bibliotheque"]
+      }
+    },
+    {
+      "id": "task8",
+      "type": "write",
+      "dependency": ["task7"],
+      "params": {
+        "type": "file",
+        "object": {
+          "header": false,
+          "type": "parquet",
+          "path": "/mnt/result/data"
+        },
+        "connector": {
+          "type": "local"
+        }
+      }
+    }
+  ]
+}

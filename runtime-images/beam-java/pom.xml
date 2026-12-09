@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  Dépendances de l'image beam-java (/opt/beam/lib), résolues au build (étape `deps` du
+  Dockerfile) puis vérifiées une à une contre lib.sha256. Ce POM ne produit rien.
+
+  Beam 2.76.0 : la version du dossier SAS (port-sas.md §3.5) et du SDK Python des images
+  beam-python / flink-beam, pour qu'un pipeline Java et un pipeline Python d'un même run parlent
+  au même serveur de jobs. Runners : DirectRunner (mono) et FlinkRunner 1.20 (même Flink que
+  l'image `flink`, §3.22). Le SparkRunner passe par l'image `spark` (spark-submit), pas par ici.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>systems.graal.runtime</groupId>
+    <artifactId>beam-java-image-deps</artifactId>
+    <version>1</version>
+    <packaging>pom</packaging>
+
+    <properties>
+        <beam.version>2.76.0</beam.version>
+        <!-- la version de slf4j-api que Beam 2.76.0 résout -->
+        <slf4j.version>2.0.16</slf4j.version>
+    </properties>
+
+    <!-- Maven résout netty-handler en 4.1.108 (dépendance la plus proche) quand tout le reste de
+         Netty est en 4.1.132 : on aligne tout Netty. En 4.1.139 depuis le 2026-10-15 (4.1.132 :
+         CVE-2026-75595, CRITICAL, corrigé en 4.1.137 ; Beam 2.77.0 en est encore à 4.1.133). -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-bom</artifactId>
+                <version>4.1.139.Final</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.apache.beam</groupId>
+            <artifactId>beam-sdks-java-core</artifactId>
+            <version>${beam.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.beam</groupId>
+            <artifactId>beam-runners-direct-java</artifactId>
+            <version>${beam.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.beam</groupId>
+            <artifactId>beam-runners-flink-1.20</artifactId>
+            <version>${beam.version}</version>
+        </dependency>
+        <!-- S3 (s3://) pour TextIO/FileIO, par le SDK AWS v2 -->
+        <dependency>
+            <groupId>org.apache.beam</groupId>
+            <artifactId>beam-sdks-java-io-amazon-web-services2</artifactId>
+            <version>${beam.version}</version>
+        </dependency>
+        <!-- Liaison SLF4J (sinon les journaux de Beam et de Flink sont perdus) -->
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-jdk14</artifactId>
+            <version>${slf4j.version}</version>
+        </dependency>
+    </dependencies>
+
+    <!-- Dépôt de PLUGINS volontairement INJOIGNABLE. maven-dependency-plugin 3.8.1 (épinglé
+         ci-dessous, appelé par ses coordonnées complètes) et toute sa fermeture (219 .jar/.pom)
+         sont posés d'avance dans le dépôt local par l'étape `deps` du Dockerfile, depuis la
+         liste exacte plugins.sha256 (curl, puis sha256sum -c AVANT toute exécution de Maven).
+         Un plugin ou une dépendance de plugin absent de cette liste fait donc échouer le build
+         au lieu d'être téléchargé et exécuté sans vérification. Les dépendances de l'image,
+         elles, viennent du dépôt `central` normal (<repositories>) : jamais exécutées au build,
+         et comparées ensuite à lib.sha256. -->
+    <pluginRepositories>
+        <pluginRepository>
+            <id>central</id>
+            <url>file:///nonexistent/graal-maven-plugins-preseeded</url>
+            <releases><enabled>true</enabled></releases>
+            <snapshots><enabled>false</enabled></snapshots>
+        </pluginRepository>
+    </pluginRepositories>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <version>3.8.1</version>
+            </plugin>
+        </plugins>
+    </build>
+</project>

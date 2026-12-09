@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Page de documentation de l'API (ApiDocHandler) : polices du système, rien de chargé. */
+html,
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.graal-docs-status {
+  margin: 24px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.graal-docs-status[hidden] {
+  display: none;
+}
+
+.swagger-ui .information-container {
+  padding-top: 8px;
+}

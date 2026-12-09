@@ -1,0 +1,43 @@
+id;tenant_id;name;technical_name;description;created;updated;metadata;script;dockerfile;labels
+sr-spark-1;platform-demo-azure;Spark 3.1.1;spark:3.1.1;;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "local": "true"
+}';'';'';'{
+  "project": "project 1",
+  "env": "production"
+}'
+sr-spark-2;platform-demo-azure;Spark 2.4.7;spark:2.4.7;;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "local": "true"
+}';'';'';'{
+  "project": "project 1",
+  "env": "production"
+}'
+sr-spark-3;platform-demo-azure;Spark 2.3.3;spark:2.3.3;;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "local": "true"
+}';'';'';'{
+  "project": "project 1",
+  "env": "production"
+}'
+sr-example;platform-demo-azure;Example (latest);example:latest;;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "local": "true"
+}';'
+echo 'FROM ubuntu',
+echo 'ENTRYPOINT ["/bin/bash", "-c", "echo hello"]' >> dockerfile
+';'';'{
+  "project": "project 1",
+  "env": "production"
+}'
+demo-spark-1;ba8981e4-426f-43c6-be96-16cfedad8b76;Spark 3.1.1;spark:3.1.1;;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "local": "true"
+}';'';'';'{
+  "project": "project 1",
+  "env": "production"
+}'
+demo-example;ba8981e4-426f-43c6-be96-16cfedad8b76;Example (latest);example:latest;;2021-05-06T17:30:00;2021-05-06T17:30:00;'{
+  "local": "true"
+}';'
+echo 'FROM ubuntu',
+echo 'ENTRYPOINT ["/bin/bash", "-c", "echo hello"]' >> dockerfile
+';'';'{
+  "project": "project 1",
+  "env": "production"
+}'

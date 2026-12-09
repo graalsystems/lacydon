@@ -1,0 +1,1018 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>graal.systems</groupId>
+    <artifactId>graal-backend</artifactId>
+    <version>1.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <url>https://github.com/graalsystems/lacydon</url>
+
+    <licenses>
+        <license>
+            <name>Apache-2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+    <organization>
+        <name>GraalSystems</name>
+    </organization>
+    <scm>
+        <connection>scm:git:${project.scm.url}</connection>
+        <developerConnection>${project.scm.connection}</developerConnection>
+        <url>git@github.com:graalsystems/lacydon.git</url>
+        <tag>HEAD</tag>
+    </scm>
+
+    <developers>
+        <developer>
+            <id>vincent.devillers</id>
+            <name>Vincent Devillers</name>
+            <roles>
+                <role>developer</role>
+            </roles>
+        </developer>
+    </developers>
+
+    <properties>
+        <!-- Defaut `false` depuis le 2026-10-02 : le compte de rouges connus a atteint ZERO
+             (tools/known-red-tests.txt vide, lot 4 de R1). Un test rouge fait donc echouer
+             `verify`, en local comme en CI, sans dependre du cliquet. Le cliquet reste en
+             CI comme second filet. Ne jamais repasser a `true` pour faire passer un build :
+             corriger le test, ou le code. -->
+        <maven.test.failure.ignore>false</maven.test.failure.ignore>
+        <!-- git-commit-id : git NATIF par defaut, parce qu'un worktree a un `.git` FICHIER que
+             JGit lit mal (bloc git-commit-id ci-dessous). L'image de la Task Tekton
+             (eclipse-temurin) n'a PAS de binaire git : `Cannot run program "git"` y faisait
+             echouer le build avant toute compilation (premier PipelineRun reel, 2026-09-28).
+             La Task passe donc -Dgraal.git.native=false : son clone a un vrai repertoire .git,
+             que JGit lit sans binaire. -->
+        <graal.git.native>true</graal.git.native>
+
+        <!-- General Properties -->
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
+        <maven.compiler.release>${java.version}</maven.compiler.release>
+
+        <enforce.build>true</enforce.build>
+        <!-- Dette 2 (2026-10-03) : les *IntegrationTest(s) tournent dans `verify`, sur une base NEUVE par
+             profil (IntegrationTestDatabaseInitializer → ReplicaTestDatabase : Testcontainers sur le poste,
+             sidecar PostgreSQL de graal-maven-verify en CI). Ils ne visent plus jamais localhost:5432.
+             -Dskip.integration.tests=true pour une boucle rapide. -->
+        <skip.integration.tests>false</skip.integration.tests>
+        <userscope>compile</userscope>
+
+        <!-- S1 (ADR-0001) : Java 25 LTS + Spring Boot 4.1.1 / Spring Framework 7.
+             slf4j, lombok, logback, junit, jackson : versions pilotees par le BOM Boot, pas de pin ici. -->
+        <java.version>25</java.version>
+        <aws.version>2.55.4</aws.version>
+        <keycloak.version>26.0.12</keycloak.version>
+        <kubernetes.version>8.0.0</kubernetes.version>
+        <liquibase.version>4.33.0</liquibase.version>
+        <liquibase-slf4j.version>5.1.0</liquibase-slf4j.version>
+        <!-- liquibase-nochangeloglock (extension de TEST) : 4.24.0 est la derniere version dont le POM declare Apache 2.0 ;
+             des la 4.25.0 il herite du POM parent « Liquibase EULA » (licence non libre) et la 5.x est sous FSL. -->
+        <liquibase-nochangeloglock.version>4.24.0</liquibase-nochangeloglock.version>
+        <lombok.version>1.18.48</lombok.version>
+        <mapstruct.version>1.6.3</mapstruct.version>
+        <spring-boot.version>4.1.1</spring-boot.version>
+        <!-- doit suivre celle du BOM Boot ci-dessus (les proprietes d'un BOM importe ne sont pas heritees) -->
+        <spring-framework.version>7.0.9</spring-framework.version>
+        <spring-cloud.version>2025.1.3</spring-cloud.version>
+        <!-- C7 (revue 2026-09-27) : les gardes qui remplaceront les frontieres Maven avant la
+             fusion des poms. Spring Modulith 2.1.1 est construit contre spring-core 7.0.9 et
+             spring-boot-autoconfigure 4.1.1 (lu dans spring-modulith-core-2.1.1.pom) : les memes
+             versions qu'ici. Il apporte ArchUnit 1.4.2, que archunit-junit5 suit pour n'avoir
+             qu'une version d'ArchUnit sur le classpath de test. -->
+        <spring-modulith.version>2.1.1</spring-modulith.version>
+        <archunit.version>1.4.2</archunit.version>
+    </properties>
+
+
+    <modules>
+        <module>protocol</module>
+        <!-- S2 : l'application unique ; doit venir en dernier, elle depend de tout le reste -->
+        <module>app</module>
+    </modules>
+
+    <dependencyManagement>
+        <dependencies>
+
+            <dependency>
+                <groupId>org.projectlombok</groupId>
+                <artifactId>lombok</artifactId>
+                <version>${lombok.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>jakarta.json</groupId>
+                <artifactId>jakarta.json-api</artifactId>
+                <version>2.0.1</version>
+            </dependency>
+
+            <!-- S1 : org.springframework:spring-jcl n'existe plus en Spring Framework 7 (derniere
+                 version publiee : 6.2.19). spring-core depend maintenant du VRAI
+                 commons-logging:commons-logging, qui entre en collision de paquet avec
+                 org.slf4j:jcl-over-slf4j, declare dans 12 poms dont les 9 serveurs.
+                 L'exclusion est posee ici, sur spring-core, pour valoir pour tout le reacteur.
+                 Corollaire : les 36 exclusions de org.springframework:spring-jcl disseminees dans
+                 les poms sont devenues inertes ; elles sont sans effet, pas nuisibles.
+
+                 ATTENTION A LA MAINTENANCE : une entree declaree directement ici l'emporte
+                 TOUJOURS sur celle du BOM importe, quel que soit l'ordre. Donc si
+                 spring-boot.version monte sans que spring-framework.version suive, spring-core
+                 restera fige pendant que spring-web, spring-webflux, spring-context et
+                 spring-beans suivront le nouveau BOM : classpath Spring a deux versions, qui
+                 compile et qui casse au demarrage sur un NoSuchMethodError.
+                 => spring-framework.version se monte EN MEME TEMPS que spring-boot.version.
+                 (Retirer <version> n'est pas une option : Maven l'exige dans dependencyManagement.)
+
+                 Le pont commons-logging reste assure partout : org.slf4j:jcl-over-slf4j est dans
+                 le bloc <dependencies> de ce pom, donc herite par tous les modules du reacteur,
+                 pas seulement par les 12 qui le redeclarent. -->
+            <dependency>
+                <groupId>org.springframework</groupId>
+                <artifactId>spring-core</artifactId>
+                <version>${spring-framework.version}</version>
+                <exclusions>
+                    <exclusion>
+                        <groupId>commons-logging</groupId>
+                        <artifactId>commons-logging</artifactId>
+                    </exclusion>
+                </exclusions>
+            </dependency>
+
+            <!-- CVE-2026-84939 (Trivy bloquant, ADR 0030) : corrigée en 2.3.35 ; Boot 4.1.1 gère
+                 2.3.34. Déclarée AVANT l'import du BOM, qui sinon l'emporterait. À retirer quand
+                 Boot gérera 2.3.35 ou plus. 2026-10-02. -->
+            <dependency>
+                <groupId>org.freemarker</groupId>
+                <artifactId>freemarker</artifactId>
+                <version>2.3.35</version>
+            </dependency>
+
+            <!-- SpringFramework - Boot -->
+            <dependency>
+                <!-- Import consistent Bill Of Materials from Spring Framework Boot -->
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-dependencies</artifactId>
+                <version>${spring-boot.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <!-- SpringFramework - Cloud -->
+            <dependency>
+                <!-- Import consistent Bill Of Materials from Spring Framework Cloud -->
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <!-- C7 : Spring Modulith (ModularityTest, module app, scope test uniquement). -->
+            <dependency>
+                <groupId>org.springframework.modulith</groupId>
+                <artifactId>spring-modulith-bom</artifactId>
+                <version>${spring-modulith.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.tngtech.archunit</groupId>
+                <artifactId>archunit</artifactId>
+                <version>${archunit.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.tngtech.archunit</groupId>
+                <artifactId>archunit-junit5</artifactId>
+                <version>${archunit.version}</version>
+            </dependency>
+
+            <!-- S1 : okhttp reste en 4.x, VOLONTAIREMENT. En 5.x, com.squareup.okhttp3:okhttp est
+                 un artefact de metadonnees Kotlin Multiplatform : le jar publie fait 754 octets et
+                 ne contient AUCUNE classe. Gradle sait rediriger vers okhttp-jvm par les
+                 metadonnees de module ; Maven ne les lit pas. Epingler 5.5.0 vidait donc okhttp3
+                 du classpath, ce qui se voit par un « cannot access HttpUrl » a la compilation de
+                 MinioManagedBucketInfrastructureAdapter.
+                 Par ailleurs io.minio:minio 8.5.9 est bati contre okhttp 4.12.0 : lui imposer la
+                 5.x serait un pari a l'execution, pas une montee. 4.12.0 est la derniere 4.x. -->
+            <dependency>
+                <groupId>com.squareup.okhttp3</groupId>
+                <artifactId>okhttp</artifactId>
+                <version>4.12.0</version>
+            </dependency>
+            <dependency>
+                <groupId>com.squareup.okhttp3</groupId>
+                <artifactId>okhttp-urlconnection</artifactId>
+                <version>4.12.0</version>
+            </dependency>
+            <dependency>
+                <groupId>com.squareup.okhttp3</groupId>
+                <artifactId>logging-interceptor</artifactId>
+                <version>4.12.0</version>
+            </dependency>
+            <dependency>
+                <groupId>com.squareup.okhttp3</groupId>
+                <artifactId>mockwebserver</artifactId>
+                <version>4.12.0</version>
+            </dependency>
+
+            <dependency>
+                <groupId>io.projectreactor.addons</groupId>
+                <artifactId>reactor-extra</artifactId>
+                <version>3.6.1</version>
+            </dependency>
+
+            <dependency>
+                <groupId>javax.money</groupId>
+                <artifactId>money-api</artifactId>
+                <version>1.1</version>
+            </dependency>
+            <dependency>
+                <groupId>org.javamoney.moneta</groupId>
+                <artifactId>moneta-core</artifactId>
+                <version>1.4.5</version>
+            </dependency>
+            <dependency>
+                <groupId>org.javamoney.moneta</groupId>
+                <artifactId>moneta-convert</artifactId>
+                <version>1.4.5</version>
+            </dependency>
+            <dependency>
+                <groupId>org.javamoney.moneta</groupId>
+                <artifactId>moneta-convert-ecb</artifactId>
+                <version>1.4.5</version>
+            </dependency>
+            <dependency>
+                <groupId>org.javamoney.moneta</groupId>
+                <artifactId>moneta-convert-imf</artifactId>
+                <version>1.4.5</version>
+            </dependency>
+            <dependency>
+                <groupId>jakarta.annotation</groupId>
+                <artifactId>jakarta.annotation-api</artifactId>
+                <version>3.0.0</version>
+            </dependency>
+            <!-- BouncyCastle -->
+            <dependency>
+                <groupId>org.bouncycastle</groupId>
+                <artifactId>bcprov-jdk18on</artifactId>
+                <version>1.86</version>
+            </dependency>
+            <dependency>
+                <groupId>org.bouncycastle</groupId>
+                <artifactId>bcpkix-jdk18on</artifactId>
+                <version>1.86</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.google.code.gson</groupId>
+                <artifactId>gson</artifactId>
+                <version>2.14.0</version>
+            </dependency>
+
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>33.7.1-jre</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.keycloak</groupId>
+                <artifactId>keycloak-admin-client</artifactId>
+                <version>${keycloak.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-client</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-client-api</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <!-- 2026-10-19 (feat/flux-geres-kafka-pulsar) : sans cet alignement, zjsonpatch arrivait en
+                 7.4.1 (API Jackson 2) sous un client 8.0.0 (Jackson 3) : TOUT `edit()` de fabric8
+                 (PatchUtils.jsonDiff) levait NoSuchMethodError — erreur fatale que Reactor ne rend pas,
+                 le Mono ne se terminait jamais. Mesuré sur l'apiserver simulé (StreamSchedulerObjectsTest). -->
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>zjsonpatch</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <!-- dependances compile de kubernetes-client-api 8.0.0, absentes du S0 -->
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-flowcontrol</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-gatewayapi</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-resource</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-common</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>generator-annotations</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-core</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-rbac</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-admissionregistration</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-apps</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-autoscaling</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-apiextensions</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-batch</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-certificates</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-coordination</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-discovery</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-events</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-extensions</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-networking</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-metrics</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-policy</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-scheduling</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-storageclass</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-model-node</artifactId>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <!-- S1 : kubernetes-httpclient-okhttp n'est plus le client HTTP par defaut de fabric8.
+                 En 8.0.0, io.fabric8:kubernetes-client ramene lui-meme kubernetes-httpclient-vertx-5
+                 en scope runtime. Le module okhttp reste publie, mais le declarer redeviendrait un
+                 choix explicite. -->
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>kubernetes-server-mock</artifactId>
+                <scope>test</scope>
+                <version>${kubernetes.version}</version>
+            </dependency>
+            <!-- S1 : kubernetes-server-mock 8.0.0 ramene io.fabric8:mockwebserver 7.4.1, dont le
+                 Context prend un ObjectMapper JACKSON 2, alors que le server-mock 8.0.0 appelle
+                 celui qui prend un mapper Jackson 3 : NoSuchMethodError au demarrage de chaque
+                 test. La version est donc alignee a la main sur celle du client. -->
+            <dependency>
+                <groupId>io.fabric8</groupId>
+                <artifactId>mockwebserver</artifactId>
+                <scope>test</scope>
+                <version>${kubernetes.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.mapstruct</groupId>
+                <artifactId>mapstruct</artifactId>
+                <version>${mapstruct.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>info.picocli</groupId>
+                <artifactId>picocli</artifactId>
+                <version>4.7.7</version>
+            </dependency>
+            <dependency>
+                <groupId>info.picocli</groupId>
+                <artifactId>picocli-spring-boot-starter</artifactId>
+                <version>4.7.7</version>
+            </dependency>
+
+            <dependency>
+                <groupId>commons-io</groupId>
+                <artifactId>commons-io</artifactId>
+                <version>2.22.0</version>
+            </dependency>
+
+            <!-- JDBC/Database Utility Libs -->
+            <dependency>
+                <groupId>com.mattbertolini</groupId>
+                <artifactId>liquibase-slf4j</artifactId>
+                <version>${liquibase-slf4j.version}</version>
+            </dependency>
+
+            <!-- Swagger -->
+            <dependency>
+                <groupId>io.swagger.core.v3</groupId>
+                <artifactId>swagger-core</artifactId>
+                <version>2.2.55</version>
+            </dependency>
+            <dependency>
+                <groupId>io.swagger.core.v3</groupId>
+                <artifactId>swagger-annotations</artifactId>
+                <version>2.2.55</version>
+            </dependency>
+            <dependency>
+                <groupId>io.swagger.codegen.v3</groupId>
+                <artifactId>swagger-codegen</artifactId>
+                <version>3.0.16</version>
+            </dependency>
+            <dependency>
+                <groupId>io.swagger.codegen.v3</groupId>
+                <artifactId>swagger-codegen-generators</artifactId>
+                <version>1.0.18</version>
+            </dependency>
+
+            <!-- UnitTests Libs -->
+            <dependency>
+                <groupId>io.specto</groupId>
+                <artifactId>hoverfly-java-junit5</artifactId>
+                <version>0.20.2</version>
+                <scope>test</scope>
+            </dependency>
+            <dependency>
+                <groupId>net.javacrumbs.json-unit</groupId>
+                <artifactId>json-unit-assertj</artifactId>
+                <version>6.2.0</version>
+                <scope>test</scope>
+            </dependency>
+
+            <!-- Others -->
+            <dependency>
+                <groupId>org.liquibase.ext</groupId>
+                <artifactId>liquibase-nochangeloglock</artifactId>
+                <version>${liquibase-nochangeloglock.version}</version>
+                <scope>test</scope>
+                <exclusions>
+                    <exclusion>
+                        <groupId>org.liquibase</groupId>
+                        <artifactId>liquibase-core</artifactId>
+                    </exclusion>
+                </exclusions>
+            </dependency>
+            <dependency>
+                <groupId>com.ninja-squad</groupId>
+                <artifactId>DbSetup</artifactId>
+                <scope>test</scope>
+                <version>2.1.0</version>
+            </dependency>
+
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>jcl-over-slf4j</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>jul-to-slf4j</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>log4j-over-slf4j</artifactId>
+        </dependency>
+
+    </dependencies>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-antrun-plugin</artifactId>
+                    <version>3.2.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>build-helper-maven-plugin</artifactId>
+                    <version>3.6.2</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.commonjava.maven.plugins</groupId>
+                    <artifactId>directory-maven-plugin</artifactId>
+                    <version>1.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-resources-plugin</artifactId>
+                    <version>3.5.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>io.github.git-commit-id</groupId>
+                    <artifactId>git-commit-id-maven-plugin</artifactId>
+                    <version>10.0.1</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>3.16.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-enforcer-plugin</artifactId>
+                    <version>3.6.3</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>3.11.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>io.swagger.codegen.v3</groupId>
+                    <artifactId>swagger-codegen-maven-plugin</artifactId>
+                    <version>3.0.16</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-failsafe-plugin</artifactId>
+                    <version>3.6.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.jacoco</groupId>
+                    <artifactId>jacoco-maven-plugin</artifactId>
+                    <version>0.8.15</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>3.6.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.5.1</version>
+                </plugin>
+
+                <plugin>
+                    <groupId>net.nicoulaj.maven.plugins</groupId>
+                    <artifactId>checksum-maven-plugin</artifactId>
+                    <version>1.11</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+        <plugins>
+            <plugin>
+                <!-- C5 (revue 2026-09-27) : garde contre le retour de l'ancien prefixe de paquet.
+                     Phase validate, sur ce pom seulement (inherited=false) : elle echoue AVANT toute
+                     compilation, donc quel que soit testFailureIgnore. Liste blanche : VIDE depuis C6
+                     (2026-09-27). Elle exemptait clients/ et les modules */remote-* ; les premiers et
+                     quatorze des seconds sont supprimes, le dernier (remote-code) est renomme. Aucun
+                     fichier source n'est plus exempte : toute declaration « package fr.layer* » echoue.
+                     Limites, connues et acceptees :
+                     - elle ne tourne que si ce pom est dans le reacteur : un build depuis backend/ sans
+                       -pl, ou avec -am ; « -pl shared/common » seul ne la lance pas (mesure). La CI
+                       construit depuis backend/ sans -pl ;
+                     - elle ne lit que les declarations « package ». Un litteral qui revient
+                       (@ComponentScan, YAML, gabarit .ftl, chemin en « / ») ne la fait pas echouer :
+                       seuls le git grep de la DoD C5 et « rename-fr-layer.sh dry-run » (qui compte
+                       alors des fichiers a reecrire) le voient. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>garde-paquets-fr-layer4</id>
+                        <phase>validate</phase>
+                        <inherited>false</inherited>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <fileset id="garde.paquets" dir="${project.basedir}" includes="**/src/**/*.java">
+                                    <exclude name="**/target/**"/>
+                                    <containsregexp expression="^\s*package\s+fr\.layer"/>
+                                </fileset>
+                                <pathconvert property="garde.paquets.liste" refid="garde.paquets" pathsep="${line.separator}    "/>
+                                <fail message="Paquet sous l'ancien prefixe (renommage C5 : backend/tools/rename-fr-layer.sh et sa table) :${line.separator}    ${garde.paquets.liste}">
+                                    <condition>
+                                        <resourcecount refid="garde.paquets" when="greater" count="0"/>
+                                    </condition>
+                                </fail>
+                            </target>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <fork>true</fork>
+                    <!-- S0 : Java sans avant-première (enable-preview / Xlint:preview retirés, voir IMPORT.md).
+                         S1 : `release` remplace source/target ; les options add-opens sur jdk.compiler restent
+                         nécessaires à Lombok sur un javac forké (JDK 16+). -->
+                    <compilerArgs>
+                        <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.code=ALL-UNNAMED</arg>
+                        <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.comp=ALL-UNNAMED</arg>
+                        <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.file=ALL-UNNAMED</arg>
+                        <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.main=ALL-UNNAMED</arg>
+                        <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.model=ALL-UNNAMED</arg>
+                        <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.parser=ALL-UNNAMED</arg>
+                        <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.processing=ALL-UNNAMED</arg>
+                        <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.tree=ALL-UNNAMED</arg>
+                        <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED</arg>
+                        <arg>-J--add-opens=jdk.compiler/com.sun.tools.javac.jvm=ALL-UNNAMED</arg>
+                        <arg>-J--add-opens=java.base/java.lang=ALL-UNNAMED</arg>
+                    </compilerArgs>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.projectlombok</groupId>
+                            <artifactId>lombok</artifactId>
+                            <version>${lombok.version}</version>
+                        </path>
+                        <path>
+                            <groupId>org.mapstruct</groupId>
+                            <artifactId>mapstruct-processor</artifactId>
+                            <version>${mapstruct.version}</version>
+                        </path>
+                        <path>
+                            <groupId>info.picocli</groupId>
+                            <artifactId>picocli-codegen</artifactId>
+                            <version>4.7.7</version>
+                        </path>
+                    </annotationProcessorPaths>
+                    <release>${java.version}</release>
+                    <!-- ┌─ `-parameters` : ESSAYE, MESURE, PUIS RETIRE ──────────────────────────┐
+                         │ Le nom des parametres de methode n'est ecrit dans un .class que si javac│
+                         │ recoit `-parameters`. Le projet n'herite PAS de                         │
+                         │ spring-boot-starter-parent, qui le pose d'office ; il ne l'avait donc   │
+                         │ jamais. Consequence trouvee le 2026-09-25 en demarrant l'image : les    │
+                         │ huit beans InternalClientProperties des modules `clients/<x>` ne        │
+                         │ pouvaient plus etre departages —                                        │
+                         │   expected single matching bean but found 8                             │
+                         │                                                                          │
+                         │ L'activer regle ca. Il regle aussi AUTRE CHOSE, sans le dire : Jackson  │
+                         │ se met a reconnaitre le constructeur `@AllArgsConstructor` de Lombok    │
+                         │ comme createur implicite. Mesure sur la suite complete : +2 tests       │
+                         │ rouges, dont                                                             │
+                         │   JsonTests.user_deser: Cannot map `null` into type `boolean`           │
+                         │ parce qu'un corps JSON qui OMET un champ primitif (`User.locked`) passe │
+                         │ desormais par le constructeur au lieu des setters. Ce n'est pas un      │
+                         │ probleme de test : c'est un 400 sur toute requete qui omet un primitif, │
+                         │ sur des dizaines de DTO.                                                 │
+                         │                                                                          │
+                         │ On garde donc le comportement d'aujourd'hui et on nomme les beans a la  │
+                         │ main (`@Qualifier` dans les huit clients/<x>/ClientConfiguration).      │
+                         │ Activer `-parameters` reste souhaitable — c'est un chantier a part, qui │
+                         │ doit traiter les createurs Jackson en meme temps, pas une ligne de pom. │
+                         └──────────────────────────────────────────────────────────────────────────┘ -->
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>io.github.git-commit-id</groupId>
+                <artifactId>git-commit-id-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>revision</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <verbose>true</verbose>
+                    <dateFormat>yyyy-MM-dd'T'HH:mm:ssZ</dateFormat>
+                    <!-- S0 : backend/ est un sous-dossier du repo graal (le .git est au-dessus) ; git natif pour
+                         supporter les worktrees (.git = fichier) ; ne jamais casser le build sans .git (image Docker). -->
+                    <dotGitDirectory>${rootroot.basedir}/../.git</dotGitDirectory>
+                    <useNativeGit>${graal.git.native}</useNativeGit>
+                    <failOnNoGitDirectory>false</failOnNoGitDirectory>
+                    <failOnUnableToExtractRepoInfo>false</failOnUnableToExtractRepoInfo>
+                    <replacementProperties>
+                        Escaping double-quote
+                        <replacementProperty>
+                            <property>git.branch</property>
+                            <token>"</token>
+                            <value>\"</value>
+                            <regex>false</regex>
+                        </replacementProperty>
+                        <replacementProperty>
+                            <property>git.commit.message.full</property>
+                            <token>"</token>
+                            <value>\"</value>
+                            <regex>false</regex>
+                        </replacementProperty>
+                        <replacementProperty>
+                            <property>git.commit.message.short</property>
+                            <token>"</token>
+                            <value>\"</value>
+                            <regex>false</regex>
+                        </replacementProperty>
+                    </replacementProperties>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.commonjava.maven.plugins</groupId>
+                <artifactId>directory-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>directories</id>
+                        <goals>
+                            <goal>directory-of</goal>
+                        </goals>
+                        <phase>initialize</phase>
+                        <configuration>
+                            <property>rootroot.basedir</property>
+                            <project>
+                                <groupId>graal.systems</groupId>
+                                <artifactId>graal-backend</artifactId>
+                            </project>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <!-- S1 : l'option illegal-access a été supprimée du JDK 22 ; la JVM 25 refuse de démarrer avec.
+                         Les add-opens explicites restent (Mockito/Spring réflexion sur java.base). -->
+                    <!-- -Duser.timezone=UTC : comme failsafe et comme graal-api (GraalApplication.main). Sans lui,
+                         un test unitaire sur un poste en Europe/Paris ne voit pas le même fuseau que le
+                         reste de la suite (ADR 0031, étape 1). -->
+                    <argLine>${jacoco.agent.ut.arg} -Duser.timezone=UTC --add-opens java.base/java.lang=ALL-UNNAMED
+                        --add-opens java.base/java.util=ALL-UNNAMED --add-opens java.base/java.time=ALL-UNNAMED
+                    </argLine>
+                    <!-- LANG=C.UTF-8 (2026-11-04) : sans locale dans l'environnement (conteneur, session
+                         nue), la JVM encode arguments et variables des processus qu'elle lance en ASCII
+                         (sun.jnu.encoding = ANSI_X3.4-1968) : EdgeInstallScriptTest lisait « INCHANG? » au
+                         lieu de « INCHANGÉ » dans la sortie de bash (4 rouges, mesuré sur un poste sans LANG). -->
+                    <environmentVariables>
+                        <LANG>C.UTF-8</LANG>
+                    </environmentVariables>
+                    <!--                    <argLine>${jacoco.agent.ut.arg}</argLine>-->
+                    <!-- ┌─ POURQUOI C'EST UNE PROPRIETE, ET PLUS UN `true` EN DUR ──────────────┐
+                         │ Herite du legacy, ecrit `true` EN DUR. Consequence : `verify` rendait  │
+                         │ BUILD SUCCESS et exit 0 avec 104 rouges — c'est assume (dette 1 de     │
+                         │ backend/CLAUDE.md : la ligne ne part qu'a zero rouge).                  │
+                         │                                                                        │
+                         │ Le piege etait ailleurs : la Task Tekton `graal-maven-verify` porte un │
+                         │ parametre `FAIL_ON_TEST_FAILURE`, et quand il vaut `true` elle         │
+                         │ n'ajoute simplement PAS `-Dmaven.test.failure.ignore=true`. Avec une   │
+                         │ valeur EN DUR dans ce pom, cette omission ne changeait RIEN : le jour  │
+                         │ ou quelqu'un passe le parametre a `true` en croyant poser un garde-fou,│
+                         │ il obtient toujours un build vert sur des tests rouges. Une            │
+                         │ configuration explicite du POM gagne sur le defaut d'une propriete.    │
+                         │                                                                        │
+                         │ En propriete, les deux mondes disent la meme chose : le defaut reste   │
+                         │ `true` (rien ne change pour `./mvnw verify` a la main, ni pour le      │
+                         │ pipeline qui laisse `FAIL_ON_TEST_FAILURE: "false"`), et               │
+                         │ `-Dmaven.test.failure.ignore=false` FONCTIONNE enfin — c'est ce qui    │
+                         │ rendra le garde-fou reel le jour ou le compte atteindra zero.          │
+                         └────────────────────────────────────────────────────────────────────────┘ -->
+                    <testFailureIgnore>${maven.test.failure.ignore}</testFailureIgnore>
+                    <systemPropertyVariables>
+                        <rootroot.basedir>${rootroot.basedir}</rootroot.basedir>
+                        <!-- Fermer un contexte Spring qui porte un ReactorResourceFactory attend 2 s : la
+                             periode de silence par defaut de Reactor Netty, sur laquelle
+                             ReactorResourceFactory.stop() bloque. A la sortie d'un fork, le crochet d'arret
+                             de Spring Boot ferme les contextes en cache UN PAR UN, ~2 s chacun : le fork
+                             reste immobile apres son dernier test (2026-11-03 : jstack du fork pendant ce
+                             temps mort, SpringApplicationShutdownHook bloque dans ReactorResourceFactory.stop ;
+                             quatre *HandlerTests en local, 6,5 s -> 0,5 s). FullContext pose deja 0s, mais seulement
+                             pour les contextes du harnais complet ; les *HandlerTests et les autres
+                             contextes payaient encore. Propriete systeme du fork de TEST : la production
+                             n'en voit rien, et un @TestPropertySource qui la poserait garde la main. -->
+                        <spring.reactor.netty.shutdown-quiet-period>0s</spring.reactor.netty.shutdown-quiet-period>
+                        <!-- Meme crochet, autre attente : PostgresReplicaBus.close() rejoint le fil
+                             LISTEN, coince dans PGConnection.getNotifications(poll), qu'interrupt() ne
+                             debloque pas (lecture de socket). Chaque contexte en cache attend donc jusqu'a
+                             `poll` (500 ms par defaut) ; quatorze contextes dans `gardes` font ~7 s de fork
+                             immobile apres le dernier test (2026-11-03 : agent d'echantillonnage du crochet,
+                             78 % des echantillons dans PostgresReplicaBus.close:87, Thread.join). 50 ms en test :
+                             la production garde ses 500 ms. -->
+                        <graal.cluster.replica-bus.poll>PT0.05S</graal.cluster.replica-bus.poll>
+                    </systemPropertyVariables>
+                    <!-- S3 : les defauts de surefire, PLUS **/*IT.java. Le plan nomme les tests de
+                         securite RbacIT, SecurityChainIT, MigrationsIT ; sans cette ligne ils sont
+                         compiles et jamais executes — un test vert qui ne tourne pas est pire que
+                         pas de test. Aucun recouvrement avec failsafe, qui prend **/*IntegrationTest(s). -->
+                    <includes>
+                        <include>**/Test*.java</include>
+                        <include>**/*Test.java</include>
+                        <include>**/*Tests.java</include>
+                        <include>**/*TestCase.java</include>
+                        <include>**/*IT.java</include>
+                    </includes>
+                    <excludes>
+                        <exclude>**/*IntegrationTest.java</exclude>
+                        <exclude>**/*IntegrationTests.java</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <skip>${skip.integration.tests}</skip>
+                    <!-- Dette 2 (2026-10-02) : sans cette ligne, failsafe met sur le classpath le jar
+                         LIVRÉ, que spring-boot repackage range sous BOOT-INF/classes — aucune classe de
+                         l'application n'y est trouvée (ClassNotFoundException graal.systems.system.Project
+                         dès la découverte des tests). Les classes compilées, comme surefire. -->
+                    <classesDirectory>${project.build.outputDirectory}</classesDirectory>
+                    <!-- S1 : l'option illegal-access supprimée du JDK 22 (MaxPermSize déjà retiré au S0). -->
+                    <!-- -Duser.timezone=UTC : comme graal-api en production. 99 colonnes de date sont en
+                         `timestamp` SANS fuseau (dette 9) : sur un poste à l'heure de Paris, chaque
+                         aller-retour en base décalait les Instant de 2 h et ces tests mentaient. -->
+                    <argLine>-Xmx1024m -Duser.timezone=UTC ${jacoco.agent.it.arg} --add-opens java.base/java.lang=ALL-UNNAMED
+                    </argLine>
+                    <!--                    <argLine>-Xmx1024m -XX:MaxPermSize=256m ${jacoco.agent.it.arg}</argLine>-->
+                    <!-- Let's put failsafe reports with surefire to have access to tests
+                        failures/success reports in sonar -->
+                    <reportsDirectory>${project.build.directory}/surefire-reports
+                    </reportsDirectory>
+                    <includes>
+                        <include>**/*IntegrationTests</include>
+                        <include>**/*IntegrationTest</include>
+                    </includes>
+                    <systemPropertyVariables>
+                        <rootroot.basedir>${rootroot.basedir}</rootroot.basedir>
+                        <host.port>${host.port}</host.port>
+                    </systemPropertyVariables>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.junit.jupiter</groupId>
+                        <artifactId>junit-jupiter-engine</artifactId>
+                        <version>6.0.3</version>
+                    </dependency>
+                </dependencies>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce-versions</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <phase>package</phase>
+                        <configuration>
+                            <skip>${enforce.build}</skip>
+                            <rules>
+                                <bannedDependencies>
+                                    <searchTransitive>true</searchTransitive>
+                                    <excludes>
+                                        <exclude>javax.servlet:servlet-api</exclude>
+                                        <exclude>javassist:javassist</exclude>
+                                        <exclude>commons-logging</exclude>
+                                        <exclude>aspectj:aspectj*</exclude>
+                                        <exclude>log4j:log4j</exclude>
+                                        <exclude>org.slf4j:1.5*</exclude>
+                                        <exclude>org.springframework:2.*</exclude>
+                                        <exclude>org.springframework:3.0.*</exclude>
+                                    </excludes>
+                                </bannedDependencies>
+                            </rules>
+                            <fail>true</fail>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <executions>
+                    <!-- Prepares a variable, jacoco.agent.ut.arg, that contains the info
+                        to be passed to the JVM hosting the code being tested. -->
+                    <execution>
+                        <id>prepare-ut-agent</id>
+                        <phase>process-test-classes</phase>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                        <configuration>
+                            <destFile>${sonar.jacoco.reportPath}</destFile>
+                            <propertyName>jacoco.agent.ut.arg</propertyName>
+                            <append>true</append>
+                        </configuration>
+                    </execution>
+                    <!-- Prepares a variable, jacoco.agent.it.arg, that contains the info
+                        to be passed to the JVM hosting the code being tested. -->
+                    <execution>
+                        <id>prepare-it-agent</id>
+                        <phase>pre-integration-test</phase>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                        <configuration>
+                            <destFile>${sonar.jacoco.itReportPath}</destFile>
+                            <propertyName>jacoco.agent.it.arg</propertyName>
+                            <append>true</append>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>prepare-package</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <repositories>
+        <repository>
+            <id>central</id>
+            <name>Maven Central</name>
+            <url>https://repo1.maven.org/maven2/</url>
+            <releases>
+                <enabled>true</enabled>
+            </releases>
+            <snapshots>
+                <enabled>true</enabled>
+            </snapshots>
+        </repository>
+    </repositories>
+</project>

@@ -1,0 +1,5 @@
+# torch CPU de l'image torchserve, SEUL paquet pris sur l'index CPU de PyTorch
+# (https://download.pytorch.org/whl/cpu). >= 2.6 : correctif de torch.load (CVE-2025-32434).
+# Verrou : torch.lock, sans ses dépendances (--no-deps), qui viennent de PyPI par
+# requirements.lock. Commande en tête de torch.lock.
+torch==2.14.0+cpu

@@ -1,0 +1,21 @@
+# Lectures (GET) qu'une utilisatrice du locataire SANS affectation obtient (ReadsRequireAPermissionTest, 2026-10-05).
+# Une ligne = une lecture OUVERTE VOULUE, avec son motif. méthode chemin<TAB>statut<TAB>pourquoi.
+# Cette liste NE PEUT QUE BAISSER.
+#
+# — Ouvertes PAR CONCEPTION.
+GET /runtimes	200 fuite	catalogue GLOBAL des runtimes, que tout membre choisit pour ses jobs (écritures : plateforme seule)
+GET /runtimes/{runtimeId}	200 fuite	idem
+GET /runtimes/{runtimeId}/versions	200 fuite	idem
+GET /runtimes/{runtimeId}/versions/{versionId}	200 fuite	idem
+GET /roles	200 fuite	catalogue des rôles : un membre voit ce qu'un rôle accorde (aucune affectation, aucun principal)
+GET /roles/{roleId}	200 fuite	idem
+GET /prices/{priceId}	200 fuite	grille de tarifs, idem ci-dessous (masquée par un 500 jusqu'au 2026-10-05)
+GET /prices	200 fuite	grille de tarifs lue par les estimations de coût des membres (CostManager) ; OUVERTE par décision de Vincent du 2026-10-05 (grille identique pour tous les clients) ; à fermer — estimation calculée côté serveur — le jour où des prix seront négociés par client
+#
+# — DETTES (2026-10-05), à corriger dans un lot suivant, par gravité :
+#   HAUTE (fermée le 2026-10-05) : la carte des droits du locataire ; MOYENNE : les comptes de service et la
+#   configuration des fournisseurs d'identité, les usages (fermées le 2026-10-05) ; BASSE : les brouillons
+#   de DAG des autres.
+GET /graphs	200 fuite	DETTE BASSE : les brouillons de DAG des autres ; attendu : les siens, ou /tenant/admin
+GET /graphs/{graphId}	200 fuite	DETTE BASSE : idem
+#

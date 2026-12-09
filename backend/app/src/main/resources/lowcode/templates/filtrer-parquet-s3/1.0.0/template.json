@@ -1,0 +1,64 @@
+{
+  "id": "filtrer-parquet-s3",
+  "tasks": [
+    {
+      "id": "lecture",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "{{ bucket }}",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "structure": "{{ structure }}",
+        "object": {
+          "type": "parquet",
+          "path": "{{ input_path }}"
+        }
+      }
+    },
+    {
+      "id": "filtre",
+      "type": "filter",
+      "dependency": ["lecture"],
+      "params": {
+        "type": "and",
+        "conditions": [
+          {
+            "type": "equal",
+            "left": "{{ column }}",
+            "right": "{{ value }}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ecriture",
+      "type": "write",
+      "dependency": ["filtre"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "{{ bucket }}",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "object": {
+          "type": "parquet",
+          "mode": "overwrite",
+          "path": "{{ output_path }}"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+[project]
+name = "graal-seed"
+version = "0.1.0"
+description = "Seed de démonstration graal : met la plateforme dans l'état de départ du scénario (locataire energie-demo, claire, projet previsions, données ODRÉ, catalogue, DAG, job). Idempotent, --check, --reset."
+readme = "README.md"
+requires-python = ">=3.13"
+license = "Apache-2.0"
+
+# Versions relevées sur PyPI le 2026-09-25 ; bornées à la majeure suivante comme lowcode/pyproject.toml.
+dependencies = [
+    "httpx>=0.28.1,<0.29",
+    "boto3>=1.43.0,<2",
+    "pyarrow>=21.0.0,<26",
+    "numpy>=2.3,<3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1,<10",
+    "ruff>=0.16.8,<0.17",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["graal_seed"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

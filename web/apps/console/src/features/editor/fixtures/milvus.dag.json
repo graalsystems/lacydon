@@ -1,0 +1,121 @@
+{
+  "id": "milvus",
+  "tasks": [
+    {
+      "id": "source",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "qdrant",
+        "connector": {
+          "type": "qdrant",
+          "options": {
+            "connection": "0e1d3c4b-5a69-4788-9a0b-1c2d3e4f5061"
+          }
+        },
+        "structure": [
+          {
+            "name": "id",
+            "type": "str"
+          },
+          {
+            "name": "titre",
+            "type": "str"
+          },
+          {
+            "name": "emb",
+            "type": "vector"
+          }
+        ],
+        "object": {
+          "type": "qdrant",
+          "collection": "source",
+          "with_vectors": true,
+          "vector_column": "emb"
+        }
+      }
+    },
+    {
+      "id": "collection",
+      "type": "read",
+      "dependency": [],
+      "params": {
+        "type": "milvus",
+        "connector": {
+          "type": "milvus",
+          "options": {
+            "connection": "3c9d5e21-8b7a-4f60-9e1d-2a4b6c8d0e1f"
+          }
+        },
+        "structure": [
+          {
+            "name": "id",
+            "type": "str"
+          },
+          {
+            "name": "titre",
+            "type": "str"
+          }
+        ],
+        "object": {
+          "type": "milvus",
+          "collection": "docs",
+          "output_fields": ["id", "titre"],
+          "filter": {
+            "type": "not_equal",
+            "left": "titre",
+            "right": "brouillon"
+          },
+          "limit": 16384
+        }
+      }
+    },
+    {
+      "id": "inserer",
+      "type": "write",
+      "dependency": ["source"],
+      "params": {
+        "type": "milvus",
+        "connector": {
+          "type": "milvus",
+          "options": {
+            "connection": "3c9d5e21-8b7a-4f60-9e1d-2a4b6c8d0e1f"
+          }
+        },
+        "object": {
+          "type": "milvus",
+          "collection": "docs",
+          "id_column": "id",
+          "vector_column": "emb",
+          "dimension": 3,
+          "metric": "L2",
+          "index": "HNSW",
+          "mode": "insert",
+          "batch_size": 500
+        }
+      }
+    },
+    {
+      "id": "export",
+      "type": "write",
+      "dependency": ["collection"],
+      "params": {
+        "type": "file",
+        "connector": {
+          "type": "s3",
+          "options": {
+            "bucket": "lac",
+            "access_key": "${AWS_ACCESS_KEY_ID}",
+            "secret_key": "${AWS_SECRET_ACCESS_KEY}",
+            "endpoint": "${AWS_ENDPOINT_URL}"
+          }
+        },
+        "object": {
+          "type": "parquet",
+          "mode": "overwrite",
+          "path": "curated/docs-milvus"
+        }
+      }
+    }
+  ]
+}

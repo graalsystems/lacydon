@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                      http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+        logicalFilePath="db/changelog/db.changelog-job-master.xml">
+
+    <!-- S3 : le contexte de seed de graal. Les contextes du legacy ne sont pas
+         utilisables — `prod` reference 30 CSV qui n'existent pas, `local`, `dev`,
+         `staging` et `beta` portent les locataires de demo du legacy et des
+         placeholders ${S3_ACCESS_KEY_ID} que Liquibase ne substitue pas. `graal`
+         ne contient que des donnees de reference : roles, permissions, types
+         d'instance, versions de runtime, quotas par defaut, et le locataire
+         plateforme. Controle par SeedGraalContextTest. -->
+    <property name="context" value="graal" context="graal"/>
+    <property name="context" value="local" context="local"/>
+    <property name="context" value="dev" context="dev"/>
+    <property name="context" value="staging" context="staging"/>
+    <property name="context" value="uat" context="uat"/>
+    <property name="context" value="prod" context="prod"/>
+
+    <property name="timestamp.type" value="timestamp" dbms="postgresql"/>
+    <property name="timestamp.type" value="datetime2" dbms="mssql"/>
+
+
+    <!-- S3 : la liste d'inclusion est alignee sur celle que le legacy jouait REELLEMENT, c'est-a-dire
+         la chaine de `<svc>/server/.../db.changelog-master.xml`. Celle-ci, qui vit dans le module de
+         stockage, n'etait exercee que par les tests d'integration — eux-memes desactives. Elle
+         referencait donc des fichiers qui n'ont jamais existe (`-0-3.xml`, `-0-4.xml`, `-0.7.xml`,
+         `*-init-data.xml` de notification et support) et OMETTAIT tous les changelogs de donnees.
+         Controle : GraalMigrationsTest. -->
+    <include file="db.changelog-job-init.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-init-data.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.1.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.1-data.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.2.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.2-data.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.3.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.3-data.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.4.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.4-data.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.5.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.5-data.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.6.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.6-data.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.7-data.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.8.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.8-data.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-0.9-data.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.0.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.1-planification.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.2-devices.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.2-datawarehouse.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.3-device-nonce.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.4-single-use.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.5-library-owner.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.6-social.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.7-workspace-project.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.8-quotas-runs.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.9-workspace-activity.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.10-workspace-stopped.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.11-resource-usage.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.13-endpoint-model.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.14-sessions.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.15-workspace-started.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.16-run-instance-type-gpu.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.17-rattrapage-backfill.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.18-workflow-steps.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.19-triggers.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-l07-donnees.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-l12-sas.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-l12-yarn-state.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-10-21-sla.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-10-21-workflow-max-active-runs.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-10-21-run-exploitation.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.20-notification-delivery.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.20-resource-usage-hourly.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.20-edge.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-1.21-edge-revue.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-10-24-infrastructure-trusted.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-10-26-run-started-at.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-10-26-usage-period.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-10-27-connection-address.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-10-27-secret-store.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-10-27-flux-externe.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-10-27-runtime-build.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-10-29-connection-kerberos.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-10-30-datawarehouse-stopped.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-01-yarn-container.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-03-workflow-steps.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-04-workflow-revisions.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-04-connection-resource.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-05-run-metric.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-05-workspace-labels.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-05-connection-oauth.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-07-connection-hive-version.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-07-engine-secret-generation.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-08-kerberos-kdc.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-08-kerberos-kdc-sso.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-09-kerberos-user-principals.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-09-kerberos-kdcproxy.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-09-kerberos-trust.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-12-datawarehouse-migration-secret.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-12-iceberg-table-purge.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-14-datastores.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-14-datastore-admin-secret.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-17-style-logo.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-25-kerberos-identities.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-11-26-infrastructure-cluster-fingerprint.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-12-05-run-external-ref.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-12-05-idempotency-key.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-12-06-kerberos-user-sync.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-12-06-kerberos-dk1-revue.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-12-07-kerberos-dk1-revue-2.xml" relativeToChangelogFile="true"/>
+
+</databaseChangeLog>

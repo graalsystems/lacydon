@@ -1,0 +1,111 @@
+{{- if .Values.llm.enabled }}
+{{- $name := printf "%s-llm" (include "graal.fullname" .) }}
+{{- $svc := printf "%s-llm-svc" (include "graal.fullname" .) }}
+---
+# ┌─ LE SERVEUR DE VECTEURS DE LA PASSERELLE LLM (ADR 0115) ─────────────────────┐
+# │ Ollama sur CPU, un modèle ouvert CUIT dans l'image                           │
+# │ (runtime-images/llm-cpu : nomic-embed-text, Apache-2.0) :                    │
+# │ aucun téléchargement à l'exécution, donc aucune sortie réseau à ouvrir.      │
+# │ INTERNE : Service ClusterIP, aucune route. Son SEUL client est la passerelle │
+# │ de graal-api (`GRAAL_AI_PLATFORM_PROVIDER_URL`), qui porte les clés, les     │
+# │ droits, les budgets, le masquage et le journal. Ollama n'a pas              │
+# │ d'authentification : il ne doit être joignable que par graal-api — le       │
+# │ cloisonnement relève des policies de la plateforme (aucune NetworkPolicy    │
+# │ ici, règle 4 de CLAUDE.md). Un GPU sert vLLM, déclaré comme fournisseur.     │
+# └─────────────────────────────────────────────────────────────────────────────┘
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "llm") | nindent 4 }}
+spec:
+  replicas: {{ .Values.llm.replicaCount }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  selector:
+    matchLabels:
+      {{- include "graal.selectorLabels" (dict "ctx" . "component" "llm") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "graal.labels" (dict "ctx" . "component" "llm") | nindent 8 }}
+    spec:
+      # Jeton NON monté : le serveur de modèles n'a rien à demander à l'API Kubernetes.
+      serviceAccountName: {{ .Values.wiring.workloadServiceAccount }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      enableServiceLinks: false
+      securityContext:
+        {{- include "graal.podSecurityContext" (dict "ctx" . "uid" 10001) | nindent 8 }}
+      containers:
+        - name: llm
+          image: {{ include "graal.image" (dict "ctx" . "img" .Values.llm.image "name" "llm") }}
+          imagePullPolicy: {{ .Values.llm.image.pullPolicy }}
+          securityContext:
+            {{- include "graal.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 11434
+              protocol: TCP
+          env:
+            # Les modèles cuits sont en LECTURE SEULE sous /models ; Ollama n'écrit que sous HOME.
+            - name: HOME
+              value: /tmp
+            - name: OLLAMA_MODELS
+              value: /models
+            - name: OLLAMA_HOST
+              value: "0.0.0.0:11434"
+            - name: OLLAMA_NOPRUNE
+              value: "1"
+            # Modèles gardés chargés : le premier appel d'un modèle froid coûte le chargement.
+            - name: OLLAMA_KEEP_ALIVE
+              value: {{ .Values.llm.keepAlive | quote }}
+            # Requêtes servies en parallèle par modèle : borné par la LIMITE CPU.
+            - name: OLLAMA_NUM_PARALLEL
+              value: {{ .Values.llm.parallel | quote }}
+            - name: OLLAMA_MAX_LOADED_MODELS
+              value: "2"
+          {{- if .Values.probes.enabled }}
+          startupProbe:
+            httpGet: { path: /api/version, port: http }
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet: { path: /api/version, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /api/version, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            {{- toYaml .Values.llm.resources | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ .Values.llm.tmpSizeLimit }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $svc }}
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" . "component" "llm") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: 11434
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "graal.selectorLabels" (dict "ctx" . "component" "llm") | nindent 4 }}
+{{- end }}

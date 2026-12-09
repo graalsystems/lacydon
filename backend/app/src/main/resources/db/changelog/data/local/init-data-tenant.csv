@@ -1,0 +1,47 @@
+id;type;name;realm;sku;email;description;metadata;created;updated
+graal-admin;admin;Admin tenant;admin;admin;admin@graal.systems;Admin tenant;'{
+}';2021-05-06T17:30:00;2021-05-06T17:30:00
+platform-bka-internal;internal;bka demo;idp-bka;local;root@graal.systems;;'{
+    "namespace": "tenant-platform-bka-internal",
+
+    "libraries-blob-storage-access-id": "${S3_ACCESS_KEY_ID}",
+    "libraries-blob-storage-access-secret": "${S3_SECRET_ACCESS_KEY}",
+    "libraries-blob-storage-bucket": "libraries",
+
+    "projects-blob-storage-access-id": "${S3_ACCESS_KEY_ID}",
+    "projects-blob-storage-access-secret": "${S3_SECRET_ACCESS_KEY}",
+    "projects-blob-storage-bucket": "projects"
+}';2021-05-06T17:30:00;2021-05-06T17:30:00
+platform-issam-internal;internal;issam demo;idp-issam;local;root@graal.systems;;'{
+    "namespace": "tenant-platform-issam-internal",
+
+    "libraries-blob-storage-access-id": "${S3_ACCESS_KEY_ID}",
+    "libraries-blob-storage-access-secret": "${S3_SECRET_ACCESS_KEY}",
+    "libraries-blob-storage-bucket": "libraries",
+
+    "projects-blob-storage-access-id": "${S3_ACCESS_KEY_ID}",
+    "projects-blob-storage-access-secret": "${S3_SECRET_ACCESS_KEY}",
+    "projects-blob-storage-bucket": "projects"
+}';2021-05-06T17:30:00;2021-05-06T17:30:00
+platform-arthur-internal;internal;arthur demo;idp-arthur;local;root@graal.systems;;'{
+    "namespace": "tenant-platform-arthur-internal",
+
+    "libraries-blob-storage-access-id": "${S3_ACCESS_KEY_ID}",
+    "libraries-blob-storage-access-secret": "${S3_SECRET_ACCESS_KEY}",
+    "libraries-blob-storage-bucket": "libraries",
+
+    "projects-blob-storage-access-id": "${S3_ACCESS_KEY_ID}",
+    "projects-blob-storage-access-secret": "${S3_SECRET_ACCESS_KEY}",
+    "projects-blob-storage-bucket": "projects"
+}';2021-05-06T17:30:00;2021-05-06T17:30:00
+e9427abe-017f-4185-8bcb-9f6bd8c8d1ea;internal;Local tenant;idp-vincent;local;root@graal.systems;Local tenant for Vincent;'{
+    "namespace": "tenant-e9427abe-017f-4185-8bcb-9f6bd8c8d1ea",
+
+    "libraries-blob-storage-access-id": "${S3_ACCESS_KEY_ID}",
+    "libraries-blob-storage-access-secret": "${S3_SECRET_ACCESS_KEY}",
+    "libraries-blob-storage-bucket": "libraries",
+
+    "projects-blob-storage-access-id": "${S3_ACCESS_KEY_ID}",
+    "projects-blob-storage-access-secret": "${S3_SECRET_ACCESS_KEY}",
+    "projects-blob-storage-bucket": "projects"
+}';2021-05-06T17:30:00;2021-05-06T17:30:00

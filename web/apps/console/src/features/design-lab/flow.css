@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Habillage @xyflow/react par les tokens graal : aucune couleur en dur, uniquement des var(--color-*).
+ * Importé par flow-canvas.tsx, après la feuille de style de la bibliothèque.
+ */
+.graal-flow {
+  --xy-background-color: var(--color-background);
+  --xy-edge-stroke-default: var(--color-border);
+  --xy-edge-stroke-width-default: 1.5;
+  --xy-edge-stroke-selected-default: var(--color-signal-text);
+  --xy-connectionline-stroke-default: var(--color-signal-text);
+  --xy-handle-background-color-default: var(--color-surface-3);
+  --xy-handle-border-color-default: var(--color-border);
+  --xy-selection-background-color-default: var(--color-signal-subtle);
+  --xy-selection-border-default: 1px dashed var(--color-signal-text);
+  --xy-controls-button-background-color-default: var(--color-surface-1);
+  --xy-controls-button-background-color-hover-default: var(--color-surface-2);
+  --xy-controls-button-color-default: var(--color-muted-foreground);
+  --xy-controls-button-color-hover-default: var(--color-foreground);
+  --xy-controls-button-border-color-default: var(--color-border);
+  --xy-controls-box-shadow-default: none;
+  --xy-minimap-background-color-default: var(--color-surface-1);
+  --xy-minimap-mask-background-color-default: var(--color-overlay);
+  --xy-minimap-node-background-color-default: var(--color-surface-3);
+  --xy-attribution-background-color-default: transparent;
+}
+
+.graal-flow .react-flow__attribution a {
+  color: var(--color-subtle-foreground);
+}
+
+.graal-flow .react-flow__controls-button {
+  border-radius: var(--radius-control);
+}
+
+.graal-flow .react-flow__handle {
+  width: 8px;
+  height: 8px;
+}

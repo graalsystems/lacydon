@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-11-01-yarn-container.xml">
+
+    <!-- 2026-11-01, ADR 0105 lot H7 : les conteneurs YARN d'un run (pont, mode réparti), réservés au quota des runs
+         du locataire AVANT la création de leur pod et facturés à la fin du run. Une ligne par slot, écrite par
+         graal-api sous le verrou des lancements (pg_advisory_xact_lock) ; le type d'instance du catalogue est choisi
+         à la création (facturation et taux d'utilisation). Table ADDITIVE ; rollback : la supprimer. -->
+    <changeSet author="graal" id="updates-2026-11-01-yarn-container-1-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="yarn_container"/>
+            </not>
+        </preConditions>
+        <createTable tableName="yarn_container">
+            <column name="run_id" type="VARCHAR(255)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_yarn_container"/>
+            </column>
+            <column name="slot" type="VARCHAR(16)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_yarn_container"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="job_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="application_id" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="vcores" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="memory_mb" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="pod_memory_mb" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="instance_type" type="VARCHAR(255)"/>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="yarn_container" indexName="idx_yarn_container_tenant_run">
+            <column name="tenant_id"/>
+            <column name="run_id"/>
+        </createIndex>
+        <rollback>
+            <dropTable tableName="yarn_container"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

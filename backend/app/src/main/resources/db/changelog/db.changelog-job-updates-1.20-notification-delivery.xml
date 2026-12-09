@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-1.20-notification-delivery.xml">
+
+    <!-- 2026-10-19 (chantier P2 « alertes produit ») : les alertes d'un job ou d'un workflow.
+         `notification_delivery` : l'historique d'envoi, une ligne par alerte et par destination (reprises
+         comprises), rétention BORNÉE à l'écriture (graal.notifications.deliveries.retention, 30 jours, et
+         .max-per-source, 200 lignes par job ou workflow). Jamais d'en-tête, de corps ni de requête d'URL.
+         `notification_secret` : le secret HMAC d'un webhook, SCELLÉ par le coffre du locataire (ADR 0015),
+         rendu une seule fois ; jamais dans le JSON du job. Tables ADDITIVES ; rollback : les supprimer.
+         timestamptz d'emblée (ADR 0031). -->
+    <changeSet author="graal" id="updates-1.20-notification-delivery-table">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <tableExists tableName="notification_delivery"/>
+            </not>
+        </preConditions>
+        <createTable tableName="notification_delivery">
+            <column name="id" type="VARCHAR(64)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_notification_delivery"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- job ou workflow -->
+            <column name="source_kind" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="source_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="run_id" type="VARCHAR(255)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="notification_id" type="VARCHAR(64)">
+                <constraints nullable="true"/>
+            </column>
+            <!-- webhook, mail, eventhub -->
+            <column name="type" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="event" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <!-- delivered, failed, blocked -->
+            <column name="outcome" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="attempts" type="INTEGER" defaultValueNumeric="1">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status_code" type="INTEGER">
+                <constraints nullable="true"/>
+            </column>
+            <column name="error" type="VARCHAR(512)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="destination" type="VARCHAR(512)">
+                <constraints nullable="true"/>
+            </column>
+            <column name="duration_ms" type="BIGINT">
+                <constraints nullable="true"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="notification_delivery" indexName="idx_notification_delivery_source">
+            <column name="tenant_id"/>
+            <column name="source_kind"/>
+            <column name="source_id"/>
+            <column name="created"/>
+        </createIndex>
+        <createIndex tableName="notification_delivery" indexName="idx_notification_delivery_created">
+            <column name="created"/>
+        </createIndex>
+        <createTable tableName="notification_secret">
+            <column name="id" type="VARCHAR(64)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_notification_secret"/>
+            </column>
+            <column name="tenant_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="source_kind" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="source_id" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="secret" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created" type="TIMESTAMPTZ">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="notification_secret" indexName="idx_notification_secret_source">
+            <column name="tenant_id"/>
+            <column name="source_kind"/>
+            <column name="source_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

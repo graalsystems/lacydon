@@ -1,0 +1,64 @@
+{
+  "id": "dag1",
+  "tasks": [
+    {
+      "id": "task1",
+      "type": "read",
+      "params": {
+        "type": "file",
+        "object": {
+          "header": true,
+          "type": "csv",
+          "path": "data_test"
+        },
+        "connector": {
+          "type": "azure",
+          "options": {
+            "storage_name": "acct1",
+            "sas_token": "${secret:sas1}",
+            "container": "test"
+          }
+        },
+        "structure": [
+          {
+            "name": "name",
+            "type": "str"
+          },
+          {
+            "name": "gender",
+            "type": "str"
+          },
+          {
+            "name": "age",
+            "type": "int32"
+          },
+          {
+            "name": "city",
+            "type": "str"
+          },
+          {
+            "name": "bool",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "id": "task2",
+      "type": "write",
+      "dependency": ["task1"],
+      "params": {
+        "type": "file",
+        "object": {
+          "header": false,
+          "index": false,
+          "type": "csv",
+          "path": "/mnt/result/data"
+        },
+        "connector": {
+          "type": "local"
+        }
+      }
+    }
+  ]
+}

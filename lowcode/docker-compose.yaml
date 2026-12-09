@@ -1,0 +1,32 @@
+# Boucle locale du moteur low-code. UN SEUL service : plus de Postgres (le
+# schéma `s_lowcode` et Liquibase ont été supprimés, voir IMPORT.md et
+# docs/adr/0009), plus de Zeppelin (preview live hors périmètre v1).
+services:
+  lowcode:
+    container_name: graal-lowcode
+    build:
+      context: .
+    image: graal-lowcode:dev
+    ports:
+      - "${LOWCODE_PORT:-8000}:8000"
+    environment:
+      PORT: "8000"
+      WORKERS: "1"
+    read_only: true
+    tmpfs:
+      - /tmp
+    user: "10001:10001"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health/readiness').status==200 else 1)"
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 10s

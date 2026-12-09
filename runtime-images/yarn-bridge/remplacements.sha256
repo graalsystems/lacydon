@@ -1,0 +1,46 @@
+# Jars de Maven Central qui REMPLACENT ceux de l'archive Hadoop 3.4.3, dans l'étape « fetch » de
+# runtime-images/hadoop et runtime-images/yarn-bridge (fichier IDENTIQUE dans les deux dossiers).
+# netty 4.1.127 -> 4.1.139 (CVE-2026-75595, netty-handler, corrigé en 4.1.137) ;
+# bouncycastle 1.82 -> 1.86 (CVE-2025-14813, CVE-2026-8763 sur bcprov, corrigé en 1.85 ; bcpkix et
+# bcutil suivent, la famille se livre à version égale).
+# Relevé le 2026-10-15 : sha1 publié par Maven Central vérifié, puis sha256 figé ici.
+# sha256  chemin sous https://repo1.maven.org/maven2/
+3b920191507ec64216ea2830bf0e0f8fdfac8ba3a0f4f21e4b73bbfafceeac3e  io/netty/netty-all/4.1.139.Final/netty-all-4.1.139.Final.jar
+48d805b74e56dc5f92b1f288858185abc86db16d293e8da183542df6243427f2  io/netty/netty-buffer/4.1.139.Final/netty-buffer-4.1.139.Final.jar
+ad43f07219dfb757a87b9c2b4765002be478c5401971379954e3d182f285fe6b  io/netty/netty-codec/4.1.139.Final/netty-codec-4.1.139.Final.jar
+e044715cfd72e4717a06e41f4614dea0246ac20059d3aa72f36f16be20bc623c  io/netty/netty-codec-dns/4.1.139.Final/netty-codec-dns-4.1.139.Final.jar
+3109e099f34523799479c70b12b7d3731b9bb891acc8654a145eefd189a63472  io/netty/netty-codec-haproxy/4.1.139.Final/netty-codec-haproxy-4.1.139.Final.jar
+4cb8bc95386112f3a9da935272781d577d9e70ca4c56cf0eef603a45e9526e02  io/netty/netty-codec-http2/4.1.139.Final/netty-codec-http2-4.1.139.Final.jar
+627cfdac2cd5dbd8a33af85977fb81fa6b46f0c00389ab4c8677a415f0f85480  io/netty/netty-codec-http/4.1.139.Final/netty-codec-http-4.1.139.Final.jar
+067ea3dd05b514b89a5682f680879fd29220e47d9cd9863e8f88297c4fafb534  io/netty/netty-codec-memcache/4.1.139.Final/netty-codec-memcache-4.1.139.Final.jar
+ece1a417c0109181d0167dfe752e19cf22974546cb938a6cac1dba9996a0af93  io/netty/netty-codec-mqtt/4.1.139.Final/netty-codec-mqtt-4.1.139.Final.jar
+70dbbf78531e2579d1901870e2ad65b503cf6b6ebfb5cf7a49ebfc9deb19f40d  io/netty/netty-codec-redis/4.1.139.Final/netty-codec-redis-4.1.139.Final.jar
+1592a82936a75f39eb201a260cfb0288f8e6e989b066554e4da78d944c7d3fff  io/netty/netty-codec-smtp/4.1.139.Final/netty-codec-smtp-4.1.139.Final.jar
+94d6800d5f717b40db5d0bf42a77b448d472cd9033735e69e7b18311bd902f23  io/netty/netty-codec-socks/4.1.139.Final/netty-codec-socks-4.1.139.Final.jar
+2ace2c88440320744d4abb056ac4b50a2dc36972c9086bc23b914c28ed47241e  io/netty/netty-codec-stomp/4.1.139.Final/netty-codec-stomp-4.1.139.Final.jar
+9ea614bbd8647a7d79f16042f2543e703bcd4a16505f28f83d7db34b973e859d  io/netty/netty-codec-xml/4.1.139.Final/netty-codec-xml-4.1.139.Final.jar
+50372d86e27b4b1cf0810d75eb534795966a199049a1e85a0c41bbd2bb97f519  io/netty/netty-common/4.1.139.Final/netty-common-4.1.139.Final.jar
+ff85f00781b956d618b20f33da076c839a5e43e0084108b07bab0c19737168ec  io/netty/netty-handler/4.1.139.Final/netty-handler-4.1.139.Final.jar
+9c92c2407b6fd3c120ab5efb900475a1fe40ce099703d2500c8679d3c75a90cb  io/netty/netty-handler-proxy/4.1.139.Final/netty-handler-proxy-4.1.139.Final.jar
+b3b1d44dfdf55e7c42172e02e35dfec10f31a4005565c24478f1c066df6b0d22  io/netty/netty-handler-ssl-ocsp/4.1.139.Final/netty-handler-ssl-ocsp-4.1.139.Final.jar
+562a5388c88325b7d6ed05e8168736871ce0e64ab01e0ce52ea7710760b9b457  io/netty/netty-resolver/4.1.139.Final/netty-resolver-4.1.139.Final.jar
+15feeffd0cbc2987ba35b798ca5b05fa1bc10cb880b8aa13e9bd81af3d483525  io/netty/netty-resolver-dns/4.1.139.Final/netty-resolver-dns-4.1.139.Final.jar
+b630d53736cfd1d467f6ccf43d29610e0e399b64e7c1ded717e94256f335e233  io/netty/netty-resolver-dns-classes-macos/4.1.139.Final/netty-resolver-dns-classes-macos-4.1.139.Final.jar
+6fc3ce2d6ead36ddf26773f67aa5fb850880d505c0396ce843af88a044fc6f42  io/netty/netty-resolver-dns-native-macos/4.1.139.Final/netty-resolver-dns-native-macos-4.1.139.Final-osx-aarch_64.jar
+475bb4fe22fbb93473f53420bb3c6d9fe412e2bd011f4bf1493614bca96e94d2  io/netty/netty-resolver-dns-native-macos/4.1.139.Final/netty-resolver-dns-native-macos-4.1.139.Final-osx-x86_64.jar
+be7bff8b6274e7fae12bbad3c565777539e9b069517e0b3acc06d9ac2cd6ec05  io/netty/netty-transport/4.1.139.Final/netty-transport-4.1.139.Final.jar
+99ea06d67e3e2792cc93521b686223c78da2561bfdf98533ebb29fed1729cce4  io/netty/netty-transport-classes-epoll/4.1.139.Final/netty-transport-classes-epoll-4.1.139.Final.jar
+c836d6be2db641ba4fcccc53e06984e1d2aeee670dcfb232d1f32db9817a27a8  io/netty/netty-transport-classes-kqueue/4.1.139.Final/netty-transport-classes-kqueue-4.1.139.Final.jar
+f094d849f39ad2a0ffe5c05867d464a2601657185cb795ff98d1e0d8135a1400  io/netty/netty-transport-native-epoll/4.1.139.Final/netty-transport-native-epoll-4.1.139.Final.jar
+039c9ce3bef089dfde34987cac3c928466cb71d54d3df79c0068fd17ee166e51  io/netty/netty-transport-native-epoll/4.1.139.Final/netty-transport-native-epoll-4.1.139.Final-linux-aarch_64.jar
+e8306dc1c7ff03124c012fadfeadbe980d0c5def07b1f148080b17b9cd2a51e0  io/netty/netty-transport-native-epoll/4.1.139.Final/netty-transport-native-epoll-4.1.139.Final-linux-riscv64.jar
+696fff4fb645d64fec6bc54fae27d9b643d64814e9be3bf42cbd94a608e2bcd0  io/netty/netty-transport-native-epoll/4.1.139.Final/netty-transport-native-epoll-4.1.139.Final-linux-x86_64.jar
+8190865156b56e81b7e7aba5cdbcef4a5497ef6112be8a3e4a4185620b267438  io/netty/netty-transport-native-kqueue/4.1.139.Final/netty-transport-native-kqueue-4.1.139.Final-osx-aarch_64.jar
+0bf978520412145046077a8d6dba0fda887c9d0a09f8cc12e3fbc806daeeaef2  io/netty/netty-transport-native-kqueue/4.1.139.Final/netty-transport-native-kqueue-4.1.139.Final-osx-x86_64.jar
+8e660ac8a485fc8d8b47d87d04ea33d19902dc6fc5a113e9353b762188b3f333  io/netty/netty-transport-native-unix-common/4.1.139.Final/netty-transport-native-unix-common-4.1.139.Final.jar
+4ee063d507ad007d5e6e02079ee70d253ada95e805dd9dcbcf48b8e4b3d0ec43  io/netty/netty-transport-rxtx/4.1.139.Final/netty-transport-rxtx-4.1.139.Final.jar
+792f8d4f901427602099f7c99cba21106859c61b888febbdc1f429921edce524  io/netty/netty-transport-sctp/4.1.139.Final/netty-transport-sctp-4.1.139.Final.jar
+2bcb8b157964489ce220f0eb069ba1aed20839c84884ec111567af4e1700b596  io/netty/netty-transport-udt/4.1.139.Final/netty-transport-udt-4.1.139.Final.jar
+2af190b300cbb0b35e248ccf5f4a06b6072030aeb3da7a98ec73abe5b4cb371f  org/bouncycastle/bcprov-jdk18on/1.86/bcprov-jdk18on-1.86.jar
+8d8b41a4b149bdae8d331f059a578870954d1e3ff29f8269a9eb3ee19a7e4ef7  org/bouncycastle/bcpkix-jdk18on/1.86/bcpkix-jdk18on-1.86.jar
+1c268e15f785aafb1e4670d8d6e5f856f69475e96c162dadcd1ff9b350e9139f  org/bouncycastle/bcutil-jdk18on/1.86/bcutil-jdk18on-1.86.jar
