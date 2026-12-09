@@ -30,7 +30,7 @@ USER root
 # -98725 et -98805, n'est plus servie par le dépôt). Version VÉRIFIÉE : échec franc si le
 # dépôt avance (réépingler alors à la version courante, `apt-cache policy` au digest du FROM).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade linux-libc-dev=7.0.0-44.44 \
+    && apt-get install -y --no-install-recommends --only-upgrade linux-libc-dev=7.0.0-48.48 \
     && test "$(dpkg-query -W -f='${Version}' linux-libc-dev)" = "7.0.0-44.44" \
     && rm -rf /var/lib/apt/lists/*
 # PyTables retiré (2026-12-05) : CVE-2026-134019 (CRITICAL, exécution de code à l'ouverture d'un fichier
