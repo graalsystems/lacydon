@@ -204,7 +204,22 @@ helm upgrade --install graal deploy/graal -n graal -f graal.values.yaml \
   --set-string console.image.tag=<SHA>
 ```
 
-Les tags sont **obligatoires** (aucun repli sur `latest` : le rendu échoue sans eux). L'éditeur
+**Depuis une release publiée** (`vX.Y.Z`, `.github/workflows/release.yml`) : les charts OCI ont déjà
+le registre public et le digest de chaque image ; ni tag à passer, ni identifiants de registre
+(`imagePullSecrets: []`, `keycloakx.imagePullSecrets: []`).
+
+```sh
+helm upgrade --install graal-keycloak oci://ghcr.io/graalsystems/charts/graal-keycloak --version X.Y.Z \
+  -n graal -f keycloak.values.yaml
+helm upgrade --install graal oci://ghcr.io/graalsystems/charts/graal --version X.Y.Z \
+  -n graal -f graal.values.yaml
+# Chaque image est signée (cosign, sans clé) par le workflow de release du dépôt :
+cosign verify ghcr.io/graalsystems/graal/graal-api:X.Y.Z \
+  --certificate-identity "https://github.com/graalsystems/lacydon/.github/workflows/release.yml@refs/tags/vX.Y.Z" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Depuis les sources, les tags sont **obligatoires** (aucun repli sur `latest` : le rendu échoue sans eux). L'éditeur
 fournit les SHA de la version livrée. Un miroir interne se déclare par `<composant>.image.repository`
 (et `keycloakx.image.repository`).
 

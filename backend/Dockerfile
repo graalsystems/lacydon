@@ -99,11 +99,17 @@ COPY --from=layers --chown=10001:10001 /extract/application/ ./
 #     l'AOT de Spring et avec GraalVM natif — ADR 0103).
 # Le fichier appartient à root, en lecture pour tous : le pod (uid 10001, rootfs en lecture seule)
 # ne fait que le projeter en mémoire.
-RUN GRAAL_LIQUIBASE_ENABLED=false \
+#   - SANS TRAÇAGE : BuildKit en pilote docker-container (celui de GitHub Actions) injecte dans chaque RUN
+#     OTEL_TRACES_EXPORTER=otlp et OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=unix:///dev/otel-grpc.sock (son propre
+#     traçage) ; Spring les lit et refuse l'adresse unix:// au démarrage (2026-12-09). `env -u` les retire
+#     pour ce seul java ; kaniko n'en pose aucune.
+# En échec, la fin du journal SANS les milliers d'avertissements « [aot] Skipping » qui masquaient la cause.
+RUN env -u OTEL_TRACES_EXPORTER -u OTEL_EXPORTER_OTLP_TRACES_ENDPOINT -u OTEL_EXPORTER_OTLP_TRACES_PROTOCOL \
+    GRAAL_LIQUIBASE_ENABLED=false \
     GRAAL_SECRETS_SALT_KEY=entrainement-du-cache-aot-pas-un-secret \
     java -Xmx512m -XX:AOTCacheOutput=/app/graal-api.aot -Dspring.context.exit=onRefresh -jar /app/graal-api.jar \
       > /tmp/aot-training.log 2>&1 \
- || { tail -n 80 /tmp/aot-training.log; exit 1; } \
+ || { grep -v '\[aot\] Skipping' /tmp/aot-training.log | tail -n 80; exit 1; } \
  && test -s /app/graal-api.aot \
  && rm -f /tmp/aot-training.log
 
