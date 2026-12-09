@@ -25,13 +25,13 @@ USER root
 # on change l'uid puis on reprend la propriété des fichiers déjà créés à l'uid 1000.
 # OpenShift (UID arbitraire, GID 0) : chemins inscriptibles en 10001:0, g=u (registre F9.5, 2026-10-10).
 # Le processus reste 10001:100 (USER) ; le setgid des répertoires transmet désormais le groupe 0.
-# linux-libc-dev (en-têtes du noyau, tirés par libc6-dev du socle) : 7.0.0-42.42 -> 7.0.0-44.44
+# linux-libc-dev (en-têtes du noyau, tirés par libc6-dev du socle) : 7.0.0-42.42 -> 7.0.0-44.44 -> 7.0.0-48.48 (2026-12-09 : 44.44 retiré du dépôt Ubuntu)
 # (resolute-updates, relevé le 2026-12-05 ; 7.0.0-43.43, épinglée le 2026-11-11 pour CVE-2026-90162, -98432,
 # -98725 et -98805, n'est plus servie par le dépôt). Version VÉRIFIÉE : échec franc si le
 # dépôt avance (réépingler alors à la version courante, `apt-cache policy` au digest du FROM).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends --only-upgrade linux-libc-dev=7.0.0-48.48 \
-    && test "$(dpkg-query -W -f='${Version}' linux-libc-dev)" = "7.0.0-44.44" \
+    && test "$(dpkg-query -W -f='${Version}' linux-libc-dev)" = "7.0.0-48.48" \
     && rm -rf /var/lib/apt/lists/*
 # PyTables retiré (2026-12-05) : CVE-2026-134019 (CRITICAL, exécution de code à l'ouverture d'un fichier
 # HDF5 piégé : attributs dépicklés automatiquement), 3.11.1 et antérieures, sans version corrigée. Rien dans
