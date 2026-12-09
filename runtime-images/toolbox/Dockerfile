@@ -25,12 +25,12 @@ FROM alpine:3.21@sha256:ce64758a109eb420d874a118f87920e625e12d3634e03b4a5573fd9f
 RUN apk add --no-cache \
         bash=5.2.37-r0 \
         curl=8.14.1-r3 \
-        jq=1.7.1-r0 \
+        jq=1.8.2-r0 \
         unzip=6.0-r15 \
         ca-certificates=20261020-r0 \
         aws-cli=2.22.10-r0 \
         tini-static=0.19.0-r3 \
-        busybox-static=1.37.0-r14 \
+        busybox-static=1.37.0-r15 \
         krb5=1.21.3-r0 \
     && ln -s /sbin/tini-static /usr/bin/tini \
     && addgroup -g 10001 graal \

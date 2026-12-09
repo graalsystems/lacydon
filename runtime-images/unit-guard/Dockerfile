@@ -29,7 +29,7 @@ RUN apt-get update \
         tini=0.19.0-3+b8 \
         curl=8.14.1-2+deb13u7 \
         libbrotli1=1.1.0-2+deb13u1 \
-        ca-certificates=20250419 \
+        ca-certificates=20250419+deb13u1 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10001 guard \
     && useradd -u 10001 -g guard -d /home/guard -m -s /usr/sbin/nologin guard \
