@@ -12,7 +12,9 @@
 #
 # Une PR qui touche ce fichier ou dev/release/ joue la même chose À BLANC : les images applicatives et un
 # échantillon de runtimes sont construits sans être poussés, et les charts sont estampillés avec des digests
-# factices puis rendus. Rien n'est publié hors d'un tag.
+# factices puis rendus. Rien n'est publié hors d'un tag. Avant un premier tag (ou une montée de bases),
+# la répétition COMPLÈTE à blanc : Actions → release → Run workflow, `tous: true` (tous les runtimes) —
+# un épinglage apk/apt retiré par la distribution casse un build, et une release est tout ou rien.
 #
 # Vérifier une image publiée :
 #   cosign verify ghcr.io/graalsystems/graal/graal-api:X.Y.Z \
@@ -28,6 +30,12 @@ on:
     paths:
       - .github/workflows/release.yml
       - dev/release/**
+  workflow_dispatch:
+    inputs:
+      tous:
+        description: "À blanc, avec TOUS les runtimes (sinon un échantillon)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -51,17 +59,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: plan
         name: version et runtimes
+        env:
+          TOUS: ${{ inputs.tous }}
         run: |
           if [ "$PUBLIER" = true ]; then
             version="${GITHUB_REF_NAME#v}"
             echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' \
               || { echo "tag $GITHUB_REF_NAME : SemVer attendu (vX.Y.Z)" >&2; exit 1; }
           else
-            version="0.0.0-pr.${{ github.event.pull_request.number }}"
+            version="0.0.0-blanc.${{ github.run_number }}"
           fi
           # Tout dossier de runtime-images/ qui a un Dockerfile, sauf image-builder (bâti APRÈS toolbox, sa base).
           tous=$(for d in runtime-images/*/; do n=$(basename "$d"); [ -f "$d/Dockerfile" ] && [ "$n" != image-builder ] && echo "$n"; done)
-          if [ "$PUBLIER" = true ]; then liste="$tous"; else liste=$(printf '%s\n' toolbox kdc keycloak python); fi
+          if [ "$PUBLIER" = true ] || [ "$TOUS" = true ]; then liste="$tous"; else liste=$(printf '%s\n' toolbox kdc keycloak python); fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           # shellcheck disable=SC2086 # découpage voulu : un runtime par mot
           echo "runtimes=$(printf '%s\n' $liste | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
