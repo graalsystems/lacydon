@@ -640,8 +640,8 @@ api:
     # spark et toolbox = la CI 8e9a0703 (spark-py 75ba9f89 de dev n'était PAS signée). Toutes signées.
     python: "graal-runtime/python:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:9a73a6e71f236e96f0fb9f748658990f529f507bfd091af1ef4a537883d3a645"
     spark: "graal-runtime/spark-py:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:cb3fcc189df95f657dd90d581cfde5dd75759ca4169d577bca7fa79b9a8e144a"
-    bash: "graal-runtime/toolbox:89ed1ab7d4eba34cbf7b100630f31bb0145d72c1@sha256:219f1079eec4c28742be570ed047317f5581ecea9175af8f36b69c424112c047"
-    toolbox: "graal-runtime/toolbox:89ed1ab7d4eba34cbf7b100630f31bb0145d72c1@sha256:219f1079eec4c28742be570ed047317f5581ecea9175af8f36b69c424112c047"
+    bash: "graal-runtime/toolbox:3aecb8113749aa8dd839cd6a2f573968cfe82daa@sha256:7dc7845a1ba4b508028ec29eb7ae65e4451c9ce2c13c402f0e378209b666b364"
+    toolbox: "graal-runtime/toolbox:3aecb8113749aa8dd839cd6a2f573968cfe82daa@sha256:7dc7845a1ba4b508028ec29eb7ae65e4451c9ce2c13c402f0e378209b666b364"
     # 2026-10-16 : les images reconstruites le 2026-10-15 (33c100ea, hadoop 31fc96ab, lowcode 8e9a0703 —
     # pins APT, netty, exceptions Trivy datées) sont épinglées par SHA ET digest ; chacune est signée
     # (cosign verify --key deploy/cosign.pub, relu le 2026-10-16) et passe le seuil CRITICAL 0 de la CI.
@@ -657,7 +657,7 @@ api:
     # ca-certificates 20261020-r0 ; brotli-libs 1.1.1-r0 tiré avec, ce qui lève la dernière dépendance des images
     # épinglées à l'exception brotli CVE-2026-111497). SIGNÉE (cosign3 verify), CRITICAL 0 sans exception.
     # Retour : lowcode:8e9a07034c8e31ee02c98f00b3c72454ef8e623d@sha256:eb15a13c437b267cbe3e96edbf5766d045d427f900a54c58661fb145e7ac6fe7
-    lowcode: "graal-runtime/lowcode:9b3efd1dd70e16fbaa88b4b798532f25e28b5137@sha256:3d67d217046ce5353ddee09b31d36be80b3522fcc420c6eeb0b7250a70461ab3"
+    lowcode: "graal-runtime/lowcode:3aecb8113749aa8dd839cd6a2f573968cfe82daa@sha256:5ff868e5c948a968d216f7c5337f7986e4f339a45efe0e071497489858de9213"
     tensorflow: "graal-runtime/python-ml:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:6d6f3551912835d3d9699c33b9f76adfc3576b7820a10314deefc73e86da817e"
     pytorch: "graal-runtime/python-ml:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:6d6f3551912835d3d9699c33b9f76adfc3576b7820a10314deefc73e86da817e"
     xgboost: "graal-runtime/python-ml:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:6d6f3551912835d3d9699c33b9f76adfc3576b7820a10314deefc73e86da817e"
@@ -720,7 +720,7 @@ api:
     liquibase: "graal-runtime/liquibase:734b66199643f93d7d1bfa0b6140c7fff941e31e@sha256:95154b226567dfdb9d70a7c4369e92d13944476a12e0ae67ddd342ac939c92d9"
     # F7.4 (ADR 0063) : serving de modèles — MLServer et le garde Envoy, reconstruits au SHA 33c100ea.
     mlserver: "graal-runtime/mlserver:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:e4346c425eb26a0cfadda8490feecb6689da2aaab5c0173f47691928671de99b"
-    unit-guard: "graal-runtime/unit-guard:4d78676a085a7cfe06d957b50fdc01c3efe34b4d@sha256:366f8c986c8de0523fc13300d4c294f4d8dbd1f186fa6cf2d1573b9b29e50d11"
+    unit-guard: "graal-runtime/unit-guard:3aecb8113749aa8dd839cd6a2f573968cfe82daa@sha256:0cb361bb89e0c2589a8418445b3d758655c704e13001213d0a7f7fa9f372a9f5"
     beam-java: "graal-runtime/beam-java:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:101c835fd5908b54e8b7fe784bbb8450bc9e5c44302fcd94e6108b2f0bd4f924"
     beam-python: "graal-runtime/beam-python:8864f5e8cd56a7dea2b34747c83e47944d8e3e82@sha256:60b2e7bc76ce4d6cf2688f5614a1fa4102a7cf3a95bbb0d6daf42bcb2ec5348a"
     # Low-code `polars` et `duckdb` (2026-10-27) : runtime-images/polars-duckdb. VIDE tant que la CI ne l'a
@@ -1874,8 +1874,8 @@ polaris:
   # api.runtimeImages.toolbox. Celle de Polaris aurait un shell, mais le garde reste le même partout.
   preflightImage:
     repository: graal-runtime/toolbox
-    tag: "89ed1ab7d4eba34cbf7b100630f31bb0145d72c1"
-    digest: "sha256:219f1079eec4c28742be570ed047317f5581ecea9175af8f36b69c424112c047"
+    tag: "3aecb8113749aa8dd839cd6a2f573968cfe82daa"
+    digest: "sha256:7dc7845a1ba4b508028ec29eb7ae65e4451c9ce2c13c402f0e378209b666b364"
     pullPolicy: IfNotPresent
   preflight:
     resources:
