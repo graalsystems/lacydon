@@ -33,4 +33,36 @@ public class AdoptOptions {
      * pose « pending restart » et l'opérateur redémarre PostgreSQL à chaque synchro, toutes les 30 min (mesuré le 2026-11-29).
      */
     private java.util.Map<String, String> parameters;
+    /**
+     * Namespaces du MÊME cluster Kubernetes dont TOUS les pods peuvent joindre le port 5432 du cluster adopté (au plus 5,
+     * ADR 0119, précision du 2026-12-10). Modifiable après coup par PATCH : la NetworkPolicy est réécrite.
+     */
+    private java.util.List<String> clientNamespaces;
+
+    /** Vrai si tout est identique, {@code clientNamespaces} mis à part (seul champ qu'un PATCH peut changer). */
+    public boolean sameSourceAs(AdoptOptions other) {
+        if (other == null) {
+            return false;
+        }
+        AdoptOptions mine = new AdoptOptions();
+        mine.setCredentialsSecretId(credentialsSecretId);
+        mine.setS3WalPath(s3WalPath);
+        mine.setS3Endpoint(s3Endpoint);
+        mine.setS3Region(s3Region);
+        mine.setSourceVersion(sourceVersion);
+        mine.setParameters(parameters);
+        AdoptOptions theirs = new AdoptOptions();
+        theirs.setCredentialsSecretId(other.credentialsSecretId);
+        theirs.setS3WalPath(other.s3WalPath);
+        theirs.setS3Endpoint(other.s3Endpoint);
+        theirs.setS3Region(other.s3Region);
+        theirs.setSourceVersion(other.sourceVersion);
+        theirs.setParameters(other.parameters);
+        return mine.equals(theirs);
+    }
+
+    /** {@code clientNamespaces} sans {@code null} : liste vide si absent. */
+    public java.util.List<String> clientNamespacesOrEmpty() {
+        return clientNamespaces == null ? java.util.List.of() : clientNamespaces;
+    }
 }

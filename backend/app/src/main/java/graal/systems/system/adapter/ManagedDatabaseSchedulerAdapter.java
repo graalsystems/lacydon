@@ -77,6 +77,11 @@ public interface ManagedDatabaseSchedulerAdapter {
         return Mono.error(new graal.systems.core.FeatureDisabledException("datawarehouse.adopted-cluster"));
     }
 
+    /** ADR 0119 (2026-12-10) : réécrit la NetworkPolicy d'un cluster adopté d'après {@code options.adopt.client_namespaces}. Défaut : refus. */
+    default Mono<Void> updateAdoptedClients(Tenant tenant, DataWarehouse dataWarehouse) {
+        return Mono.error(new graal.systems.core.FeatureDisabledException("datawarehouse.adopted-cluster"));
+    }
+
     /** ADR 0119 : retire le standby (le cluster devient écrivable, irréversible). Défaut : refus. */
     default Mono<Void> promote(Tenant tenant, DataWarehouse dataWarehouse) {
         return Mono.error(new graal.systems.core.FeatureDisabledException("datawarehouse.adopted-cluster"));

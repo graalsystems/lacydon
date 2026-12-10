@@ -16183,6 +16183,10 @@ paths:
       tags:
         - datawarehouse
       summary: Update a datawarehouse
+      description: >-
+        On an adopted cluster, a patch of /options/adopt/client_namespaces rewrites the NetworkPolicy of the cluster (port
+        5432 opened to every pod of the named namespaces, no recreation); nothing else of options.adopt can be patched.
+        Requires /datawarehouse/edit.
       operationId: updateDataWarehouse
       parameters:
         - in: header
@@ -44078,6 +44082,17 @@ components:
             integers. Without them the standby starts with the operator's defaults and is restarted at every sync.
           additionalProperties:
             type: string
+        client_namespaces:
+          type: array
+          maxItems: 5
+          description: >-
+            Namespaces of the same Kubernetes cluster whose pods (all of them) may reach port 5432 of the adopted cluster, in
+            addition to graal-api, the tenant's runs and the pods carrying the warehouse's client label. At most 5 DNS-1123
+            names; never kube-*, default, the platform's namespace or the run namespace. Changeable afterwards by a JSON patch
+            of /options/adopt/client_namespaces (the NetworkPolicy is rewritten).
+          items:
+            type: string
+            pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'
     ManagedOptions:
       type: object
       properties:

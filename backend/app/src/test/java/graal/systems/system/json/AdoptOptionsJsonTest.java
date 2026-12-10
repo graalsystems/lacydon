@@ -60,4 +60,22 @@ class AdoptOptionsJsonTest {
         assertThat(json.has("source_version")).isTrue();
         assertThat(json.has("credentialsSecretId")).isFalse();
     }
+
+    @Test
+    @DisplayName("client_namespaces est lu et écrit en snake_case, et n'est pas un champ de la source")
+    void clientNamespacesRoundTrip() throws Exception {
+        AdoptOptions adopt = mapper().readValue("""
+                {"credentials_secret_id":"sec-1","s3_wal_path":"s3://b/p","client_namespaces":["insights360","bi-1"]}
+                """, AdoptOptions.class);
+        assertThat(adopt.getClientNamespaces()).containsExactly("insights360", "bi-1");
+        JsonNode json = mapper().valueToTree(adopt);
+        assertThat(json.get("client_namespaces")).hasSize(2);
+        assertThat(json.has("clientNamespaces")).isFalse();
+        AdoptOptions other = new AdoptOptions();
+        other.setCredentialsSecretId("sec-1");
+        other.setS3WalPath("s3://b/p");
+        assertThat(adopt.sameSourceAs(other)).isTrue();
+        other.setS3WalPath("s3://b/q");
+        assertThat(adopt.sameSourceAs(other)).isFalse();
+    }
 }

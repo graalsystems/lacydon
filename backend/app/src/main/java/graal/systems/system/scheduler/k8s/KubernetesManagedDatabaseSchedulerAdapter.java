@@ -1223,7 +1223,8 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
 
     private Mono<Void> prepareAdopted(Tenant tenant, DataWarehouse dataWarehouse) {
         PostgreSQLOptions options = (PostgreSQLOptions) dataWarehouse.getOptions();
-        String refused = ZalandoAdoptedCluster.refusal(options.getAdopt());
+        String refused = ZalandoAdoptedCluster.refusal(options.getAdopt(), this.runNetworkPolicies.platformNamespace(),
+                this.namespaceUtils.getRunNamespace(tenant));
         if (refused != null) {
             return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(refused));
         }
@@ -1299,10 +1300,39 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                                         options.getStorageSize(), options.getStorageClass(), this.spiloImage),
                                 ZalandoAdoptedCluster.secrets(name, namespace, labels, credentials),
                                 ZalandoAdoptedCluster.networkPolicy(name, namespace, labels, tenant, this.runNetworkPolicies.platformNamespace(),
-                                        this.runNetworkPolicies.platformApiLabels(), this.namespaceUtils.getRunNamespace(tenant), this.operatorNamespace));
+                                        this.runNetworkPolicies.platformApiLabels(), this.namespaceUtils.getRunNamespace(tenant), this.operatorNamespace,
+                                        options.getAdopt().clientNamespacesOrEmpty()));
                         return dataWarehouse;
                     }).subscribeOn(Schedulers.boundedElastic());
                 });
+    }
+
+    @Override
+    public Mono<Void> updateAdoptedClients(Tenant tenant, DataWarehouse dataWarehouse) {
+        if (!isAdopted(dataWarehouse)) {
+            return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("not an adopted cluster"));
+        }
+        graal.systems.system.AdoptOptions adopt = ((PostgreSQLOptions) dataWarehouse.getOptions()).getAdopt();
+        String refused = ZalandoAdoptedCluster.clientNamespacesRefusal(adopt == null ? null : adopt.getClientNamespaces(),
+                this.runNetworkPolicies.platformNamespace(), this.namespaceUtils.getRunNamespace(tenant));
+        if (refused != null) {
+            return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(refused));
+        }
+        return existingTarget(tenant, dataWarehouse)
+                .switchIfEmpty(Mono.error(StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.wrapAsException(dataWarehouse.getId())))
+                .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
+                    String namespace = NamespaceUtils.targetNamespace(target);
+                    String name = resourceName(dataWarehouse.getId());
+                    if (ZalandoAdoptedCluster.find(client, namespace, name) == null) {
+                        throw StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.wrapAsException(dataWarehouse.getId());
+                    }
+                    ZalandoAdoptedCluster.replaceNetworkPolicy(client, namespace,
+                            ZalandoAdoptedCluster.networkPolicy(name, namespace, labels(tenant, dataWarehouse), tenant,
+                                    this.runNetworkPolicies.platformNamespace(), this.runNetworkPolicies.platformApiLabels(),
+                                    this.namespaceUtils.getRunNamespace(tenant), this.operatorNamespace, adopt.clientNamespacesOrEmpty()));
+                    return Boolean.TRUE;
+                }).subscribeOn(Schedulers.boundedElastic()))
+                .then();
     }
 
     @Override

@@ -72,6 +72,12 @@ final class ZalandoAdoptedCluster {
             "max_prepared_transactions", "max_locks_per_transaction");
     static final Pattern PARAMETER_VALUE = Pattern.compile("^[0-9]{1,6}$");
 
+    /** Au plus ce nombre de namespaces clients (ADR 0119, 2026-12-10). */
+    static final int MAX_CLIENT_NAMESPACES = 5;
+    static final Pattern NAMESPACE = Pattern.compile("^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$");
+    /** Jamais ouverts à la base, sans exception : les namespaces du système (et {@code kube-*}). */
+    static final java.util.Set<String> FORBIDDEN_CLIENT_NAMESPACES = java.util.Set.of("kube-system", "kube-public", "kube-node-lease", "default");
+
     private ZalandoAdoptedCluster() {
     }
 
@@ -87,6 +93,14 @@ final class ZalandoAdoptedCluster {
 
     /** Refuse une option mal formée AVANT tout secret et tout objet ; {@code null} = valide. */
     static String refusal(AdoptOptions adopt) {
+        return refusal(adopt, null, null);
+    }
+
+    /**
+     * {@link #refusal(AdoptOptions)} et, pour {@code client_namespaces}, le namespace de la plateforme et celui des runs du
+     * locataire (jamais ouverts : ils ont leurs propres règles). Nul = non contrôlé.
+     */
+    static String refusal(AdoptOptions adopt, String platformNamespace, String runNamespace) {
         if (adopt == null) {
             return "options.adopt is required";
         }
@@ -121,6 +135,35 @@ final class ZalandoAdoptedCluster {
                 if (p.getValue() == null || !PARAMETER_VALUE.matcher(p.getValue().trim()).matches()) {
                     return "adopt.parameters." + p.getKey() + " must be a positive integer";
                 }
+            }
+        }
+        return clientNamespacesRefusal(adopt.getClientNamespaces(), platformNamespace, runNamespace);
+    }
+
+    /** Les namespaces clients : au plus 5, label DNS-1123, sans doublon, jamais un namespace du système, de la plateforme ou des runs. */
+    static String clientNamespacesRefusal(List<String> namespaces, String platformNamespace, String runNamespace) {
+        if (namespaces == null) {
+            return null;
+        }
+        if (namespaces.size() > MAX_CLIENT_NAMESPACES) {
+            return "adopt.client_namespaces accepts at most " + MAX_CLIENT_NAMESPACES + " namespaces";
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String ns : namespaces) {
+            if (ns == null || !NAMESPACE.matcher(ns).matches()) {
+                return "adopt.client_namespaces: each entry must be a namespace name (DNS-1123 label)";
+            }
+            if (FORBIDDEN_CLIENT_NAMESPACES.contains(ns) || ns.startsWith("kube-")) {
+                return "adopt.client_namespaces: the namespace " + ns + " is a system namespace";
+            }
+            if (ns.equals(platformNamespace)) {
+                return "adopt.client_namespaces: the namespace " + ns + " is the platform's";
+            }
+            if (ns.equals(runNamespace)) {
+                return "adopt.client_namespaces: the namespace " + ns + " is the run namespace (the runs of the tenant already join the cluster)";
+            }
+            if (!seen.add(ns)) {
+                return "adopt.client_namespaces: the namespace " + ns + " is given twice";
             }
         }
         return null;
@@ -220,10 +263,16 @@ final class ZalandoAdoptedCluster {
     /**
      * L'entrée du cluster, sur le seul port de la base (5432) : les pods de graal-api, les runs du locataire, les pods du
      * locataire qui portent l'étiquette d'adhésion de CET entrepôt ; et sur 5432 et 8008 les pods du cluster entre eux et
-     * l'opérateur. AUCUNE règle de sortie n'est posée : un standby joint S3, le DNS et l'API Kubernetes (Patroni).
+     * l'opérateur. Plus, sur 5432 seulement, TOUS les pods de chaque namespace de {@code clientNamespaces} (jamais 8008). AUCUNE règle de sortie n'est posée : un standby joint S3, le DNS et l'API Kubernetes (Patroni).
      */
     static NetworkPolicy networkPolicy(String name, String namespace, Map<String, String> labels, Tenant tenant, String platformNamespace,
                                        Map<String, String> platformApiLabels, String runNamespace, String operatorNamespace) {
+        return networkPolicy(name, namespace, labels, tenant, platformNamespace, platformApiLabels, runNamespace, operatorNamespace, List.of());
+    }
+
+    static NetworkPolicy networkPolicy(String name, String namespace, Map<String, String> labels, Tenant tenant, String platformNamespace,
+                                       Map<String, String> platformApiLabels, String runNamespace, String operatorNamespace,
+                                       List<String> clientNamespaces) {
         List<NetworkPolicyPeer> clients = new ArrayList<>();
         if (platformNamespace != null && !platformNamespace.isBlank() && platformApiLabels != null && !platformApiLabels.isEmpty()) {
             clients.add(new NetworkPolicyPeerBuilder()
@@ -237,6 +286,10 @@ final class ZalandoAdoptedCluster {
         }
         clients.add(new NetworkPolicyPeerBuilder().withNewPodSelector().withMatchLabels(Map.of(
                 "tenant_id", tenant.getId(), KubernetesManagedDatabaseSchedulerAdapter.CLIENT_LABEL, name)).endPodSelector().build());
+        for (String clientNamespace : clientNamespaces == null ? List.<String>of() : clientNamespaces) {
+            clients.add(new NetworkPolicyPeerBuilder()
+                    .withNewNamespaceSelector().withMatchLabels(Map.of("kubernetes.io/metadata.name", clientNamespace)).endNamespaceSelector().build());
+        }
         NetworkPolicyIngressRule clientRule = new NetworkPolicyIngressRuleBuilder().withFrom(clients)
                 .addNewPort().withProtocol("TCP").withNewPort(5432).endPort().build();
         List<NetworkPolicyPeer> members = new ArrayList<>();
@@ -257,6 +310,11 @@ final class ZalandoAdoptedCluster {
 
     static GenericKubernetesResource find(KubernetesClient client, String namespace, String name) {
         return client.genericKubernetesResources(CONTEXT).inNamespace(namespace).withName(name).get();
+    }
+
+    /** Réécrit la politique réseau d'un cluster déjà adopté (créée si absente) : le cluster, lui, n'est pas touché. */
+    static void replaceNetworkPolicy(KubernetesClient client, String namespace, NetworkPolicy policy) {
+        client.network().v1().networkPolicies().inNamespace(namespace).resource(policy).createOr(io.fabric8.kubernetes.client.dsl.NonDeletingOperation::update);
     }
 
     /** Secrets d'abord (le pod les lit), puis le CR, puis la politique réseau ; un échec retire ce qui a été créé. */
