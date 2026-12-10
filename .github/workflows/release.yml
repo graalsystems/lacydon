@@ -61,10 +61,16 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       runtimes: ${{ steps.plan.outputs.runtimes }}
     steps:
-      # Configuration Docker PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur).
-      # Partagée, le builder courant de buildx et le login ghcr passaient d'un job à l'autre.
-      - name: configuration Docker du job
-        run: echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
+      # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
+      # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
+      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait.
+      - name: état propre au job
+        run: |
+          {
+            echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
+            echo "HELM_REGISTRY_CONFIG=$RUNNER_TEMP/helm/registry.json"
+            echo "TUF_ROOT=$RUNNER_TEMP/sigstore"
+          } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: plan
         name: version et runtimes
@@ -107,10 +113,16 @@ jobs:
           - { nom: graal-lowcode, depot: graal/graal-lowcode, dossier: lowcode, dockerfile: Dockerfile }
           - { nom: edge-agent, depot: graal-runtime/edge-agent, dossier: devices/agent, dockerfile: Dockerfile.edge-agent }
     steps:
-      # Configuration Docker PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur).
-      # Partagée, le builder courant de buildx et le login ghcr passaient d'un job à l'autre.
-      - name: configuration Docker du job
-        run: echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
+      # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
+      # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
+      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait.
+      - name: état propre au job
+        run: |
+          {
+            echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
+            echo "HELM_REGISTRY_CONFIG=$RUNNER_TEMP/helm/registry.json"
+            echo "TUF_ROOT=$RUNNER_TEMP/sigstore"
+          } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: matrix.prepa == 'maven'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -191,6 +203,8 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.nom }}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: env.PUBLIER == 'true'
+        with:
+          install-dir: ${{ runner.temp }}/cosign
       - name: signature et digest
         if: env.PUBLIER == 'true'
         env:
@@ -199,7 +213,8 @@ jobs:
           DEPOT: ${{ matrix.depot }}
           NOM: ${{ matrix.nom }}
         run: |
-          cosign sign --yes "${IMAGE}@${DIGEST}"
+          # ghcr refuse parfois un jeton par intermittence (DENIED) : trois essais.
+          for essai in 1 2 3; do cosign sign --yes "${IMAGE}@${DIGEST}" && break; [ "$essai" -lt 3 ] || exit 1; sleep 30; done
           mkdir -p digests && jq -n --arg k "$DEPOT" --arg v "$DIGEST" '{($k): $v}' > "digests/$NOM.json"
       - if: env.PUBLIER == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -222,10 +237,16 @@ jobs:
       matrix:
         runtime: ${{ fromJSON(needs.plan.outputs.runtimes) }}
     steps:
-      # Configuration Docker PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur).
-      # Partagée, le builder courant de buildx et le login ghcr passaient d'un job à l'autre.
-      - name: configuration Docker du job
-        run: echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
+      # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
+      # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
+      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait.
+      - name: état propre au job
+        run: |
+          {
+            echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
+            echo "HELM_REGISTRY_CONFIG=$RUNNER_TEMP/helm/registry.json"
+            echo "TUF_ROOT=$RUNNER_TEMP/sigstore"
+          } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: place disque (jupyter, knime, superset dépassent les 14 Go libres d'un runner)
         if: runner.environment == 'github-hosted'
@@ -254,6 +275,8 @@ jobs:
           provenance: ${{ env.PUBLIER == 'true' && 'mode=max' || 'false' }}
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         if: env.PUBLIER == 'true'
+        with:
+          install-dir: ${{ runner.temp }}/cosign
       - name: signature et digest
         if: env.PUBLIER == 'true'
         env:
@@ -261,7 +284,8 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
           NOM: ${{ matrix.runtime }}
         run: |
-          cosign sign --yes "${IMAGE}@${DIGEST}"
+          # ghcr refuse parfois un jeton par intermittence (DENIED) : trois essais.
+          for essai in 1 2 3; do cosign sign --yes "${IMAGE}@${DIGEST}" && break; [ "$essai" -lt 3 ] || exit 1; sleep 30; done
           mkdir -p digests && jq -n --arg k "graal-runtime/$NOM" --arg v "$DIGEST" '{($k): $v}' > "digests/$NOM.json"
       - if: env.PUBLIER == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -281,10 +305,16 @@ jobs:
       packages: write
       id-token: write
     steps:
-      # Configuration Docker PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur).
-      # Partagée, le builder courant de buildx et le login ghcr passaient d'un job à l'autre.
-      - name: configuration Docker du job
-        run: echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
+      # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
+      # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
+      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait.
+      - name: état propre au job
+        run: |
+          {
+            echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
+            echo "HELM_REGISTRY_CONFIG=$RUNNER_TEMP/helm/registry.json"
+            echo "TUF_ROOT=$RUNNER_TEMP/sigstore"
+          } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -317,12 +347,15 @@ jobs:
           sbom: true
           provenance: mode=max
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          install-dir: ${{ runner.temp }}/cosign
       - name: signature et digest
         env:
           IMAGE: ${{ env.REGISTRE }}/graal-runtime/image-builder
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          cosign sign --yes "${IMAGE}@${DIGEST}"
+          # ghcr refuse parfois un jeton par intermittence (DENIED) : trois essais.
+          for essai in 1 2 3; do cosign sign --yes "${IMAGE}@${DIGEST}" && break; [ "$essai" -lt 3 ] || exit 1; sleep 30; done
           jq -n --arg v "$DIGEST" '{"graal-runtime/image-builder": $v}' > digests/image-builder.json
           rm digests/toolbox.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -342,12 +375,20 @@ jobs:
       packages: write
       id-token: write
     steps:
-      # Configuration Docker PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur).
-      # Partagée, le builder courant de buildx et le login ghcr passaient d'un job à l'autre.
-      - name: configuration Docker du job
-        run: echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
+      # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
+      # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
+      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait.
+      - name: état propre au job
+        run: |
+          {
+            echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
+            echo "HELM_REGISTRY_CONFIG=$RUNNER_TEMP/helm/registry.json"
+            echo "TUF_ROOT=$RUNNER_TEMP/sigstore"
+          } >> "$GITHUB_ENV"
       - uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          install-dir: ${{ runner.temp }}/cosign
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -359,7 +400,7 @@ jobs:
           crane copy "$src" "$REGISTRE/graal/rabbitmq:4.3.6"
           digest=$(crane digest "$REGISTRE/graal/rabbitmq:4.3.6")
           test "$digest" = "${src#*@}"
-          cosign sign --yes "$REGISTRE/graal/rabbitmq@$digest"
+          for essai in 1 2 3; do cosign sign --yes "$REGISTRE/graal/rabbitmq@$digest" && break; [ "$essai" -lt 3 ] || exit 1; sleep 30; done
           mkdir -p digests && jq -n --arg v "4.3.6@$digest" '{"graal/rabbitmq": $v}' > digests/rabbitmq.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -381,10 +422,16 @@ jobs:
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
-      # Configuration Docker PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur).
-      # Partagée, le builder courant de buildx et le login ghcr passaient d'un job à l'autre.
-      - name: configuration Docker du job
-        run: echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
+      # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
+      # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
+      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait.
+      - name: état propre au job
+        run: |
+          {
+            echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
+            echo "HELM_REGISTRY_CONFIG=$RUNNER_TEMP/helm/registry.json"
+            echo "TUF_ROOT=$RUNNER_TEMP/sigstore"
+          } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
       - if: env.PUBLIER == 'true'
