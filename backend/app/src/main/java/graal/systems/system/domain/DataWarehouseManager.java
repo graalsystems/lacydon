@@ -1228,8 +1228,9 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
             // ADR 0119 : `standby` n'est jamais lu d'un corps (seule la promotion le change), et ni le moteur ni l'adoption
             // ne se changent par PATCH (un PATCH ne fait ni adopter ni « dé-adopter » un entrepôt).
             if (!Objects.equals(beforePg.getEngine(), afterPg.getEngine())
-                    || !Objects.equals(beforePg.getAdopt(), afterPg.getAdopt())) {
-                return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("engine or adopt of a data warehouse can not be changed"));
+                    || !(beforePg.getAdopt() == null ? afterPg.getAdopt() == null : beforePg.getAdopt().sameSourceAs(afterPg.getAdopt()))) {
+                return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(
+                        "engine or adopt (client_namespaces apart) of a data warehouse can not be changed"));
             }
             afterPg.setStandby(beforePg.getStandby());
         }
@@ -1243,6 +1244,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         return this.rbacService.doIfPermission(tenant, CommonActions.DATAWAREHOUSE, oldDataWarehouse.getId(), CommonActions.DATAWAREHOUSE_EDIT,
                 DataResourceRights.doIfCanAttach(this.rbacService, tenant, newDataWarehouse.getLabels(), oldDataWarehouse.getLabels(), Mono.just(true))
                         .then(UserLabels.verify(newDataWarehouse.getMetadata(), StandardErrorCodes.DATAWAREHOUSE_INVALID))
+                        .then(Mono.defer(() -> updateAdoptedClients(tenant, oldDataWarehouse, newDataWarehouse)))
                         .then(Mono.defer(() -> this.dataWarehouseRepositoryAdapter.updateDataWarehouse(tenant, newDataWarehouse)))
                         .flatMap(j ->
                                 update(tenant, newDataWarehouse)
@@ -1250,6 +1252,23 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                                         .thenReturn(j)
                         )
         );
+    }
+
+    /**
+     * ADR 0119 (2026-12-10) : un PATCH de {@code options.adopt.client_namespaces} réécrit la NetworkPolicy du cluster adopté,
+     * AVANT la ligne (un cluster qui refuse laisse la ligne telle quelle, le PATCH rejoué voit encore la différence).
+     */
+    private Mono<Void> updateAdoptedClients(Tenant tenant, DataWarehouse old, DataWarehouse updated) {
+        if (!isAdoptedCluster(old) || !(old.getOptions() instanceof PostgreSQLOptions before)
+                || !(updated.getOptions() instanceof PostgreSQLOptions after)
+                || before.getAdopt() == null || after.getAdopt() == null
+                || before.getAdopt().clientNamespacesOrEmpty().equals(after.getAdopt().clientNamespacesOrEmpty())) {
+            return Mono.empty();
+        }
+        if (!this.adoptedClusterEnabled || this.managedDatabaseSchedulerAdapter == null) {
+            return Mono.error(new FeatureDisabledException(ADOPTED_CLUSTER_FEATURE));
+        }
+        return this.managedDatabaseSchedulerAdapter.updateAdoptedClients(tenant, updated);
     }
 
     /** Le premier champ de déploiement qu'un PATCH change sur une base gérée, ou {@code null}. */

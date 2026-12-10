@@ -6,6 +6,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import graal.systems.system.AdoptOptions;
 import io.fabric8.kubernetes.api.model.GenericKubernetesResource;
 import io.fabric8.kubernetes.api.model.Secret;
+import io.fabric8.kubernetes.api.model.networking.v1.NetworkPolicy;
+import io.fabric8.kubernetes.api.model.networking.v1.NetworkPolicyPeer;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -120,5 +122,49 @@ class ZalandoAdoptedClusterTest {
         cr.setAdditionalProperty("spec", Map.of("numberOfInstances", instances));
         cr.setAdditionalProperty("status", Map.of("PostgresClusterStatus", phase));
         return cr;
+    }
+
+    private static AdoptOptions withClients(String... namespaces) {
+        AdoptOptions adopt = valid();
+        adopt.setClientNamespaces(List.of(namespaces));
+        return adopt;
+    }
+
+    @Test
+    void clientNamespacesAreValidatedBeforeAnyObject() {
+        assertThat(ZalandoAdoptedCluster.refusal(withClients("insights360", "bi-1"), "graal", "graal-run")).isNull();
+        assertThat(ZalandoAdoptedCluster.refusal(withClients("a", "b", "c", "d", "e", "f"))).contains("at most 5");
+        assertThat(ZalandoAdoptedCluster.refusal(withClients("Insights"))).contains("DNS-1123");
+        assertThat(ZalandoAdoptedCluster.refusal(withClients("-x"))).contains("DNS-1123");
+        assertThat(ZalandoAdoptedCluster.refusal(withClients("a".repeat(64)))).contains("DNS-1123");
+        assertThat(ZalandoAdoptedCluster.refusal(withClients(""))).contains("DNS-1123");
+        for (String forbidden : List.of("kube-system", "kube-public", "kube-node-lease", "default", "kube-anything")) {
+            assertThat(ZalandoAdoptedCluster.refusal(withClients(forbidden))).as(forbidden).contains("system namespace");
+        }
+        assertThat(ZalandoAdoptedCluster.refusal(withClients("graal"), "graal", "graal-run")).contains("platform");
+        assertThat(ZalandoAdoptedCluster.refusal(withClients("graal-run"), "graal", "graal-run")).contains("run namespace");
+        assertThat(ZalandoAdoptedCluster.refusal(withClients("a", "a"))).contains("twice");
+        AdoptOptions withNull = valid();
+        withNull.setClientNamespaces(java.util.Arrays.asList("a", null));
+        assertThat(ZalandoAdoptedCluster.refusal(withNull)).contains("DNS-1123");
+    }
+
+    @Test
+    void eachClientNamespaceGetsOneWholeNamespacePeerOnTheDatabasePortOnly() {
+        graal.systems.core.Tenant tenant = graal.systems.system.scheduler.k8s.TemplateModels.tenant();
+        NetworkPolicy without = ZalandoAdoptedCluster.networkPolicy("dw-abc", "graal-c360", Map.of(), tenant, "graal", Map.of("app", "graal-api"),
+                "graal-run", "postgres-operator");
+        NetworkPolicy with = ZalandoAdoptedCluster.networkPolicy("dw-abc", "graal-c360", Map.of(), tenant, "graal", Map.of("app", "graal-api"),
+                "graal-run", "postgres-operator", List.of("insights360", "bi-1"));
+        List<NetworkPolicyPeer> before = without.getSpec().getIngress().get(0).getFrom();
+        List<NetworkPolicyPeer> after = with.getSpec().getIngress().get(0).getFrom();
+        assertThat(after).hasSize(before.size() + 2);
+        assertThat(after.subList(before.size(), after.size())).allSatisfy(peer -> assertThat(peer.getPodSelector()).isNull())
+                .extracting(peer -> peer.getNamespaceSelector().getMatchLabels().get("kubernetes.io/metadata.name"))
+                .containsExactly("insights360", "bi-1");
+        assertThat(with.getSpec().getIngress().get(0).getPorts()).extracting(p -> p.getPort().getIntVal()).containsExactly(5432);
+        // la règle des membres (5432 + 8008) ne change pas : jamais 8008 pour un client
+        assertThat(with.getSpec().getIngress().get(1)).isEqualTo(without.getSpec().getIngress().get(1));
+        assertThat(with.getSpec().getIngress()).hasSize(2);
     }
 }

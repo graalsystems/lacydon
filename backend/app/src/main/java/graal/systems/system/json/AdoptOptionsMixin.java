@@ -35,4 +35,7 @@ public abstract class AdoptOptionsMixin {
 
     @JsonProperty("parameters")
     private java.util.Map<String, String> parameters;
+
+    @JsonProperty("client_namespaces")
+    private java.util.List<String> clientNamespaces;
 }

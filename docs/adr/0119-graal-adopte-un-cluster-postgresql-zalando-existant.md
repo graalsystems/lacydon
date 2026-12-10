@@ -151,6 +151,10 @@ En dev (4efe3b68), aucun redémarrage en 31 min ; en prod (f62e1ab2), aucun en 3
 creuse. La reprise est passée par un script qui lit les seuls Secrets Kubernetes d'client360 (session Infisical expirée) ;
 `dev.py --adopter` reste la voie normale.
 
+## Précision du 2026-12-10 : des namespaces clients nommés
+
+À la bascule, les consommateurs de la source (pgbouncer, cube, MCP, application web) vivent dans un autre namespace du MÊME cluster Kubernetes : la NetworkPolicy du cluster adopté ne les admettait pas. Décision de Vincent : graal ouvre la copie adoptée à des namespaces **nommés**. `options.adopt.client_namespaces` (au plus 5 noms DNS-1123) ajoute, pour chacun, un pair `namespaceSelector kubernetes.io/metadata.name` (tous ses pods) sur le port 5432 seulement, jamais 8008. Refusés : `kube-*`, `default`, le namespace de la plateforme et celui des runs, les doublons. Modifiable après adoption par PATCH JSON de `/options/adopt/client_namespaces` (droit `/datawarehouse/edit`) : la NetworkPolicy est réécrite avant la ligne, le cluster n'est pas recréé ; rien d'autre d'`options.adopt` ne se patche. Le garde-fou de confiance existe déjà : l'adoption exige une infrastructure `trusted`, `private` et à namespace propre (`RelayedWorkloads.managedDatabaseRefusal`). Non vérifié : l'effet sur un CNI réel (k3d/prod).
+
 ## Non vérifié
 
 - La promotion (`POST /datawarehouses/{id}/promote`) et le rattrapage après `pg_switch_wal()` : gestes de la bascule.

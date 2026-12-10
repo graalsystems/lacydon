@@ -13,7 +13,9 @@ import graal.systems.common.FreemarkerRenderer;
 import graal.systems.core.FeatureDisabledException;
 import graal.systems.k8s.KubernetesClientFactory;
 import graal.systems.k8s.NamespaceUtils;
+import graal.systems.system.AdoptOptions;
 import graal.systems.system.DataWarehouse;
+import graal.systems.system.PostgreSQLOptions;
 import graal.systems.system.ExternalDataWarehouseOptions;
 import graal.systems.system.Infrastructure;
 import graal.systems.system.port.InfrastructureManagerInputPort;
@@ -669,5 +671,43 @@ class ManagedDatabaseSchedulerObjectsTest {
         }
         assertThat(KubernetesManagedDatabaseSchedulerAdapter.resourceName("dw-1"))
                 .isEqualTo(graal.systems.system.sql.JdbcDataWarehouseSqlAdapter.managedServiceName("dw-1"));
+    }
+
+    private DataWarehouse adoptedWith(String... clientNamespaces) {
+        DataWarehouse dw = ManagedDatabaseTemplateComplianceTest.dataWarehouse("postgresql");
+        PostgreSQLOptions options = (PostgreSQLOptions) dw.getOptions();
+        options.setEngine(PostgreSQLOptions.ENGINE_ZALANDO);
+        AdoptOptions adopt = new AdoptOptions();
+        adopt.setCredentialsSecretId("sec-1");
+        adopt.setS3WalPath("s3://b/p");
+        adopt.setClientNamespaces(java.util.List.of(clientNamespaces));
+        options.setAdopt(adopt);
+        return dw;
+    }
+
+    @Test
+    @DisplayName("ADR 0119 : updateAdoptedClients réécrit la NetworkPolicy d'un cluster adopté sans toucher au cluster")
+    void updateAdoptedClientsRewritesThePolicy() {
+        DataWarehouse dw = adoptedWith();
+        String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
+        graal.systems.core.Tenant tenant = TemplateModels.tenant();
+        ZalandoAdoptedCluster.create(this.client, NS, name,
+                ZalandoAdoptedCluster.clusterSpec(name, NS, java.util.Map.of(), ((PostgreSQLOptions) dw.getOptions()).getAdopt(), "1", 1024, "10Gi", "fast"),
+                java.util.List.of(), ZalandoAdoptedCluster.networkPolicy(name, NS, java.util.Map.of(), tenant, "graal", java.util.Map.of(),
+                        "graal-run", "postgres-operator"));
+        int before = this.client.network().v1().networkPolicies().inNamespace(NS).withName(name).get().getSpec().getIngress().get(0).getFrom().size();
+
+        dw = adoptedWith("insights360");
+        StepVerifier.create(this.adapter.updateAdoptedClients(tenant, dw)).verifyComplete();
+        var from = this.client.network().v1().networkPolicies().inNamespace(NS).withName(name).get().getSpec().getIngress().get(0).getFrom();
+        assertThat(from).hasSizeGreaterThan(before);
+        assertThat(from.get(from.size() - 1).getNamespaceSelector().getMatchLabels()).containsEntry("kubernetes.io/metadata.name", "insights360");
+        assertThat(ZalandoAdoptedCluster.find(this.client, NS, name)).isNotNull();
+
+        StepVerifier.create(this.adapter.updateAdoptedClients(tenant, adoptedWith("kube-system"))).expectError().verify();
+        // sans cluster : 404, rien n'est créé
+        DataWarehouse absent = adoptedWith("insights360");
+        absent.setId("absent");
+        StepVerifier.create(this.adapter.updateAdoptedClients(tenant, absent)).expectError().verify();
     }
 }
