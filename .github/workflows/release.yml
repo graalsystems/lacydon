@@ -63,13 +63,14 @@ jobs:
     steps:
       # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
       # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
-      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait.
+      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait. Rien dans $HOME.
       - name: état propre au job
         run: |
           {
             echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
             echo "HELM_REGISTRY_CONFIG=$RUNNER_TEMP/helm/registry.json"
             echo "TUF_ROOT=$RUNNER_TEMP/sigstore"
+            echo "npm_config_store_dir=$RUNNER_TEMP/pnpm-store"
           } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: plan
@@ -115,13 +116,14 @@ jobs:
     steps:
       # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
       # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
-      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait.
+      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait. Rien dans $HOME.
       - name: état propre au job
         run: |
           {
             echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
             echo "HELM_REGISTRY_CONFIG=$RUNNER_TEMP/helm/registry.json"
             echo "TUF_ROOT=$RUNNER_TEMP/sigstore"
+            echo "npm_config_store_dir=$RUNNER_TEMP/pnpm-store"
           } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - if: matrix.prepa == 'maven'
@@ -139,6 +141,7 @@ jobs:
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           package_json_file: web/package.json
+          dest: ${{ runner.temp }}/setup-pnpm
       - if: matrix.prepa == 'pnpm'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -239,13 +242,14 @@ jobs:
     steps:
       # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
       # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
-      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait.
+      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait. Rien dans $HOME.
       - name: état propre au job
         run: |
           {
             echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
             echo "HELM_REGISTRY_CONFIG=$RUNNER_TEMP/helm/registry.json"
             echo "TUF_ROOT=$RUNNER_TEMP/sigstore"
+            echo "npm_config_store_dir=$RUNNER_TEMP/pnpm-store"
           } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: place disque (jupyter, knime, superset dépassent les 14 Go libres d'un runner)
@@ -307,13 +311,14 @@ jobs:
     steps:
       # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
       # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
-      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait.
+      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait. Rien dans $HOME.
       - name: état propre au job
         run: |
           {
             echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
             echo "HELM_REGISTRY_CONFIG=$RUNNER_TEMP/helm/registry.json"
             echo "TUF_ROOT=$RUNNER_TEMP/sigstore"
+            echo "npm_config_store_dir=$RUNNER_TEMP/pnpm-store"
           } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -377,13 +382,14 @@ jobs:
     steps:
       # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
       # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
-      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait.
+      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait. Rien dans $HOME.
       - name: état propre au job
         run: |
           {
             echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
             echo "HELM_REGISTRY_CONFIG=$RUNNER_TEMP/helm/registry.json"
             echo "TUF_ROOT=$RUNNER_TEMP/sigstore"
+            echo "npm_config_store_dir=$RUNNER_TEMP/pnpm-store"
           } >> "$GITHUB_ENV"
       - uses: imjasonh/setup-crane@feee3b6bb0d4c68370f256a4502498c9227e5c6b # v0.7
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -424,13 +430,14 @@ jobs:
     steps:
       # État PROPRE au job (auto-hébergé : plusieurs runners, un seul utilisateur, un seul $HOME).
       # Partagés, le builder courant de buildx et le login ghcr passaient d'un job à l'autre, et
-      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait.
+      # cosign-installer réécrivait ~/.cosign/cosign pendant que l'autre job l'exécutait. Rien dans $HOME.
       - name: état propre au job
         run: |
           {
             echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config"
             echo "HELM_REGISTRY_CONFIG=$RUNNER_TEMP/helm/registry.json"
             echo "TUF_ROOT=$RUNNER_TEMP/sigstore"
+            echo "npm_config_store_dir=$RUNNER_TEMP/pnpm-store"
           } >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
