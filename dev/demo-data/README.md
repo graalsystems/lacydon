@@ -83,7 +83,7 @@ Chaque année est vérifiée après téléchargement contre `GET .../records?lim
 | **Total Parquet** | | **1 505 683** | **42,4 MiB** |
 | + CSV brut eco2mix 2025 | 2025 | 210 240 | 38,4 MiB |
 
-Durée totale du run initial (minibeast, 2026-09-24) : 215 s, 0 écart. Taille totale
+Durée totale du run initial (premier poste, 2026-09-24) : 215 s, 0 écart. Taille totale
 de `dev/data/` : 80 Mio.
 
 **Re-vérifié le 2026-09-24 sur un second poste** : `uv run dev/demo-data/fetch.py`
@@ -91,7 +91,7 @@ relancé en entier, **mêmes lignes, mêmes tailles à l'octet près** que ci-de
 (1 505 683 lignes Parquet, 42,4 MiB ; CSV brut 2025 : 210 240 lignes, 39 339,2 KiB ≈
 38,4 MiB) — la donnée est stable et reproductible. Deux différences par rapport au
 run initial :
-1. **Durée : 599 s (~10 min)**, contre 215 s sur minibeast — réseau sortant nettement
+1. **Durée : 599 s (~10 min)**, contre 215 s sur le premier poste — réseau sortant nettement
    plus lent sur ce poste vers `odre.opendatasoft.com` (constaté aussi vers
    `dl-cdn.alpinelinux.org` et `pypi.org` pendant les builds d'images : quelques
    dizaines à ~150 KiB/s en pointe, pas de coupure, juste lent). À anticiper pour
