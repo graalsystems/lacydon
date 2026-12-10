@@ -312,9 +312,18 @@ final class ZalandoAdoptedCluster {
         return client.genericKubernetesResources(CONTEXT).inNamespace(namespace).withName(name).get();
     }
 
-    /** Réécrit la politique réseau d'un cluster déjà adopté (créée si absente) : le cluster, lui, n'est pas touché. */
+    /**
+     * Réécrit la politique réseau d'un cluster déjà adopté : le cluster, lui, n'est pas touché. Suppression puis création,
+     * et non `update` : le Role de graal n'accorde que get/list/watch/create/delete sur les NetworkPolicy
+     * (`deploy/install/graal-run-rbac.yaml`, et le Role du paved road) — mesuré sur dev le 2026-12-10, un `update` rendait
+     * 403. Entre les deux appels, le namespace reste sous sa politique par défaut (default-deny) : la fenêtre FERME, elle
+     * n'ouvre rien.
+     */
     static void replaceNetworkPolicy(KubernetesClient client, String namespace, NetworkPolicy policy) {
-        client.network().v1().networkPolicies().inNamespace(namespace).resource(policy).createOr(io.fabric8.kubernetes.client.dsl.NonDeletingOperation::update);
+        var policies = client.network().v1().networkPolicies().inNamespace(namespace);
+        policies.withName(policy.getMetadata().getName()).delete();
+        policies.withName(policy.getMetadata().getName()).waitUntilCondition(java.util.Objects::isNull, 30, java.util.concurrent.TimeUnit.SECONDS);
+        policies.resource(policy).create();
     }
 
     /** Secrets d'abord (le pod les lit), puis le CR, puis la politique réseau ; un échec retire ce qui a été créé. */
