@@ -44,6 +44,11 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Runners : la variable de dépôt GRAAL_RUNNER (une étiquette, ex. `graal-release`) envoie un tag ou un
+# workflow_dispatch sur des runners auto-hébergés — la file de l'organisation sur GitHub peut tenir un
+# run des heures. Vide = runners GitHub. Un pull_request (peut-être d'un fork : le dépôt est public)
+# reste TOUJOURS sur un runner GitHub. GRAAL_BUILDX_DRIVER_OPTS borne le builder BuildKit sur une
+# machine partagée (ex. `cpuset-cpus=0-11` et `memory=24g`, une option par ligne).
 env:
   REGISTRE: ghcr.io/graalsystems
   PUBLIER: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
@@ -51,7 +56,7 @@ env:
 jobs:
   plan:
     name: plan
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name != 'pull_request' && vars.GRAAL_RUNNER || 'ubuntu-24.04' }}
     outputs:
       version: ${{ steps.plan.outputs.version }}
       runtimes: ${{ steps.plan.outputs.runtimes }}
@@ -81,7 +86,7 @@ jobs:
   applis:
     name: ${{ matrix.nom }}
     needs: plan
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name != 'pull_request' && vars.GRAAL_RUNNER || 'ubuntu-24.04' }}
     permissions:
       contents: read
       packages: write
@@ -151,6 +156,8 @@ jobs:
           echo "contexte=$ctx" >> "$GITHUB_OUTPUT"
           echo "fichier=$ctx/$DOCKERFILE" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: ${{ runner.environment == 'self-hosted' && vars.GRAAL_BUILDX_DRIVER_OPTS || '' }}
       - if: env.PUBLIER == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -196,7 +203,7 @@ jobs:
   runtimes:
     name: runtime ${{ matrix.runtime }}
     needs: plan
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name != 'pull_request' && vars.GRAAL_RUNNER || 'ubuntu-24.04' }}
     permissions:
       contents: read
       packages: write
@@ -209,8 +216,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: place disque (jupyter, knime, superset dépassent les 14 Go libres d'un runner)
+        if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: ${{ runner.environment == 'self-hosted' && vars.GRAAL_BUILDX_DRIVER_OPTS || '' }}
       - if: env.PUBLIER == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -253,7 +263,7 @@ jobs:
     name: runtime image-builder
     needs: [plan, runtimes]
     if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name != 'pull_request' && vars.GRAAL_RUNNER || 'ubuntu-24.04' }}
     permissions:
       contents: read
       packages: write
@@ -267,6 +277,8 @@ jobs:
       - id: base
         run: echo "toolbox=$(jq -r '."graal-runtime/toolbox"' digests/toolbox.json)" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: ${{ runner.environment == 'self-hosted' && vars.GRAAL_BUILDX_DRIVER_OPTS || '' }}
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
@@ -308,7 +320,7 @@ jobs:
     name: copies amont
     needs: plan
     if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name != 'pull_request' && vars.GRAAL_RUNNER || 'ubuntu-24.04' }}
     permissions:
       contents: read
       packages: write
@@ -342,7 +354,7 @@ jobs:
     if: >-
       !cancelled() && needs.applis.result == 'success' && needs.runtimes.result == 'success' &&
       (github.event_name != 'push' || (needs.image-builder.result == 'success' && needs.copies.result == 'success'))
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name != 'pull_request' && vars.GRAAL_RUNNER || 'ubuntu-24.04' }}
     permissions:
       contents: write # la GitHub Release
       packages: write
