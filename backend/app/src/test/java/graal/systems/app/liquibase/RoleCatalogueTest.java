@@ -167,8 +167,8 @@ class RoleCatalogueTest {
         }
         assertThat(granted.get("0000-0000-0000-0004")).as("Project Owner").contains("/workflow/*");
         assertThat(granted.get("0000-0000-0000-0005")).as("Project Contributor")
-                .contains("/workflow/read", "/workflow/create", "/workflow/edit", "/workflow/delete")
-                .doesNotContain("/workflow/*", "/workflow/grant");
+                .contains("/workflow/read", "/workflow/edit", "/workflow/delete")
+                .doesNotContain("/workflow/*", "/workflow/grant", "/workflow/create");
         assertThat(granted.get("0000-0000-0000-0007")).as("Project Reader").contains("/workflow/read")
                 .doesNotContain("/workflow/*", "/workflow/edit", "/workflow/delete");
     }

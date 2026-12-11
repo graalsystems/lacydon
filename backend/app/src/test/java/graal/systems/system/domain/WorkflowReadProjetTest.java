@@ -88,4 +88,18 @@ class WorkflowReadProjetTest {
                 .assertNext(ids -> assertThat(ids).containsExactly("wf-1"))
                 .verifyComplete();
     }
+
+    @Test
+    @DisplayName("lire les workflows du projet ne suffit pas pour supprimer un de leurs runs (2026-12-11)")
+    void unLecteurNeSupprimePasUnRun() {
+        WorkflowRepositoryAdapter workflows = Mockito.mock(WorkflowRepositoryAdapter.class);
+        WorkflowSchedulerAdapter scheduler = Mockito.mock(WorkflowSchedulerAdapter.class);
+        Mockito.when(workflows.findWorkflowById(any(), eq("wf-1"))).thenReturn(Mono.just(workflow("wf-1", "projet-1")));
+        Mockito.when(workflows.findRunByWorkflowIdAndRunId(any(), eq("wf-1"), eq("r1"))).thenReturn(Mono.just(new graal.systems.system.WorkflowRun()));
+        WorkflowManager manager = new WorkflowManager(workflows, scheduler, new DefaultInstantFactory(), null, null,
+                projetUnSeulement(), null, null, null, null, null, null);
+        StepVerifier.create(manager.deleteRunByWorkflowIdAndRunId(new Tenant(), "wf-1", "r1")).expectError().verify();
+        Mockito.verify(scheduler, Mockito.never()).cleanForRun(any(), any(), any());
+        Mockito.verify(workflows, Mockito.never()).deleteRunForWorkflow(any(), any(), any());
+    }
 }

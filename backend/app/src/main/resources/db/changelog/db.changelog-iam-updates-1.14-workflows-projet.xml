@@ -14,8 +14,9 @@
                    logicalFilePath="db/changelog/db.changelog-iam-updates-1.14-workflows-projet.xml">
 
     <!-- 2026-12-11 : les rôles de projet n'avaient AUCUN droit sur les workflows. Un Project Owner voyait les jobs
-         de son projet, pas ses workflows. Owner : /workflow/* ; Contributor : lecture, création, modification,
-         suppression (sans grant, comme pour les autres ressources qu'il partage) ; Reader : lecture. Additif. -->
+         de son projet, pas ses workflows. Owner : /workflow/* ; Contributor : lecture, modification, suppression
+         (pas /workflow/create : la création se vérifie sur le LOCATAIRE, un droit posé sur le projet n'y ouvrirait rien) ;
+         Reader : lecture. Additif. -->
     <changeSet author="graal" id="update-1.14-workflows-projet-data-permission" context="graal">
         <validCheckSum>ANY</validCheckSum>
         <loadUpdateData

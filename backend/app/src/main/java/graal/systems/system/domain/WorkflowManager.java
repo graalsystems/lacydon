@@ -390,7 +390,17 @@ public class WorkflowManager implements WorkflowManagerInputPort {
 
     @Override
     public Mono<WorkflowRun> deleteRunByWorkflowIdAndRunId(Tenant tenant, String workflowById, String runId) {
+        // 2026-12-11 (revue sécurité) : supprimer un run — et tuer ses pods s'il tourne — n'était protégé que par la
+        // LECTURE du workflow. Il faut maintenant /workflow/edit ou /run/delete sur le workflow, ou /run/delete sur son
+        // projet : un Project Reader ou un Workflow Reader lit les runs, il ne les supprime pas.
         return this.findWorkflowById(tenant, workflowById)
+                .flatMap(w -> this.rbacService.doIfAnyPermissions(tenant, w.getProjectId() == null
+                                ? List.of(Scope.of(CommonActions.WORKFLOW, w.getId(), CommonActions.WORKFLOW_EDIT),
+                                        Scope.of(CommonActions.WORKFLOW, w.getId(), CommonActions.RUN_DELETE))
+                                : List.of(Scope.of(CommonActions.WORKFLOW, w.getId(), CommonActions.WORKFLOW_EDIT),
+                                        Scope.of(CommonActions.WORKFLOW, w.getId(), CommonActions.RUN_DELETE),
+                                        Scope.of(CommonActions.PROJECT, w.getProjectId(), CommonActions.RUN_DELETE)),
+                        Mono.just(w)))
                 .flatMap(j -> this.workflowRepositoryAdapter.findRunByWorkflowIdAndRunId(tenant, workflowById, runId)
                         .flatMap(r -> this.workflowSchedulerAdapter.cleanForRun(tenant, j, r)
                                 .then(this.workflowRepositoryAdapter.deleteRunForWorkflow(tenant, j, r))
