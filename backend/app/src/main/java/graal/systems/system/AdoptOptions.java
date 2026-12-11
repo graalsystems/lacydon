@@ -38,8 +38,15 @@ public class AdoptOptions {
      * ADR 0119, précision du 2026-12-10). Modifiable après coup par PATCH : la NetworkPolicy est réécrite.
      */
     private java.util.List<String> clientNamespaces;
+    /**
+     * Secret du namespace du cluster qui porte SA PROPRE identité S3 de sauvegarde (format du rôle {@code postgres-walg-bucket}
+     * de la plateforme : {@code WAL_S3_BUCKET}, {@code AWS_ACCESS_KEY_ID}, {@code AWS_SECRET_ACCESS_KEY}), nommé
+     * {@code <cluster>-walg-<env>}. Sans lui, un cluster promu n'archive rien : l'opérateur ne fournit pas de clés S3
+     * (mesuré le 2026-12-11, 0 WAL archivé depuis la promotion). Modifiable par PATCH ; graal ne lit jamais ses valeurs.
+     */
+    private String backupSecret;
 
-    /** Vrai si tout est identique, {@code clientNamespaces} mis à part (seul champ qu'un PATCH peut changer). */
+    /** Vrai si tout est identique, {@code clientNamespaces} et {@code backupSecret} mis à part (champs qu'un PATCH peut changer). */
     public boolean sameSourceAs(AdoptOptions other) {
         if (other == null) {
             return false;

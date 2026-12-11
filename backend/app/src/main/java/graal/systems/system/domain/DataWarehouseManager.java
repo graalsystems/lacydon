@@ -1230,7 +1230,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
             if (!Objects.equals(beforePg.getEngine(), afterPg.getEngine())
                     || !(beforePg.getAdopt() == null ? afterPg.getAdopt() == null : beforePg.getAdopt().sameSourceAs(afterPg.getAdopt()))) {
                 return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(
-                        "engine or adopt (client_namespaces apart) of a data warehouse can not be changed"));
+                        "engine or adopt (client_namespaces and backup_secret apart) of a data warehouse can not be changed"));
             }
             afterPg.setStandby(beforePg.getStandby());
         }
@@ -1245,6 +1245,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                 DataResourceRights.doIfCanAttach(this.rbacService, tenant, newDataWarehouse.getLabels(), oldDataWarehouse.getLabels(), Mono.just(true))
                         .then(UserLabels.verify(newDataWarehouse.getMetadata(), StandardErrorCodes.DATAWAREHOUSE_INVALID))
                         .then(Mono.defer(() -> updateAdoptedClients(tenant, oldDataWarehouse, newDataWarehouse)))
+                        .then(Mono.defer(() -> updateAdoptedBackup(tenant, oldDataWarehouse, newDataWarehouse)))
                         .then(Mono.defer(() -> this.dataWarehouseRepositoryAdapter.updateDataWarehouse(tenant, newDataWarehouse)))
                         .flatMap(j ->
                                 update(tenant, newDataWarehouse)
@@ -1269,6 +1270,23 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
             return Mono.error(new FeatureDisabledException(ADOPTED_CLUSTER_FEATURE));
         }
         return this.managedDatabaseSchedulerAdapter.updateAdoptedClients(tenant, updated);
+    }
+
+    /**
+     * ADR 0119 (2026-12-11) : un PATCH de {@code options.adopt.backup_secret} pose l'identité S3 de sauvegarde dans le CR du
+     * cluster adopté, AVANT la ligne (même règle que {@code client_namespaces}).
+     */
+    private Mono<Void> updateAdoptedBackup(Tenant tenant, DataWarehouse old, DataWarehouse updated) {
+        if (!isAdoptedCluster(old) || !(old.getOptions() instanceof PostgreSQLOptions before)
+                || !(updated.getOptions() instanceof PostgreSQLOptions after)
+                || before.getAdopt() == null || after.getAdopt() == null
+                || Objects.equals(StringUtils.trimToNull(before.getAdopt().getBackupSecret()), StringUtils.trimToNull(after.getAdopt().getBackupSecret()))) {
+            return Mono.empty();
+        }
+        if (!this.adoptedClusterEnabled || this.managedDatabaseSchedulerAdapter == null) {
+            return Mono.error(new FeatureDisabledException(ADOPTED_CLUSTER_FEATURE));
+        }
+        return this.managedDatabaseSchedulerAdapter.updateAdoptedBackup(tenant, updated);
     }
 
     /** Le premier champ de déploiement qu'un PATCH change sur une base gérée, ou {@code null}. */

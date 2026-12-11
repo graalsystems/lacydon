@@ -78,6 +78,14 @@ public interface ManagedDatabaseSchedulerAdapter {
     }
 
     /** ADR 0119 (2026-12-10) : réécrit la NetworkPolicy d'un cluster adopté d'après {@code options.adopt.client_namespaces}. Défaut : refus. */
+    /**
+     * ADR 0119 : pose (ou retire) l'identité S3 de sauvegarde d'un cluster adopté ({@code options.adopt.backup_secret}),
+     * après avoir vérifié que le Secret existe (un {@code secretKeyRef} absent laisserait le pod sans démarrer).
+     */
+    default Mono<Void> updateAdoptedBackup(Tenant tenant, DataWarehouse dataWarehouse) {
+        return Mono.error(new graal.systems.core.FeatureDisabledException("datawarehouse.adopted-cluster"));
+    }
+
     default Mono<Void> updateAdoptedClients(Tenant tenant, DataWarehouse dataWarehouse) {
         return Mono.error(new graal.systems.core.FeatureDisabledException("datawarehouse.adopted-cluster"));
     }
