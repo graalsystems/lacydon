@@ -70,5 +70,6 @@
     <include file="db.changelog-iam-updates-1.11-magasins.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-iam-updates-1.12-scim.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-iam-updates-1.13-audit-external-ref.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-iam-updates-1.14-workflows-projet.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

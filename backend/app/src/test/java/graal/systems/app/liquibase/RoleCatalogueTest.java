@@ -152,6 +152,27 @@ class RoleCatalogueTest {
         return constants;
     }
 
+    @Test
+    @DisplayName("les roles de projet voient les workflows du projet (2026-12-11)")
+    void projectRolesReadWorkflows() throws IOException {
+        // Un Project Owner voyait les jobs de son projet, pas ses workflows : aucun role de projet ne portait /workflow/*.
+        Map<String, Set<String>> granted = new TreeMap<>();
+        for (Path csv : seedFiles("-data-permission.csv")) {
+            for (String line : rows(csv)) {
+                String[] cells = line.split(";");
+                if (cells.length >= 3) {
+                    granted.computeIfAbsent(cells[1], k -> new TreeSet<>()).add(cells[2]);
+                }
+            }
+        }
+        assertThat(granted.get("0000-0000-0000-0004")).as("Project Owner").contains("/workflow/*");
+        assertThat(granted.get("0000-0000-0000-0005")).as("Project Contributor")
+                .contains("/workflow/read", "/workflow/create", "/workflow/edit", "/workflow/delete")
+                .doesNotContain("/workflow/*", "/workflow/grant");
+        assertThat(granted.get("0000-0000-0000-0007")).as("Project Reader").contains("/workflow/read")
+                .doesNotContain("/workflow/*", "/workflow/edit", "/workflow/delete");
+    }
+
     private static Set<String> seededRoles() throws IOException {
         Set<String> roles = new TreeSet<>();
         for (Path csv : seedFiles("-data-role.csv")) {

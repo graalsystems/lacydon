@@ -106,22 +106,31 @@ public class WorkflowManager implements WorkflowManagerInputPort {
     public Mono<Page<Workflow>> findWorkflows(Tenant tenant, Pageable pageable) {
         return this.workflowRepositoryAdapter.findWorkflows(tenant, pageable)
                 .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(b -> this.rbacService.hasPermission(tenant, b, CommonActions.WORKFLOW_READ))
+                        .filterWhen(b -> this.rbacService.hasAnyPermissions(tenant, readScopes(b)))
                         .collectList()
                         .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
     }
 
     @Override
     public Mono<Workflow> findWorkflowById(Tenant tenant, String id) {
-        return this.rbacService.doIfPermission(tenant, CommonActions.WORKFLOW, id, CommonActions.WORKFLOW_READ,
-                this.workflowRepositoryAdapter.findWorkflowById(tenant, id)
-        );
+        // 2026-12-11 : le droit se lit sur le workflow OU sur son projet, comme pour un job. Avant, un Project Owner
+        // ne voyait aucun workflow de son projet (seule une affectation sur le workflow lui-même comptait).
+        return this.workflowRepositoryAdapter.findWorkflowById(tenant, id)
+                .flatMap(w -> this.rbacService.doIfAnyPermissions(tenant, readScopes(w), Mono.just(w)));
     }
 
     @Override
     public Flux<Workflow> findWorkflowsByIds(Tenant tenant, List<String> ids) {
         return this.workflowRepositoryAdapter.findWorkflowsByIds(tenant, ids)
-                .filterWhen(i -> this.rbacService.hasPermission(tenant, i, CommonActions.WORKFLOW_READ));
+                .filterWhen(i -> this.rbacService.hasAnyPermissions(tenant, readScopes(i)));
+    }
+
+    /** {@code /workflow/read} sur le workflow ou sur son projet (un workflow sans projet : le workflow seul). */
+    private static List<Scope> readScopes(Workflow workflow) {
+        return workflow.getProjectId() == null
+                ? List.of(Scope.of(CommonActions.WORKFLOW, workflow.getId(), CommonActions.WORKFLOW_READ))
+                : List.of(Scope.of(CommonActions.WORKFLOW, workflow.getId(), CommonActions.WORKFLOW_READ),
+                        Scope.of(CommonActions.PROJECT, workflow.getProjectId(), CommonActions.WORKFLOW_READ));
     }
 
     @Override
