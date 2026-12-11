@@ -77,6 +77,16 @@ public class Workflow implements Serializable, Persistable<String> {
     private Integer maxActiveRuns;
     /** Steps in flight at the same time in ONE run (ADR 0102) ; absent = unlimited. */
     private Integer maxParallelTasks;
+    /**
+     * Ce qu'un échec définitif fait au reste du run (2026-12-11) : {@link #FAILURE_POLICY_STOP} (défaut, le comportement
+     * d'avant) — plus aucune étape {@code all_success} ne démarre, où qu'elle soit ; {@link #FAILURE_POLICY_DOWNSTREAM}
+     * — seules les étapes {@code all_success} EN AVAL de l'échec sont sautées, les branches indépendantes continuent. Le
+     * run finit en échec dans les deux cas.
+     */
+    private String failurePolicy;
+
+    public static final String FAILURE_POLICY_STOP = "stop";
+    public static final String FAILURE_POLICY_DOWNSTREAM = "downstream";
     /** The declared parameters (ADR 0102). */
     private List<WorkflowInput> inputs;
 

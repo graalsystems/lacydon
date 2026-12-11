@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-job-updates-2026-12-11-workflow-failure-policy.xml">
+
+    <!-- 2026-12-11 : ce qu'un échec définitif fait au reste du run (stop, le défaut, ou downstream). Additif : NULL = stop. -->
+    <changeSet author="graal" id="updates-2026-12-11-workflow-failure-policy">
+        <preConditions onFail="MARK_RAN">
+            <not>
+                <columnExists tableName="workflow" columnName="failure_policy"/>
+            </not>
+        </preConditions>
+        <addColumn tableName="workflow">
+            <column name="failure_policy" type="VARCHAR(16)"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

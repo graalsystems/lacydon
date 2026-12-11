@@ -123,6 +123,8 @@ public class WorkflowEngine implements SmartLifecycle {
 
     static final Set<String> SUCCESS = Set.of("complete", "completed", "succeeded");
     static final Set<String> FAILURE = Set.of("failed", "error", "killed", "cancelled", "canceled");
+    /** La raison d'une étape sautée en aval d'un échec ({@code failure_policy=downstream}) : relue d'un tic à l'autre. */
+    static final String BLOCKED_BY_FAILURE = "en aval d'une étape en échec : étape non lancée";
 
     /** Réveil du leader quand un run est accepté par une autre réplique : charge utile = l'id du run. */
     public static final String WAKE_CHANNEL = "graal_workflow_wake";
@@ -813,6 +815,9 @@ public class WorkflowEngine implements SmartLifecycle {
         Set<String> inFlight = new HashSet<>();
         List<String> exhausted = new ArrayList<>();
         Set<String> failed = new HashSet<>();
+        // failure_policy=downstream : les étapes sautées PARCE QU'un amont a échoué (elles bloquent leur propre aval).
+        Set<String> blocked = new HashSet<>();
+        boolean downstream = graal.systems.system.Workflow.FAILURE_POLICY_DOWNSTREAM.equals(workflow.getFailurePolicy());
         List<WorkflowRunStep> toRetry = new ArrayList<>();
         List<WorkflowRunStep> fanOuts = new ArrayList<>();
         int leaves = 0;
@@ -832,7 +837,12 @@ public class WorkflowEngine implements SmartLifecycle {
             }
             switch (step.status()) {
                 case WorkflowRunStep.SUCCEEDED -> succeeded.add(step.taskName());
-                case WorkflowRunStep.SKIPPED -> skipped.add(step.taskName());
+                case WorkflowRunStep.SKIPPED -> {
+                    skipped.add(step.taskName());
+                    if (BLOCKED_BY_FAILURE.equals(step.error())) {
+                        blocked.add(step.taskName());
+                    }
+                }
                 case WorkflowRunStep.FAILED -> {
                     if (task.getForEach() != null || step.attempt() >= WorkflowDag.maxAttempts(task)) {
                         failed.add(step.taskName());
@@ -856,7 +866,7 @@ public class WorkflowEngine implements SmartLifecycle {
         }
         // Sans aucune règle de déclenchement dans le graphe, un échec définitif arrête la SUITE (le comportement
         // d'avant le lot L2) : rien de nouveau ; on attend la fin des étapes en cours.
-        if (!exhausted.isEmpty() && !dag.usesTriggerRules()) {
+        if (!exhausted.isEmpty() && !dag.usesTriggerRules() && !downstream) {
             return inFlight.isEmpty()
                     ? finish(tenant, workflow, running, "failed", "étape(s) en échec : " + String.join(", ", exhausted), now)
                     : Flux.fromIterable(fanOuts).concatMap(parent -> fanOut(tenant, workflow, run, dag, parent, latest, now, plan, true)).then();
@@ -893,10 +903,18 @@ public class WorkflowEngine implements SmartLifecycle {
         do {
             progressed = false;
             for (Task task : dag.ready(settled, failed, started)) {
-                boolean halted = failing && WorkflowDag.rule(task) == WorkflowDag.TriggerRule.ALL_SUCCESS;
+                boolean allSuccess = WorkflowDag.rule(task) == WorkflowDag.TriggerRule.ALL_SUCCESS;
+                // stop (défaut) : un échec n'importe où arrête toute étape all_success. downstream : seulement celles
+                // dont une dépendance directe a échoué, ou a été sautée pour cette raison (l'aval de l'échec).
+                boolean halted = downstream
+                        ? allSuccess && WorkflowDag.dependsOf(task).stream().anyMatch(d -> failed.contains(d) || blocked.contains(d))
+                        : failing && allSuccess;
                 if (halted || dag.skipped(task, skippedNow, failed)) {
                     started.add(task.getName());
-                    plan.starts.add(skip(tenant, run, task, halted ? "run en échec : étape non lancée" : null, now));
+                    plan.starts.add(skip(tenant, run, task, halted ? (downstream ? BLOCKED_BY_FAILURE : "run en échec : étape non lancée") : null, now));
+                    if (halted && downstream) {
+                        blocked.add(task.getName());
+                    }
                     skippedNow.add(task.getName());
                     settled.add(task.getName());
                     progressed = true;

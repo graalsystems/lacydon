@@ -248,6 +248,10 @@ public final class WorkflowDag {
         if (workflow.getMaxActiveRuns() != null && workflow.getMaxActiveRuns() < 1) {
             throw StandardErrorCodes.WORKFLOW_INVALID.wrapAsException("max_active_runs doit être au moins 1");
         }
+        if (workflow.getFailurePolicy() != null && !graal.systems.system.Workflow.FAILURE_POLICY_STOP.equals(workflow.getFailurePolicy())
+                && !graal.systems.system.Workflow.FAILURE_POLICY_DOWNSTREAM.equals(workflow.getFailurePolicy())) {
+            throw StandardErrorCodes.WORKFLOW_INVALID.wrapAsException("failure_policy : stop ou downstream");
+        }
         if (workflow.getMaxParallelTasks() != null && (workflow.getMaxParallelTasks() < 1 || workflow.getMaxParallelTasks() > MAX_PARALLEL_TASKS)) {
             throw StandardErrorCodes.WORKFLOW_INVALID.wrapAsException("max_parallel_tasks entre 1 et " + MAX_PARALLEL_TASKS);
         }
@@ -737,7 +741,7 @@ public final class WorkflowDag {
         }
     }
 
-    private static List<String> dependsOf(Task task) {
+    public static List<String> dependsOf(Task task) {
         return task.getDepends() == null ? List.of() : task.getDepends();
     }
 

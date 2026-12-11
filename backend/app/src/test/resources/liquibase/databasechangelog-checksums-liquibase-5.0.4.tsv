@@ -384,6 +384,7 @@ s_system	updates-2026-12-06-kerberos-principal-proxy-id	graal	db/changelog/db.ch
 s_system	updates-2026-12-06-kerberos-user-issue	graal	db/changelog/db.changelog-job-updates-2026-12-06-kerberos-user-sync.xml	9:9416a1ed9f2f9506841c6b57215f8852	EXECUTED
 s_system	updates-2026-12-06-kerberos-user-sync-columns	graal	db/changelog/db.changelog-job-updates-2026-12-06-kerberos-user-sync.xml	9:f9a6d1f7ffdfa7b493a407b6591200c6	EXECUTED
 s_system	updates-2026-12-07-kerberos-kdc-proxy-id-until	graal	db/changelog/db.changelog-job-updates-2026-12-07-kerberos-dk1-revue-2.xml	9:9133f1dd7e064342e43d467880024a8f	EXECUTED
+s_system	updates-2026-12-11-workflow-failure-policy	graal	db/changelog/db.changelog-job-updates-2026-12-11-workflow-failure-policy.xml	9:4cc2b1fa9933d29a5b1d512c15c52eba	EXECUTED
 s_system	updates-l07-1-data-connection	graal	db/changelog/db.changelog-job-updates-l07-donnees.xml	9:c7f82eadb6b5ffbe44149e7d166f3048	EXECUTED
 s_system	updates-l07-2-lineage	graal	db/changelog/db.changelog-job-updates-l07-donnees.xml	9:3a71f7f2ef0c0a8ee59b281f592bc391	EXECUTED
 s_system	updates-l07-3-run-quality	graal	db/changelog/db.changelog-job-updates-l07-donnees.xml	9:8c39ba9e04b1bc23f4c8cdcea59ad227	EXECUTED
