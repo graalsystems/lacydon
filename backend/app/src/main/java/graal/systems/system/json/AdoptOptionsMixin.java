@@ -38,4 +38,7 @@ public abstract class AdoptOptionsMixin {
 
     @JsonProperty("client_namespaces")
     private java.util.List<String> clientNamespaces;
+
+    @JsonProperty("backup_secret")
+    private String backupSecret;
 }

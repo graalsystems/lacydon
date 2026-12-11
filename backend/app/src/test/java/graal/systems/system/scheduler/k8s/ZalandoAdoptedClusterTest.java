@@ -167,4 +167,34 @@ class ZalandoAdoptedClusterTest {
         assertThat(with.getSpec().getIngress().get(1)).isEqualTo(without.getSpec().getIngress().get(1));
         assertThat(with.getSpec().getIngress()).hasSize(2);
     }
+
+    @Test
+    void theBackupSecretCanOnlyBeTheClustersOwn() {
+        assertThat(ZalandoAdoptedCluster.backupSecretRefusal("dw-abc", null)).isNull();
+        assertThat(ZalandoAdoptedCluster.backupSecretRefusal("dw-abc", "dw-abc-walg-prod")).isNull();
+        assertThat(ZalandoAdoptedCluster.backupSecretRefusal("dw-abc", "dw-other-walg-prod")).contains("dw-abc-walg-");
+        assertThat(ZalandoAdoptedCluster.backupSecretRefusal("dw-abc", "dw-abc-walg-")).contains("dw-abc-walg-");
+        assertThat(ZalandoAdoptedCluster.backupSecretRefusal("dw-abc", "dw-abc-walg-Prod")).contains("dw-abc-walg-");
+        assertThat(ZalandoAdoptedCluster.backupSecretRefusal("dw-abc", "graal-app-secrets")).contains("dw-abc-walg-");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void theBackupIdentityIsThreeSecretRefsAndSurvivesThePromotion() {
+        AdoptOptions adopt = valid();
+        adopt.setBackupSecret("dw-abc-walg-prod");
+        Map<String, Object> spec = (Map<String, Object>) ZalandoAdoptedCluster.clusterSpec("dw-abc", "ns", Map.of(), adopt, "1", 1024, "10Gi", "fast")
+                .get("spec");
+        List<Map<String, Object>> env = (List<Map<String, Object>>) spec.get("env");
+        for (String key : ZalandoAdoptedCluster.BACKUP_KEYS) {
+            assertThat(env).anySatisfy(e -> {
+                assertThat(e.get("name")).isEqualTo(key);
+                assertThat(((Map<String, Object>) ((Map<String, Object>) e.get("valueFrom")).get("secretKeyRef")))
+                        .containsEntry("name", "dw-abc-walg-prod").containsEntry("key", key);
+            });
+        }
+        assertThat(env).noneSatisfy(e -> assertThat(e).containsKey("value").containsEntry("name", "AWS_SECRET_ACCESS_KEY"));
+        assertThat(ZalandoAdoptedCluster.backupEnv(null)).isEmpty();
+        assertThat(ZalandoAdoptedCluster.backupEnv(" ")).isEmpty();
+    }
 }

@@ -75,6 +75,10 @@ final class ZalandoAdoptedCluster {
     /** Au plus ce nombre de namespaces clients (ADR 0119, 2026-12-10). */
     static final int MAX_CLIENT_NAMESPACES = 5;
     static final Pattern NAMESPACE = Pattern.compile("^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$");
+    /** Suffixe d'environnement du Secret de sauvegarde ({@code <cluster>-walg-<env>}, rôle {@code postgres-walg-bucket}). */
+    static final Pattern BACKUP_ENV = Pattern.compile("^[a-z0-9]{1,16}$");
+    /** Les clés que le Secret de sauvegarde porte, et les variables de Spilo qu'elles deviennent (mêmes noms). */
+    static final List<String> BACKUP_KEYS = List.of("WAL_S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY");
     /** Jamais ouverts à la base, sans exception : les namespaces du système (et {@code kube-*}). */
     static final java.util.Set<String> FORBIDDEN_CLIENT_NAMESPACES = java.util.Set.of("kube-system", "kube-public", "kube-node-lease", "default");
 
@@ -210,7 +214,9 @@ final class ZalandoAdoptedCluster {
                 "limits", Map.of("cpu", cpu, "memory", memory)));
         spec.put("standby", Map.of("s3_wal_path", adopt.getS3WalPath()));
         spec.put("enableConnectionPooler", false);
-        spec.put("env", standbyEnv(name, adopt));
+        List<Map<String, Object>> env = standbyEnv(name, adopt);
+        env.addAll(backupEnv(adopt.getBackupSecret()));
+        spec.put("env", env);
         Map<String, Object> cr = new LinkedHashMap<>();
         cr.put("apiVersion", "acid.zalan.do/v1");
         cr.put("kind", "postgresql");
@@ -236,6 +242,67 @@ final class ZalandoAdoptedCluster {
             env.add(Map.of("name", "STANDBY_AWS_REGION", "value", adopt.getS3Region().trim()));
         }
         return env;
+    }
+
+    /**
+     * L'identité S3 PROPRE au cluster, pour l'archivage de ses WAL et ses sauvegardes : sans elle, la configuration de
+     * l'opérateur ne donne qu'un bucket sans clés et {@code wal-push} échoue (ADR 0119, mesuré le 2026-12-11). Vide si
+     * aucun Secret n'est désigné.
+     */
+    static List<Map<String, Object>> backupEnv(String backupSecret) {
+        List<Map<String, Object>> env = new ArrayList<>();
+        if (backupSecret != null && !backupSecret.isBlank()) {
+            for (String key : BACKUP_KEYS) {
+                env.add(secretEnv(key, backupSecret.trim(), key));
+            }
+        }
+        return env;
+    }
+
+    /** Le Secret de sauvegarde ne peut être que {@code <cluster>-walg-<env>} : jamais celui d'un autre cluster du namespace. */
+    static String backupSecretRefusal(String name, String backupSecret) {
+        if (backupSecret == null || backupSecret.isBlank()) {
+            return null;
+        }
+        String prefix = name + "-walg-";
+        String s = backupSecret.trim();
+        if (!s.startsWith(prefix) || !BACKUP_ENV.matcher(s.substring(prefix.length())).matches()) {
+            return "adopt.backup_secret must be " + prefix + "<env> (a Secret of the cluster's namespace)";
+        }
+        return null;
+    }
+
+    /**
+     * Pose (ou retire, {@code backupSecret} vide) l'identité S3 de sauvegarde dans le CR. Le Secret doit EXISTER : un
+     * {@code secretKeyRef} absent laisserait les pods redémarrés en {@code CreateContainerConfigError}. L'opérateur
+     * redémarre les pods (bascule Patroni) pour appliquer l'environnement.
+     */
+    static void setBackup(KubernetesClient client, String namespace, String name, String backupSecret) {
+        String refused = backupSecretRefusal(name, backupSecret);
+        if (refused != null) {
+            throw new IllegalArgumentException(refused);
+        }
+        if (backupSecret != null && !backupSecret.isBlank()) {
+            Secret s = client.secrets().inNamespace(namespace).withName(backupSecret.trim()).get();
+            if (s == null || s.getData() == null || !s.getData().keySet().containsAll(BACKUP_KEYS)) {
+                throw new IllegalStateException("adopt.backup_secret: Secret " + backupSecret.trim() + " absent from " + namespace
+                        + " or without " + BACKUP_KEYS);
+            }
+        }
+        edit(client, namespace, name, cr -> {
+            Map<String, Object> spec = specOf(cr);
+            List<Object> kept = new ArrayList<>();
+            if (spec.get("env") instanceof List<?> env) {
+                for (Object e : env) {
+                    if (!(e instanceof Map<?, ?> m && BACKUP_KEYS.contains(String.valueOf(m.get("name"))))) {
+                        kept.add(e);
+                    }
+                }
+            }
+            kept.addAll(backupEnv(backupSecret));
+            spec.put("env", kept);
+            cr.getAdditionalProperties().put("spec", spec);
+        });
     }
 
     private static Map<String, Object> secretEnv(String envName, String secret, String key) {

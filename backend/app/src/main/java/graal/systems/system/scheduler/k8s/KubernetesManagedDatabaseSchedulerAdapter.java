@@ -1295,6 +1295,15 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                         if (ZalandoAdoptedCluster.find(client, namespace, name) != null) {
                             throw StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("cluster " + name + " already exists");
                         }
+                        String backup = options.getAdopt().getBackupSecret();
+                        String backupRefused = ZalandoAdoptedCluster.backupSecretRefusal(name, backup);
+                        if (backupRefused != null) {
+                            throw StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(backupRefused);
+                        }
+                        if (backup != null && !backup.isBlank() && client.secrets().inNamespace(namespace).withName(backup.trim()).get() == null) {
+                            throw StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("adopt.backup_secret: Secret " + backup.trim()
+                                    + " absent from " + namespace);
+                        }
                         ZalandoAdoptedCluster.create(client, namespace, name,
                                 ZalandoAdoptedCluster.clusterSpec(name, namespace, labels, options.getAdopt(), cpu(type), memoryMi(type),
                                         options.getStorageSize(), options.getStorageClass(), this.spiloImage),
@@ -1330,6 +1339,31 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                             ZalandoAdoptedCluster.networkPolicy(name, namespace, labels(tenant, dataWarehouse), tenant,
                                     this.runNetworkPolicies.platformNamespace(), this.runNetworkPolicies.platformApiLabels(),
                                     this.namespaceUtils.getRunNamespace(tenant), this.operatorNamespace, adopt.clientNamespacesOrEmpty()));
+                    return Boolean.TRUE;
+                }).subscribeOn(Schedulers.boundedElastic()))
+                .then();
+    }
+
+    @Override
+    public Mono<Void> updateAdoptedBackup(Tenant tenant, DataWarehouse dataWarehouse) {
+        if (!isAdopted(dataWarehouse)) {
+            return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException("not an adopted cluster"));
+        }
+        graal.systems.system.AdoptOptions adopt = ((PostgreSQLOptions) dataWarehouse.getOptions()).getAdopt();
+        String backup = adopt == null ? null : adopt.getBackupSecret();
+        return existingTarget(tenant, dataWarehouse)
+                .switchIfEmpty(Mono.error(StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.wrapAsException(dataWarehouse.getId())))
+                .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
+                    String namespace = NamespaceUtils.targetNamespace(target);
+                    String name = resourceName(dataWarehouse.getId());
+                    if (ZalandoAdoptedCluster.find(client, namespace, name) == null) {
+                        throw StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.wrapAsException(dataWarehouse.getId());
+                    }
+                    try {
+                        ZalandoAdoptedCluster.setBackup(client, namespace, name, backup);
+                    } catch (IllegalArgumentException | IllegalStateException e) {
+                        throw StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(e.getMessage());
+                    }
                     return Boolean.TRUE;
                 }).subscribeOn(Schedulers.boundedElastic()))
                 .then();

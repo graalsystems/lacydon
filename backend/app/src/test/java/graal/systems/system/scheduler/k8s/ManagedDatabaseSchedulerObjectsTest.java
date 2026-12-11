@@ -710,4 +710,40 @@ class ManagedDatabaseSchedulerObjectsTest {
         absent.setId("absent");
         StepVerifier.create(this.adapter.updateAdoptedClients(tenant, absent)).expectError().verify();
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    @DisplayName("ADR 0119 : updateAdoptedBackup pose l'identité S3 du cluster si son Secret existe, la retire sur une valeur vide")
+    void updateAdoptedBackupSetsTheClustersOwnIdentity() {
+        DataWarehouse dw = adoptedWith();
+        String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
+        graal.systems.core.Tenant tenant = TemplateModels.tenant();
+        ZalandoAdoptedCluster.create(this.client, NS, name,
+                ZalandoAdoptedCluster.clusterSpec(name, NS, java.util.Map.of(), ((PostgreSQLOptions) dw.getOptions()).getAdopt(), "1", 1024, "10Gi", "fast"),
+                java.util.List.of(), ZalandoAdoptedCluster.networkPolicy(name, NS, java.util.Map.of(), tenant, "graal", java.util.Map.of(),
+                        "graal-run", "postgres-operator"));
+        String secret = name + "-walg-prod";
+        ((PostgreSQLOptions) dw.getOptions()).getAdopt().setBackupSecret(secret);
+        // absent : refusé, le CR ne change pas (un pod redémarré sans le Secret ne démarrerait pas)
+        StepVerifier.create(this.adapter.updateAdoptedBackup(tenant, dw)).expectError().verify();
+        this.client.secrets().inNamespace(NS).resource(new io.fabric8.kubernetes.api.model.SecretBuilder().withNewMetadata().withName(secret)
+                .endMetadata().addToData(java.util.Map.of("WAL_S3_BUCKET", "eA==", "AWS_ACCESS_KEY_ID", "eA==", "AWS_SECRET_ACCESS_KEY", "eA=="))
+                .build()).create();
+        StepVerifier.create(this.adapter.updateAdoptedBackup(tenant, dw)).verifyComplete();
+        java.util.List<java.util.Map<String, Object>> env = (java.util.List<java.util.Map<String, Object>>)
+                ZalandoAdoptedCluster.specOf(ZalandoAdoptedCluster.find(this.client, NS, name)).get("env");
+        assertThat(env).extracting(e -> e.get("name")).contains("WAL_S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "STANDBY_USE_WALG_RESTORE");
+        // rejoué : pas de doublon
+        StepVerifier.create(this.adapter.updateAdoptedBackup(tenant, dw)).verifyComplete();
+        env = (java.util.List<java.util.Map<String, Object>>) ZalandoAdoptedCluster.specOf(ZalandoAdoptedCluster.find(this.client, NS, name)).get("env");
+        assertThat(env).filteredOn(e -> "AWS_ACCESS_KEY_ID".equals(e.get("name"))).hasSize(1);
+        // un autre cluster : refusé
+        ((PostgreSQLOptions) dw.getOptions()).getAdopt().setBackupSecret("dw-other-walg-prod");
+        StepVerifier.create(this.adapter.updateAdoptedBackup(tenant, dw)).expectError().verify();
+        // vide : retirée
+        ((PostgreSQLOptions) dw.getOptions()).getAdopt().setBackupSecret(null);
+        StepVerifier.create(this.adapter.updateAdoptedBackup(tenant, dw)).verifyComplete();
+        env = (java.util.List<java.util.Map<String, Object>>) ZalandoAdoptedCluster.specOf(ZalandoAdoptedCluster.find(this.client, NS, name)).get("env");
+        assertThat(env).extracting(e -> e.get("name")).doesNotContain("WAL_S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY");
+    }
 }

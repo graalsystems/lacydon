@@ -78,4 +78,20 @@ class AdoptOptionsJsonTest {
         other.setS3WalPath("s3://b/q");
         assertThat(adopt.sameSourceAs(other)).isFalse();
     }
+
+    @Test
+    @DisplayName("backup_secret est lu et écrit en snake_case, et n'est pas un champ de la source")
+    void backupSecretRoundTrip() throws Exception {
+        AdoptOptions adopt = mapper().readValue("""
+                {"credentials_secret_id":"sec-1","s3_wal_path":"s3://b/p","backup_secret":"dw-x-walg-prod"}
+                """, AdoptOptions.class);
+        assertThat(adopt.getBackupSecret()).isEqualTo("dw-x-walg-prod");
+        JsonNode json = mapper().valueToTree(adopt);
+        assertThat(json.get("backup_secret").asText()).isEqualTo("dw-x-walg-prod");
+        assertThat(json.has("backupSecret")).isFalse();
+        AdoptOptions other = new AdoptOptions();
+        other.setCredentialsSecretId("sec-1");
+        other.setS3WalPath("s3://b/p");
+        assertThat(adopt.sameSourceAs(other)).isTrue();
+    }
 }
