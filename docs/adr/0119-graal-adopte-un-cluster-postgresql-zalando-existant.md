@@ -155,9 +155,25 @@ creuse. La reprise est passée par un script qui lit les seuls Secrets Kubernete
 
 À la bascule, les consommateurs de la source (pgbouncer, cube, MCP, application web) vivent dans un autre namespace du MÊME cluster Kubernetes : la NetworkPolicy du cluster adopté ne les admettait pas. Décision de Vincent : graal ouvre la copie adoptée à des namespaces **nommés**. `options.adopt.client_namespaces` (au plus 5 noms DNS-1123) ajoute, pour chacun, un pair `namespaceSelector kubernetes.io/metadata.name` (tous ses pods) sur le port 5432 seulement, jamais 8008. Refusés : `kube-*`, `default`, le namespace de la plateforme et celui des runs, les doublons. Modifiable après adoption par PATCH JSON de `/options/adopt/client_namespaces` (droit `/datawarehouse/edit`) : la NetworkPolicy est réécrite avant la ligne, le cluster n'est pas recréé ; rien d'autre d'`options.adopt` ne se patche. Le garde-fou de confiance existe déjà : l'adoption exige une infrastructure `trusted`, `private` et à namespace propre (`RelayedWorkloads.managedDatabaseRefusal`). Non vérifié : l'effet sur un CNI réel (k3d/prod).
 
+## Rejouée le 2026-12-10, annulée le 2026-12-11
+
+La bascule a été rejouée en dev puis en prod le 2026-12-10, puis annulée le 2026-12-11 sur décision de Vincent (double
+run graal en lancement manuel seulement). Mesures et écarts : `DiametralGroup/lacydon-deploy`,
+`docs/handoff/bascule-insights360.md`. Ce qui touche cette décision :
+
+- **Promotion vérifiée** : rattrapage en moins de 20 s après `pg_switch_wal()`, `POST /promote` en 202, `standby: false`.
+  En dev, `UpdateFailed` transitoire (~18 min) : l'opérateur tente `ALTER ROLE` pendant la seconde où la base est encore
+  en lecture seule ; il repasse `Running` seul.
+- **Sauvegardes** : un cluster promu n'archive rien sans identité S3 propre (l'opérateur fournit un bucket sans clés ;
+  0 WAL archivé, ~2 000 échecs en une nuit). `options.adopt.backup_secret` (2026-12-11) branche le Secret
+  `<cluster>-walg-<env>` du rôle `postgres-walg-bucket` de la plateforme, après avoir vérifié qu'il existe. Il doit être
+  posé **avant** le `promote`.
+- **Irréversible, confirmé** : une copie promue ne redevient pas standby. Les copies de la bascule annulée sont arrêtées,
+  volumes gardés (`insights360-pg-bascule-2026-12-10`) ; la prochaine bascule repart d'une nouvelle adoption.
+
 ## Non vérifié
 
-- La promotion (`POST /datawarehouses/{id}/promote`) et le rattrapage après `pg_switch_wal()` : gestes de la bascule.
+- ~~La promotion et le rattrapage après `pg_switch_wal()`~~ : vérifiés le 2026-12-10 (dev et prod).
 - ~~L’exploration en lecture seule pendant le standby~~ : prouvée le 2026-11-16 (dev et prod, `/tables` et `/queries` en 200, `pg_is_in_recovery() = true`) ; compte `bi_groupe`, `catalog_reader` ne lisant aucune ligne.
 - Le temps de rattrapage d'une interruption longue du rejeu.
 
