@@ -43397,6 +43397,10 @@ components:
           minimum: 1
           maximum: 256
           description: 'Ceiling of steps in flight at the same time in ONE run (2026-11-03, ADR 0102); absent: the platform default (16 unless the operator changes it, 2026-11-05). Each item of a for_each counts.'
+        failure_policy:
+          type: string
+          enum: [stop, downstream]
+          description: 'What a step that failed for good does to the rest of the run (2026-12-11). stop (default, absent): no all_success step starts any more, wherever it is. downstream: only the all_success steps downstream of the failure are skipped (a dependency failed, or was skipped for that reason); independent branches go on. The run ends failed in both cases.'
         inputs:
           type: array
           maxItems: 64

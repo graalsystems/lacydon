@@ -27,7 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Symetrie avec les jobs : Tenant Privileged (0002) porte {@code /workflow/*} comme il porte
  * {@code /job/*}. La creation reste verifiee au niveau du LOCATAIRE ({@code /workflow/create} sur
- * {@code tenant}) : un Project Contributor (0005), affecte au projet, n'y a pas droit.</p>
+ * {@code tenant}) : un Project Contributor (0005), affecte au projet, n'y a pas droit. Depuis le
+ * 2026-12-11 ({@code iam-updates-1.14}), il lit, modifie et supprime les workflows du projet, sans les créer.</p>
  */
 class WorkflowCatalogueRbacTest extends FullContextTest {
 
@@ -62,13 +63,16 @@ class WorkflowCatalogueRbacTest extends FullContextTest {
     }
 
     @Test
-    @DisplayName("le catalogue seede donne /workflow/* a Tenant Privileged, et pas a Project Contributor")
+    @DisplayName("le catalogue seede donne /workflow/* a Tenant Privileged ; Project Contributor lit, modifie, supprime, sans creer")
     void theSeededCatalogueIsSymmetricWithJobs() {
         assertThat(FullContext.queryString("select string_agg(permission, ',' order by permission) from s_iam.permission where role_id = '"
                 + TENANT_PRIVILEGED + "' and permission in ('/job/*', '/workflow/*')"))
                 .isEqualTo("/job/*,/workflow/*");
         assertThat(FullContext.queryString("select count(*) from s_iam.permission where role_id = '"
                 + PROJECT_CONTRIBUTOR + "' and permission like '/workflow/%'"))
+                .isEqualTo("3");
+        assertThat(FullContext.queryString("select count(*) from s_iam.permission where role_id = '"
+                + PROJECT_CONTRIBUTOR + "' and permission in ('/workflow/create', '/workflow/*')"))
                 .isEqualTo("0");
     }
 

@@ -46,6 +46,7 @@ public class R2dbcWorkflowRevisionRepositoryAdapterImpl implements WorkflowRevis
         copy.setSla(workflow.getSla());
         copy.setMaxActiveRuns(workflow.getMaxActiveRuns());
         copy.setMaxParallelTasks(workflow.getMaxParallelTasks());
+        copy.setFailurePolicy(workflow.getFailurePolicy());
         copy.setInputs(workflow.getInputs());
         copy.setMetadata(null);
         return copy;

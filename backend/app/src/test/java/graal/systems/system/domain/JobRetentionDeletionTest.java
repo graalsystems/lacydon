@@ -60,6 +60,7 @@ class JobRetentionDeletionTest {
         this.retention = Mockito.mock(RunRetentionManagerInputPort.class);
         ProjectRepositoryAdapter projects = Mockito.mock(ProjectRepositoryAdapter.class);
         RbacService rbac = Mockito.mock(RbacService.class);
+        this.rbac = rbac;
         SearchOperationAdapter search = Mockito.mock(SearchOperationAdapter.class);
         QuotaManagerInputPort quotas = Mockito.mock(QuotaManagerInputPort.class);
         JobScheduleRepositoryAdapter schedules = Mockito.mock(JobScheduleRepositoryAdapter.class);
@@ -86,6 +87,8 @@ class JobRetentionDeletionTest {
                 null, null, null, Mockito.mock(ActivityRepositoryAdapter.class), null, null, schedules, this.retention);
     }
 
+    private RbacService rbac;
+
     @Test
     @DisplayName("supprimer le job : ses journaux et rapports conservés partent, après ses runs et avant le job")
     void deletingAJobForgetsItsRetainedRuns() {
@@ -111,5 +114,22 @@ class JobRetentionDeletionTest {
                 .verifyComplete();
 
         Mockito.verify(this.retention).forgetRun(this.tenant, "r1");
+    }
+
+    @Test
+    @DisplayName("supprimer un run exige /job/edit ou /run/delete : un simple lecteur est refusé, rien n'est tué (2026-12-11)")
+    void aReaderCannotDeleteARun() {
+        JobRun run = new JobRun();
+        run.setId("r1");
+        Mockito.when(this.jobs.findRunByJobIdAndRunId(this.tenant, "j1", "r1")).thenReturn(Mono.just(run));
+        // Le lecteur passe la LECTURE du job, pas une portée de suppression.
+        Mockito.when(this.rbac.doIfAnyPermissions(any(Tenant.class), anyList(), any(Mono.class))).thenAnswer(i -> {
+            java.util.List<graal.systems.security.rbac.Scope> scopes = i.getArgument(1);
+            boolean suppression = scopes.stream().anyMatch(sc -> sc.getPermission().equals("/run/delete") || sc.getPermission().equals("/job/edit"));
+            return suppression ? Mono.error(new IllegalStateException("refusé")) : i.getArgument(2);
+        });
+        StepVerifier.create(this.manager.deleteRunByJobIdAndRunId(this.tenant, "j1", "r1")).expectError().verify();
+        Mockito.verify(this.scheduler, Mockito.never()).cleanForRun(any(), any(), any());
+        Mockito.verify(this.jobs, Mockito.never()).deleteRunForJob(any(), any(Job.class), any(JobRun.class));
     }
 }

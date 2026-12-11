@@ -1937,7 +1937,17 @@ public class JobManager implements JobManagerInputPort {
     @Transactional
     @Override
     public Mono<JobRun> deleteRunByJobIdAndRunId(Tenant tenant, String jobId, String runId) {
+        // 2026-12-11 (revue sécurité) : la suppression d'un run n'était protégée que par la LECTURE du job (un Project
+        // Reader supprimait un run en cours et tuait ses pods). Il faut /job/edit ou /run/delete sur le job, ou
+        // /run/delete sur son projet.
         return this.findJobByJobId(tenant, jobId)
+                .flatMap(j -> this.rbacService.doIfAnyPermissions(tenant, j.getProjectId() == null
+                                ? List.of(Scope.of(CommonActions.JOB, j.getId(), CommonActions.JOB_EDIT),
+                                        Scope.of(CommonActions.JOB, j.getId(), CommonActions.RUN_DELETE))
+                                : List.of(Scope.of(CommonActions.JOB, j.getId(), CommonActions.JOB_EDIT),
+                                        Scope.of(CommonActions.JOB, j.getId(), CommonActions.RUN_DELETE),
+                                        Scope.of(CommonActions.PROJECT, j.getProjectId(), CommonActions.RUN_DELETE)),
+                        Mono.just(j)))
                 .flatMap(j -> this.jobRepositoryAdapter.findRunByJobIdAndRunId(tenant, jobId, runId)
                         .flatMap(r -> cleanForDeletedRun(tenant, j, r, Mono.defer(() -> this.jobSchedulerAdapter.cleanForRun(tenant, j, r)))
                                 .then(this.jobRepositoryAdapter.deleteRunForJob(tenant, j, r))

@@ -57,6 +57,9 @@ public abstract class WorkflowMixin {
     private Integer maxActiveRuns;
     // ADR 0102 (2026-11-03) : absents du JSON tant qu'on ne les pose pas (ADR 0014).
     @JsonView(Views.Public.class)
+    @JsonProperty("failure_policy")
+    private String failurePolicy;
+
     @JsonProperty("max_parallel_tasks")
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private Integer maxParallelTasks;

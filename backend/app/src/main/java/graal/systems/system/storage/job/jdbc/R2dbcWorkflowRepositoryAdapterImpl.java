@@ -100,6 +100,7 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
         workflow.setOwner(row.get("owner", String.class));
         workflow.setMaxActiveRuns(row.get("max_active_runs", Integer.class));
         workflow.setMaxParallelTasks(row.get("max_parallel_tasks", Integer.class));
+        workflow.setFailurePolicy(row.get("failure_policy", String.class));
         workflow.setInputs(JsonUtils.parseJson(getObjectMapper(), row.get("inputs", String.class), new TypeReference<>() {
         }));
         return workflow;
@@ -303,6 +304,7 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
                         schedule = :schedule,
                         max_active_runs = :max_active_runs,
                         max_parallel_tasks = :max_parallel_tasks,
+                        failure_policy = :failure_policy,
                         inputs = :inputs,
                         updated = :updated
                         where tenant_id = :tenant_id and id = :id
@@ -329,6 +331,7 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
                 }), String.class))
                 .bind("max_active_runs", fromOrEmpty(workflow.getMaxActiveRuns(), Integer.class))
                 .bind("max_parallel_tasks", fromOrEmpty(workflow.getMaxParallelTasks(), Integer.class))
+                .bind("failure_policy", fromOrEmpty(workflow.getFailurePolicy(), String.class))
                 .bind("inputs", fromOrEmpty(workflow.getInputs() == null || workflow.getInputs().isEmpty() ? null
                         : JsonUtils.toJson(this.objectMapper, workflow.getInputs(), new TypeReference<>() {
                 }), String.class))
@@ -432,6 +435,7 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
                             schedule,
                             max_active_runs,
                             max_parallel_tasks,
+                            failure_policy,
                             inputs,
                             updated
                         ) values (
@@ -452,6 +456,7 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
                             :schedule,
                             :max_active_runs,
                             :max_parallel_tasks,
+                            :failure_policy,
                             :inputs,
                             :updated
                         )
@@ -482,6 +487,7 @@ public class R2dbcWorkflowRepositoryAdapterImpl implements WorkflowRepositoryAda
                 }), String.class))
                 .bind("max_active_runs", fromOrEmpty(workflow.getMaxActiveRuns(), Integer.class))
                 .bind("max_parallel_tasks", fromOrEmpty(workflow.getMaxParallelTasks(), Integer.class))
+                .bind("failure_policy", fromOrEmpty(workflow.getFailurePolicy(), String.class))
                 .bind("inputs", fromOrEmpty(workflow.getInputs() == null || workflow.getInputs().isEmpty() ? null
                         : JsonUtils.toJson(this.objectMapper, workflow.getInputs(), new TypeReference<>() {
                 }), String.class))

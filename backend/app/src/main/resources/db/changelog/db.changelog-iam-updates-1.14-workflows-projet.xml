@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--
+  #%L
+  Graal Platform
+  %%
+  Copyright (C) 2024 GraalSystems
+  SPDX-License-Identifier: Apache-2.0
+  #L%
+  -->
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd"
+                   logicalFilePath="db/changelog/db.changelog-iam-updates-1.14-workflows-projet.xml">
+
+    <!-- 2026-12-11 : les rôles de projet n'avaient AUCUN droit sur les workflows. Un Project Owner voyait les jobs
+         de son projet, pas ses workflows. Owner : /workflow/* ; Contributor : lecture, modification, suppression
+         (pas /workflow/create : la création se vérifie sur le LOCATAIRE, un droit posé sur le projet n'y ouvrirait rien) ;
+         Reader : lecture. Additif. -->
+    <changeSet author="graal" id="update-1.14-workflows-projet-data-permission" context="graal">
+        <validCheckSum>ANY</validCheckSum>
+        <loadUpdateData
+                primaryKey="id"
+                relativeToChangelogFile="false"
+                file="db/changelog/data/${context}/update-1.14-workflows-projet-data-permission.csv"
+                quotchar="'"
+                separator=";"
+                tableName="permission">
+            <column name="role_id" type="STRING"/>
+            <column name="permission" type="STRING"/>
+        </loadUpdateData>
+    </changeSet>
+
+</databaseChangeLog>

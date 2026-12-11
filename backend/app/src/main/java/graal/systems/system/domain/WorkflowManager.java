@@ -106,22 +106,31 @@ public class WorkflowManager implements WorkflowManagerInputPort {
     public Mono<Page<Workflow>> findWorkflows(Tenant tenant, Pageable pageable) {
         return this.workflowRepositoryAdapter.findWorkflows(tenant, pageable)
                 .flatMap(i -> Flux.fromIterable(i.getContent())
-                        .filterWhen(b -> this.rbacService.hasPermission(tenant, b, CommonActions.WORKFLOW_READ))
+                        .filterWhen(b -> this.rbacService.hasAnyPermissions(tenant, readScopes(b)))
                         .collectList()
                         .map(r -> new PageImpl<>(r, i.getPageable(), i.getTotalElements())));
     }
 
     @Override
     public Mono<Workflow> findWorkflowById(Tenant tenant, String id) {
-        return this.rbacService.doIfPermission(tenant, CommonActions.WORKFLOW, id, CommonActions.WORKFLOW_READ,
-                this.workflowRepositoryAdapter.findWorkflowById(tenant, id)
-        );
+        // 2026-12-11 : le droit se lit sur le workflow OU sur son projet, comme pour un job. Avant, un Project Owner
+        // ne voyait aucun workflow de son projet (seule une affectation sur le workflow lui-même comptait).
+        return this.workflowRepositoryAdapter.findWorkflowById(tenant, id)
+                .flatMap(w -> this.rbacService.doIfAnyPermissions(tenant, readScopes(w), Mono.just(w)));
     }
 
     @Override
     public Flux<Workflow> findWorkflowsByIds(Tenant tenant, List<String> ids) {
         return this.workflowRepositoryAdapter.findWorkflowsByIds(tenant, ids)
-                .filterWhen(i -> this.rbacService.hasPermission(tenant, i, CommonActions.WORKFLOW_READ));
+                .filterWhen(i -> this.rbacService.hasAnyPermissions(tenant, readScopes(i)));
+    }
+
+    /** {@code /workflow/read} sur le workflow ou sur son projet (un workflow sans projet : le workflow seul). */
+    private static List<Scope> readScopes(Workflow workflow) {
+        return workflow.getProjectId() == null
+                ? List.of(Scope.of(CommonActions.WORKFLOW, workflow.getId(), CommonActions.WORKFLOW_READ))
+                : List.of(Scope.of(CommonActions.WORKFLOW, workflow.getId(), CommonActions.WORKFLOW_READ),
+                        Scope.of(CommonActions.PROJECT, workflow.getProjectId(), CommonActions.WORKFLOW_READ));
     }
 
     @Override
@@ -381,7 +390,17 @@ public class WorkflowManager implements WorkflowManagerInputPort {
 
     @Override
     public Mono<WorkflowRun> deleteRunByWorkflowIdAndRunId(Tenant tenant, String workflowById, String runId) {
+        // 2026-12-11 (revue sécurité) : supprimer un run — et tuer ses pods s'il tourne — n'était protégé que par la
+        // LECTURE du workflow. Il faut maintenant /workflow/edit ou /run/delete sur le workflow, ou /run/delete sur son
+        // projet : un Project Reader ou un Workflow Reader lit les runs, il ne les supprime pas.
         return this.findWorkflowById(tenant, workflowById)
+                .flatMap(w -> this.rbacService.doIfAnyPermissions(tenant, w.getProjectId() == null
+                                ? List.of(Scope.of(CommonActions.WORKFLOW, w.getId(), CommonActions.WORKFLOW_EDIT),
+                                        Scope.of(CommonActions.WORKFLOW, w.getId(), CommonActions.RUN_DELETE))
+                                : List.of(Scope.of(CommonActions.WORKFLOW, w.getId(), CommonActions.WORKFLOW_EDIT),
+                                        Scope.of(CommonActions.WORKFLOW, w.getId(), CommonActions.RUN_DELETE),
+                                        Scope.of(CommonActions.PROJECT, w.getProjectId(), CommonActions.RUN_DELETE)),
+                        Mono.just(w)))
                 .flatMap(j -> this.workflowRepositoryAdapter.findRunByWorkflowIdAndRunId(tenant, workflowById, runId)
                         .flatMap(r -> this.workflowSchedulerAdapter.cleanForRun(tenant, j, r)
                                 .then(this.workflowRepositoryAdapter.deleteRunForWorkflow(tenant, j, r))

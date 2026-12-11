@@ -463,6 +463,80 @@ class WorkflowEngineTest {
         assertThat(this.store.runs.get("wr-1")).isEqualTo("failed");
     }
 
+    // ---- failure_policy (2026-12-11) ----
+
+    private static Workflow downstream(Workflow wf) {
+        wf.setFailurePolicy(Workflow.FAILURE_POLICY_DOWNSTREAM);
+        return wf;
+    }
+
+    @Test
+    @DisplayName("failure_policy=stop (défaut) : un échec sur une branche empêche l'autre branche de continuer")
+    void stopArreteLesBranchesIndependantes() {
+        given(workflow(job("a"), job("b"), job("c", "b"), rule(job("n", "a"), "all_done")));
+        WorkflowEngine engine = engine();
+        tick(engine);
+        finir("job-a", "failed");
+        finir("job-b", "complete");
+        tick(engine);
+        tick(engine);
+        assertThat(step("c").status()).as("c ne dépend pas de a, mais le run est en échec").isEqualTo(WorkflowRunStep.SKIPPED);
+        assertThat(jobsLances()).doesNotContain("job-c");
+    }
+
+    @Test
+    @DisplayName("failure_policy=downstream : la branche indépendante continue, l'aval de l'échec est sauté, le run finit failed")
+    void downstreamNeSauteQueLAval() {
+        given(downstream(workflow(job("a"), job("b"), job("c", "b"), job("x", "a"), job("y", "x"), rule(job("n", "a"), "all_done"))));
+        WorkflowEngine engine = engine();
+        tick(engine);
+        finir("job-a", "failed");
+        finir("job-b", "complete");
+        tick(engine);
+        assertThat(jobsLances()).as("c (branche de b) et n (all_done) sont lancés").contains("job-c", "job-n");
+        assertThat(step("x").status()).isEqualTo(WorkflowRunStep.SKIPPED);
+        assertThat(step("x").error()).isEqualTo(WorkflowEngine.BLOCKED_BY_FAILURE);
+        tick(engine);
+        assertThat(step("y").status()).as("l'aval de l'aval aussi").isEqualTo(WorkflowRunStep.SKIPPED);
+        finir("job-c", "complete");
+        finir("job-n", "complete");
+        tick(engine);
+        tick(engine);
+        assertThat(jobsLances()).doesNotContain("job-x", "job-y");
+        assertThat(this.store.runs.get("wr-1")).as("une étape a échoué : le run reste en échec").isEqualTo("failed");
+    }
+
+    @Test
+    @DisplayName("failure_policy=downstream sans aucune règle de déclenchement : les branches indépendantes vont au bout")
+    void downstreamSansRegle() {
+        given(downstream(workflow(job("a"), job("b"), job("c", "b"), job("x", "a"))));
+        WorkflowEngine engine = engine();
+        tick(engine);
+        finir("job-a", "failed");
+        finir("job-b", "complete");
+        tick(engine);
+        assertThat(jobsLances()).contains("job-c").doesNotContain("job-x");
+        finir("job-c", "complete");
+        tick(engine);
+        tick(engine);
+        assertThat(step("c").status()).isEqualTo(WorkflowRunStep.SUCCEEDED);
+        assertThat(this.store.runs.get("wr-1")).isEqualTo("failed");
+    }
+
+    @Test
+    @DisplayName("failure_policy=downstream : une étape derrière une condition all_done qui passe n'est pas sautée")
+    void downstreamDerriereUnePorteAllDone() {
+        given(downstream(workflow(job("a"), job("b"), rule(job("porte", "a", "b"), "all_done"), job("dbt", "porte"))));
+        WorkflowEngine engine = engine();
+        tick(engine);
+        finir("job-a", "failed");
+        finir("job-b", "complete");
+        tick(engine);
+        finir("job-porte", "complete");
+        tick(engine);
+        assertThat(jobsLances()).as("dbt ne dépend que de la porte, qui a réussi").contains("job-dbt");
+    }
+
     @Test
     @DisplayName("sans règle de déclenchement, le comportement d'avant est inchangé : un échec arrête la suite")
     void sansRegleInchange() {
