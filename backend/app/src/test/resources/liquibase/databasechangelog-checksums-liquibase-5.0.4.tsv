@@ -82,6 +82,7 @@ s_iam	update-0.8-data-role	graal	db/changelog/db.changelog-iam-updates-0.8-data.
 s_iam	update-0.9-data-permission	graal	db/changelog/db.changelog-iam-updates-0.9-data.xml	9:30753028e743e2738d6c7e76da285fb8	EXECUTED
 s_iam	update-1.11-magasins-data-permission	graal	db/changelog/db.changelog-iam-updates-1.11-magasins.xml	9:b812b86ae73f075c1088d55498852fa7	EXECUTED
 s_iam	update-1.11-magasins-data-role	graal	db/changelog/db.changelog-iam-updates-1.11-magasins.xml	9:c66f0743fcb9dc046537c6e890a4c68f	EXECUTED
+s_iam	update-1.14-workflows-projet-data-permission	graal	db/changelog/db.changelog-iam-updates-1.14-workflows-projet.xml	9:7e143a8bfb2cc527baf885a04f08b36a	EXECUTED
 s_iam	update-1.2-data-permission	graal	db/changelog/db.changelog-iam-updates-1.2-identity-use.xml	9:15a68903b5e6ca761783af1be52e8ec3	EXECUTED
 s_iam	update-1.2-data-role	graal	db/changelog/db.changelog-iam-updates-1.2-identity-use.xml	9:ecf4b017cfae2ae780151531f64b0415	EXECUTED
 s_iam	update-1.4-data-permission	graal	db/changelog/db.changelog-iam-updates-1.4-lowcode.xml	9:432d3d5281ad3e6937b3702fe78738e8	EXECUTED
