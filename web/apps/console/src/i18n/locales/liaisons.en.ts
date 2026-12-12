@@ -6,7 +6,7 @@ type DeepStrings<T> = { [K in keyof T]: T[K] extends string ? string : DeepStrin
 /** English texts for the connections bound to a job (ADR 0109). Same keys as `liaisons.fr.ts`. */
 export const connectionBindingsEn: DeepStrings<typeof connectionBindingsFr> = {
   field: 'Bound connections',
-  help: 'Each run receives the elements of the connection as variables, under the chosen prefix: <PREFIX>_HOST, <PREFIX>_PASSWORD… A prefix containing “__” gives <PREFIX>__CREDENTIALS, the DSN dlt reads. Secret values go through the run Secret, if the identity of the job may read the secret of the connection.',
+  help: 'Each run receives the elements of the connection as variables, under the chosen prefix: <PREFIX>_HOST, <PREFIX>_PASSWORD… A prefix containing “__” gives <PREFIX>__CREDENTIALS, the DSN dlt reads. Secret values go through the run Secret, if the identity of the job may read the secret of the connection. For an Ecphoria data store the role is the access mode: Source gets the read-only key (/datastore/read right), Destination the write key (/datastore/edit right); the administration key is never bound.',
   continuousHelp:
     'A continuous job does not receive its bound connections: its launch is refused while it has any.',
   columns: {
@@ -32,8 +32,9 @@ export const connectionBindingsEn: DeepStrings<typeof connectionBindingsFr> = {
       'Binding {{row}}: this prefix and {{detail}} extend one another, their variables would collide.',
     connectionUnknown: 'Binding {{row}}: this connection is not a connection of the project.',
     connectionUnsupported:
-      'Binding {{row}}: a {{detail}} connection cannot be bound (databases, http and s3 only).',
-    connectionIncomplete: 'Binding {{row}}: the connection has no destination (host, base URL or bucket).',
+      'Binding {{row}}: a {{detail}} connection cannot be bound (databases, http, s3 and Ecphoria data stores only).',
+    connectionIncomplete:
+      'Binding {{row}}: the connection has no destination (host, base URL, bucket or data store).',
     envCollision:
       'Binding {{row}}: the variable {{detail}} is already set by the environment variables of the job.',
   },

@@ -42,7 +42,7 @@ export type ManagedConnectionType = (typeof MANAGED_CONNECTION_TYPES)[number];
  * ADR 0120 : la connexion GÉRÉE d'un magasin (graphe, vecteurs, recherche) porte le nom de son moteur. Créée par
  * graal seul, jamais proposée à la création ; l'énumération `DataConnection.type` du contrat ne les liste pas encore.
  */
-export const DATASTORE_CONNECTION_TYPES = ['neo4j', 'milvus', 'qdrant', 'opensearch'] as const;
+export const DATASTORE_CONNECTION_TYPES = ['neo4j', 'milvus', 'qdrant', 'opensearch', 'ecphoria'] as const;
 export type DatastoreConnectionType = (typeof DATASTORE_CONNECTION_TYPES)[number];
 export type AnyConnectionType = ConnectionType | ManagedConnectionType;
 
@@ -120,6 +120,8 @@ export type ContractConnection = {
    * TLS épinglé sur son certificat, quel que soit `ssl_mode`.
    */
   data_warehouse_id?: string;
+  /** ADR 0120 : le magasin GÉRÉ (neo4j, milvus, qdrant, opensearch, ecphoria) que la connexion désigne. */
+  data_store_id?: string;
   /** ADR 0108 : le flux GÉRÉ (kafka, pulsar) que la connexion désigne. */
   stream_id?: string;
   /** ADR 0108 : vrai pour la connexion que graal a créée pour sa ressource ; elle part avec elle. */

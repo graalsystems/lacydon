@@ -1821,6 +1821,7 @@ export const fr = {
         qdrant: 'Qdrant',
         milvus: 'Milvus',
         opensearch: 'OpenSearch',
+        ecphoria: 'Ecphoria',
       },
     },
     selectNode: 'Sélectionnez un nœud pour voir ses paramètres.',

@@ -216,7 +216,7 @@ function seedConnections(): MockConnection[] {
   ];
 }
 
-/** Connexions gérées des magasins `ds_qdrant_docs` et `ds_neo4j_reseau` (ADR 0120, `datastore-handlers.ts`). */
+/** Connexions gérées des magasins `ds_qdrant_docs`, `ds_neo4j_reseau` et `ds_ecphoria_corpus` (ADR 0120, `datastore-handlers.ts`). */
 export const DATASTORE_CONNECTIONS: Omit<MockConnection, 'project_id' | 'owner' | 'created' | 'updated'>[] = [
   {
     id: '0e1d3c4b-5a69-4788-9a0b-1c2d3e4f5061',
@@ -237,6 +237,15 @@ export const DATASTORE_CONNECTIONS: Omit<MockConnection, 'project_id' | 'owner' 
     host: 'ds-0a7d3e9b1c5f.graal-entrepots.svc',
     port: 7473,
     data_store_id: 'ds_neo4j_reseau',
+  },
+  {
+    id: '5b8c1d2e-3f4a-4b6c-9d0e-1f2a3b4c5d6e',
+    name: 'memoire-corpus',
+    description: 'data store memoire-corpus',
+    type: 'ecphoria',
+    host: 'ds-3d9a41c7e0b2.graal-entrepots.svc',
+    port: 8432,
+    data_store_id: 'ds_ecphoria_corpus',
   },
 ];
 

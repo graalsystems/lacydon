@@ -21,6 +21,13 @@ import {
   type Neo4jEdition,
 } from './datastore-api';
 import {
+  ecphoriaDefaults,
+  ecphoriaIndexFields,
+  ecphoriaAccessFields,
+  ecphoriaIssues,
+  toEcphoriaOptions,
+} from './ecphoria-options';
+import {
   allowedCopies,
   allowedReplicas,
   isSelectable,
@@ -97,6 +104,7 @@ export function datastoreDefaults(catalogs: CreateCatalogs, projectId?: string):
     storageClass: DEFAULT_STORAGE_CLASS,
     replicas: String(bounds.preferred),
     copies: '1',
+    ...ecphoriaDefaults(),
     ...Object.fromEntries(
       catalogs.managed.selectable.map((infrastructure, index) => [
         instanceTypeField(index),
@@ -143,6 +151,23 @@ export function editionFields(t: TFunction, engine: ContractDataStoreEngine | un
       visibleWhen: (values) => values['engine'] === 'neo4j',
     },
   ];
+}
+
+// ── Étape « Options Ecphoria » ────────────────────────────────────────────────
+
+/** Les champs de l'étape : l'index, puis l'accès (clés par empreinte, clients externes). */
+export const ecphoriaStepFields = (t: TFunction): FieldSpec[] => [
+  ...ecphoriaIndexFields(t),
+  ...ecphoriaAccessFields(t),
+];
+
+/** Ecphoria seul a des options à fixer ; pour les autres moteurs l'étape passe. */
+export function optionsSchema(t: TFunction) {
+  return z.custom<FormValues>().superRefine((values, context) => {
+    if (values['engine'] !== 'ecphoria') return;
+    for (const issue of ecphoriaIssues(t, values))
+      context.addIssue({ code: 'custom', path: [issue.path], message: issue.message });
+  });
 }
 
 // ── Étape 2 : placement ───────────────────────────────────────────────────────
@@ -356,7 +381,7 @@ export function toDataStorePayload(values: FormValues, catalogs: CreateCatalogs)
     storage_size: storageSize || DEFAULT_STORAGE_SIZE,
     storage_class: text(values['storageClass']),
     replication: { replicas: integer(values['replicas']), copies: integer(values['copies']) },
-    options: edition ? { engine, edition } : { engine },
+    options: engine === 'ecphoria' ? toEcphoriaOptions(values) : edition ? { engine, edition } : { engine },
   };
 }
 

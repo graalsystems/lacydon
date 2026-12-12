@@ -15,6 +15,8 @@ import type { ExtraContext } from './fake-extra.ts';
  * Chargé par `fake-extra.ts` (cycle d'import voulu, comme `fake-devices.ts`).
  */
 export const DATASTORE_PLANTED = { password: 'mot-de-passe-magasin-ne-doit-pas-sortir' } as const;
+/** L'empreinte (factice) d'une clé cliente d'Ecphoria : `get_datastore` ne rend que le nom et le rôle de la clé. */
+export const ECPHORIA_PLANTED_FINGERPRINT = 'ee'.repeat(32);
 
 type Route = {
   method: string;
@@ -133,7 +135,41 @@ const ENGINES: Policy[] = [
       scale_down: false,
     },
   },
+  {
+    // ADR 0126 : aucune image par défaut (jamais de condensat inventé) — indisponible tant que l'opérateur n'a pas
+    // épinglé `graal.datastore.ecphoria.image` ; `pinEcphoriaImage()` la rend servie pour un test.
+    engine: 'ecphoria',
+    family: 'search',
+    enabled: true,
+    available: false,
+    unavailable_reason: 'graal.datastore.ecphoria.image is empty',
+    min_replicas: 1,
+    default_replicas: 1,
+    max_replicas: 5,
+    max_copies: 1,
+    editions: [],
+    scope: 'default',
+    capability: {
+      max_replicas: 5,
+      forbidden_replicas: [2],
+      copies: false,
+      max_copies: 1,
+      editions: [],
+      scale_down: false,
+    },
+  },
 ];
+
+const ENGINE_NAMES = '[neo4j, milvus, qdrant, opensearch, ecphoria]';
+
+/** Test : l'opérateur a épinglé l'image d'Ecphoria ; `resetDatastores()` la retire. */
+export function pinEcphoriaImage(): void {
+  const policy = ENGINES.find((item) => item.engine === 'ecphoria');
+  if (policy) {
+    policy.available = true;
+    delete policy.unavailable_reason;
+  }
+}
 
 type Store = Record<string, unknown> & {
   id: string;
@@ -176,6 +212,42 @@ function seed(): Store[] {
       created: '2026-11-10T08:00:00Z',
       updated: '2026-11-13T08:00:00Z',
     },
+    {
+      id: 'ds_ecphoria_corpus',
+      name: 'memoire-corpus',
+      engine: 'ecphoria',
+      family: 'search',
+      version: '0.1.0',
+      status: 'running',
+      project_id: FAKE_PROJECT,
+      infrastructure_id: 'inf_entrepots',
+      instance_type: 'Standard_General_G4_v1',
+      storage_size: '10Gi',
+      storage_class: 'csi-rbd-sc',
+      replication: { replicas: 3, copies: 1 },
+      options: {
+        engine: 'ecphoria',
+        embedding: { provider: 'none' },
+        lexical_profile: 'multilingual',
+        // Une empreinte factice : le test vérifie qu'aucun outil ne la rend.
+        client_keys: [{ name: 'assistant-docs', role: 'reader', sha256: ECPHORIA_PLANTED_FINGERPRINT }],
+        external_clients: [{ namespace: 'assistant', pod_labels: { app: 'assistant-docs' } }],
+      },
+      owner: 'usr_camille',
+      labels: { 'graal.systems/project': FAKE_PROJECT },
+      endpoints: [
+        {
+          name: 'rest',
+          protocol: 'http',
+          host: 'ds-3d9a.graal-entrepots.svc',
+          port: 8432,
+          url: 'http://ds-3d9a.graal-entrepots.svc:8432',
+        },
+      ],
+      connection_id: '5b8c1d2e-3f4a-4b6c-9d0e-1f2a3b4c5d6e',
+      created: '2026-11-12T08:00:00Z',
+      updated: '2026-11-13T08:00:00Z',
+    },
   ];
 }
 
@@ -188,6 +260,11 @@ let sequence = 0;
 export function resetDatastores(): void {
   stores = seed();
   sequence = 0;
+  const ecphoria = ENGINES.find((item) => item.engine === 'ecphoria');
+  if (ecphoria) {
+    ecphoria.available = false;
+    ecphoria.unavailable_reason = 'graal.datastore.ecphoria.image is empty';
+  }
 }
 
 const acceptsJson = (request: FakeRequest) => {
@@ -209,7 +286,7 @@ const notFound = (id: string | undefined) =>
 
 function replicationRefusal(engine: string, replicas: number, copies: number): string | undefined {
   const policy = ENGINES.find((item) => item.engine === engine);
-  if (!policy) return `engine must be one of [neo4j, milvus, qdrant, opensearch]`;
+  if (!policy) return `engine must be one of ${ENGINE_NAMES}`;
   const capMax = engine === 'neo4j' ? 1 : policy.capability.max_replicas;
   const max = Math.min(policy.max_replicas, capMax);
   if (replicas < policy.min_replicas || replicas > max)
@@ -247,7 +324,7 @@ export const DATASTORE_ROUTES: Route[] = [
       const body = (request.body ?? {}) as Record<string, unknown>;
       const engine = String(body['engine'] ?? '');
       const policy = ENGINES.find((item) => item.engine === engine);
-      if (!policy) return invalid('engine must be one of [neo4j, milvus, qdrant, opensearch]');
+      if (!policy) return invalid(`engine must be one of ${ENGINE_NAMES}`);
       if (!policy.available) return disabled(`datastore.${engine}`);
       if (!body['owner']) return error(400, 'MISSING_OWNER', 'owner is required for a machine token');
       for (const field of ['name', 'infrastructure_id', 'instance_type', 'storage_class'])

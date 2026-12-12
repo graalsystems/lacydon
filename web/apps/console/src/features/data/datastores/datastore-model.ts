@@ -31,6 +31,7 @@ export const FAMILY_OF: Record<DataStoreEngineId, DataStoreFamily> = {
   milvus: 'vector',
   qdrant: 'vector',
   opensearch: 'search',
+  ecphoria: 'search',
 };
 
 export const datastoreStatus = (value: string | undefined): DataStoreStatus =>
@@ -132,10 +133,14 @@ export const isSelectable = (engine: ContractDataStoreEngine | undefined): boole
 /** Le motif d'indisponibilité d'un moteur, rangé : désactivé par la plateforme, ou pas encore servi. */
 export function unavailability(
   engine: ContractDataStoreEngine | undefined,
-): 'disabled' | 'notImplemented' | 'other' | undefined {
+): 'disabled' | 'notImplemented' | 'imageNotPinned' | 'other' | undefined {
   if (!engine || isSelectable(engine)) return undefined;
   if (engine.enabled === false || engine.unavailable_reason === 'disabled by the platform') return 'disabled';
   if (engine.unavailable_reason === 'engine not implemented yet') return 'notImplemented';
+  // Image du moteur absente, mal formée ou hors des registres admis (`graal.datastore.<engine>.image …`) :
+  // la création répond 501 tant que l'opérateur n'a pas épinglé l'image (état par défaut d'Ecphoria).
+  if (/^graal\.datastore\.[a-z0-9-]+\.image\b/u.test(engine.unavailable_reason ?? ''))
+    return 'imageNotPinned';
   return 'other';
 }
 
@@ -194,6 +199,14 @@ const FIELD_OF_PARAMETER: Record<string, string> = {
   'replication.replicas': 'replicas',
   'replication.copies': 'copies',
   'options.edition': 'edition',
+  'options.embedding.provider': 'ecEmbeddingProvider',
+  'options.embedding.model': 'ecEmbeddingModel',
+  'options.embedding.dimension': 'ecEmbeddingDimension',
+  'options.embedding.url': 'ecEmbeddingUrl',
+  'options.embedding': 'ecEmbeddingProvider',
+  'options.lexical_profile': 'ecLexicalProfile',
+  'options.client_keys': 'ecClientKeys',
+  'options.external_clients': 'ecExternalClients',
   infrastructure_id: 'infrastructure',
   storage_size: 'storageSize',
   storage_class: 'storageClass',
@@ -216,7 +229,7 @@ const bodyText = (error: ApiError) => {
 export function serverField(error: ApiError, instanceField: string): string | undefined {
   const text = bodyText(error);
   const parameter =
-    /\b(replication\.replicas|replication\.copies|options\.edition|infrastructure_id|instance_type|storage_size|storage_class|project_id|name)\b/u.exec(
+    /\b(replication\.replicas|replication\.copies|options\.edition|options\.embedding(?:\.(?:provider|model|dimension|url))?|options\.lexical_profile|options\.client_keys|options\.external_clients|infrastructure_id|instance_type|storage_size|storage_class|project_id|name)\b/u.exec(
       text,
     )?.[1];
   if (!parameter) return undefined;

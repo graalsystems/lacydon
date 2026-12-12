@@ -44,6 +44,7 @@ export const datastoresEn: DeepStrings<typeof datastoresFr> = {
     milvus: 'Milvus',
     qdrant: 'Qdrant',
     opensearch: 'OpenSearch',
+    ecphoria: 'Ecphoria',
   },
   engineHelp: {
     neo4j:
@@ -51,6 +52,8 @@ export const datastoresEn: DeepStrings<typeof datastoresFr> = {
     milvus: 'Vector database in standalone mode, one replica in v1.',
     qdrant: 'Vector database: Raft peers and a replication factor for collections.',
     opensearch: 'Search and vector engine: one node, or a cluster of three nodes or more.',
+    ecphoria:
+      'Agent memory: hybrid (lexical and vector) search, dated facts, REST API authenticated by keys. One node, or 3 Raft voters or more.',
   },
   editions: {
     community: 'Community',
@@ -59,6 +62,8 @@ export const datastoresEn: DeepStrings<typeof datastoresFr> = {
   unavailable: {
     disabled: 'Disabled by the platform.',
     notImplemented: 'Not available on this installation yet.',
+    imageNotPinned:
+      'The engine image is not pinned by this installation’s operator: creation answers 501 until graal.datastore.<engine>.image is set to an image by digest, from an allowed registry. No image ships by default.',
     other: 'Unavailable: {{reason}}',
   },
   replicationShort: '{{replicas}} × · {{copies}} cop(ies)',
@@ -76,6 +81,9 @@ export const datastoresEn: DeepStrings<typeof datastoresFr> = {
     copyOption_other: '{{count}} copies',
     steps: {
       engine: 'Engine',
+      options: 'Engine options',
+      optionsHelp:
+        'Ecphoria: index (fixed at creation) and access (keys by fingerprint, external clients). Other engines have nothing to set here.',
       engineHelp:
         'The engines the platform allows for your organisation; the others stay visible, with their reason.',
       placement: 'Placement',
@@ -114,6 +122,7 @@ export const datastoresEn: DeepStrings<typeof datastoresFr> = {
         'Default replication factor of collections or indexes: {{max}} at most, and no more than the replicas.',
       copiesNone: 'This engine (or edition) does not replicate its data: one copy.',
     },
+    noOptions: 'This engine has no option to set here: go to the next step.',
     noReplication: {
       neo4j: 'Neo4j Community runs as a single instance, without replication.',
       milvus: 'Milvus runs in standalone mode in v1: one replica, without replication.',
@@ -127,6 +136,79 @@ export const datastoresEn: DeepStrings<typeof datastoresFr> = {
       copiesRange: 'Between 1 and {{max}} copies.',
       copiesAboveReplicas: 'No more copies than replicas ({{replicas}}).',
       server: 'Refused by the server: see the message above.',
+    },
+  },
+  ecphoria: {
+    immutableNote:
+      'The vector provider and the lexical profile are fixed now: they can not be changed afterwards (the vector index depends on them). Keys and external clients stay editable.',
+    fingerprintHelp:
+      'A client key is declared by its SHA-256 fingerprint, never by the secret: compute it with  {{command}}  (the secret stays with the client). The platform never holds an external client’s key.',
+    immutable:
+      'The vector provider, model, dimension and lexical profile can not be changed after creation: the vector index already built depends on them.',
+    save: 'Save keys and clients',
+    restartNote:
+      'Saving re-renders the keys Secret and the network policy of the store, then restarts its pods once; saving with no change restarts nothing.',
+    noKeys: 'No client key declared.',
+    noClients: 'No external client declared.',
+    fields: {
+      provider: 'Vector provider',
+      providerHelp: 'Who computes the vectors; “none”: lexical search only.',
+      lexical: 'Lexical profile',
+      lexicalHelp: 'How texts are analysed for lexical search.',
+      model: 'Model',
+      modelHelp: 'Left empty: the engine’s own model.',
+      dimension: 'Dimension',
+      dimensionHelp: 'An integer from 1 to {{max}}; empty: the engine’s own.',
+      providerUrl: 'Provider address',
+      providerUrlHelp: 'http(s); the store opens its egress to the port of this address only.',
+      clientKeys: 'Client keys',
+      clientKeysHelp:
+        'Name, role and SHA-256 fingerprint (64 hexadecimal characters) of each key the store accepts. To get the fingerprint: {{command}}',
+      externalClients: 'External clients',
+      externalClientsHelp:
+        'Pods of other namespaces admitted on the client port of the store: the namespace and pod labels (key=value, comma-separated); labels are required.',
+    },
+    columns: {
+      keyName: 'Key name',
+      keyRole: 'Key role',
+      fingerprint: 'SHA-256 fingerprint',
+      namespace: 'Namespace',
+      podLabels: 'Pod labels',
+    },
+    providers: {
+      none: 'None (lexical only)',
+      ollama: 'Ollama',
+      openai_compatible: 'OpenAI-compatible',
+      local: 'Local (in the engine)',
+    },
+    lexicalProfiles: { default: 'Default', multilingual: 'Multilingual' },
+    roles: { reader: 'Read', writer: 'Write', service: 'Service', admin: 'Administration' },
+    secrets: {
+      title: 'Available secrets',
+      help: 'Names only, never values. A job binds the read key (role “source”) or the write key (role “destination”) through a connection binding; the administration key is never bindable.',
+      read: 'Read-only key — bindable by a job (source role, /datastore/read right)',
+      write: 'Write key — bindable by a job (destination role, /datastore/edit right)',
+      admin: 'Administration key — held by the platform, never bindable',
+    },
+    errors: {
+      provider: 'Unknown provider.',
+      lexical: 'Unknown lexical profile.',
+      dimension: 'An integer from 1 to {{max}}.',
+      providerUrl: 'An http(s) address with no whitespace or quote.',
+      providerUrlRequired: 'This provider needs its address.',
+      tooManyKeys: 'At most {{max}} keys.',
+      keyName:
+        'Key {{row}}: a name of 1 to 63 lowercase letters, digits, “-” or “_”, starting and ending with a letter or digit.',
+      keyDuplicate: 'Key {{row}}: the name “{{name}}” is already used.',
+      keyRole: 'Key {{row}}: unknown role.',
+      fingerprint:
+        'Key {{row}}: the fingerprint is the SHA-256 of the secret, 64 lowercase hexadecimal characters (never the secret).',
+      tooManyClients: 'At most {{max}} external clients.',
+      namespace:
+        'Client {{row}}: invalid namespace (lowercase letters, digits and “-”, 63 characters at most).',
+      podLabels:
+        'Client {{row}}: pod labels are required, as key=value,key=value (an empty selector would open the whole namespace).',
+      podLabelsMax: 'Client {{row}}: at most {{max}} labels.',
     },
   },
   cost: {
@@ -166,6 +248,7 @@ export const datastoresEn: DeepStrings<typeof datastoresFr> = {
     tabs: {
       summary: 'Summary',
       access: 'Access',
+      clients: 'Keys and clients',
       scale: 'Replication',
       logs: 'Logs',
       inspect: 'Contents',
@@ -255,6 +338,7 @@ export const datastoresEn: DeepStrings<typeof datastoresFr> = {
       available: 'Available',
       disabled: 'Disabled',
       notImplemented: 'Not served yet',
+      imageNotPinned: 'Image not pinned',
       other: 'Unavailable',
     },
     scopes: {

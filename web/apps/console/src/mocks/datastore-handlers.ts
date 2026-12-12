@@ -42,7 +42,7 @@ const disabled = (feature: string) =>
   );
 const notFound = () => problem(404, 'DATASTORE_NOT_FOUND', 'Data store not found');
 
-const ENGINES = ['neo4j', 'milvus', 'qdrant', 'opensearch'] as const;
+const ENGINES = ['neo4j', 'milvus', 'qdrant', 'opensearch', 'ecphoria'] as const;
 type Engine = (typeof ENGINES)[number];
 const isEngine = (value: unknown): value is Engine =>
   typeof value === 'string' && (ENGINES as readonly string[]).includes(value);
@@ -51,6 +51,7 @@ const FAMILY: Record<Engine, string> = {
   milvus: 'vector',
   qdrant: 'vector',
   opensearch: 'search',
+  ecphoria: 'search',
 };
 
 type Capability = {
@@ -81,6 +82,16 @@ function capability(engine: Engine, edition?: string): Capability {
         forbidden_replicas: [2],
         copies: true,
         max_copies: 9,
+        editions,
+        scale_down: false,
+      };
+    case 'ecphoria':
+      // Raft : 2 refusé (pas de quorum), pas de copies à choisir, pas de descente (EcphoriaEngine).
+      return {
+        max_replicas: 5,
+        forbidden_replicas: [2],
+        copies: false,
+        max_copies: 1,
         editions,
         scale_down: false,
       };
@@ -131,14 +142,14 @@ type Policy = {
 
 /** `DataStoreEngines.defaultPolicy` : Qdrant et OpenSearch 1..5 (copies ≤ 3), Neo4j Community 1..1, Milvus 1..1. */
 function defaultPolicy(engine: Engine): Policy {
-  const wide = engine === 'qdrant' || engine === 'opensearch';
+  const wide = engine === 'qdrant' || engine === 'opensearch' || engine === 'ecphoria';
   return {
     engine,
     enabled: true,
     min_replicas: 1,
     max_replicas: wide ? 5 : 1,
     default_replicas: 1,
-    max_copies: wide ? 3 : 1,
+    max_copies: engine === 'ecphoria' ? 1 : wide ? 3 : 1,
     editions: engine === 'neo4j' ? ['community'] : [],
     updated: new Date(NOW.getTime() - 2 * 86_400_000).toISOString(),
   };
@@ -157,7 +168,15 @@ export type MockDataStore = {
   storage_size: string;
   storage_class: string;
   replication: { replicas: number; copies: number };
-  options: { engine: Engine; replication_factor?: number; edition?: string };
+  options: {
+    engine: Engine;
+    replication_factor?: number;
+    edition?: string;
+    embedding?: { provider?: string; model?: string; dimension?: number; url?: string };
+    lexical_profile?: string;
+    client_keys?: { name: string; role: string; sha256: string }[];
+    external_clients?: { namespace: string; pod_labels: Record<string, string> }[];
+  };
   owner: string;
   labels?: Record<string, string>;
   version: string;
@@ -176,6 +195,7 @@ const VERSIONS: Record<Engine, string> = {
   opensearch: '3.2.0',
   neo4j: '2025.10.1',
   milvus: '2.6.2',
+  ecphoria: '0.1.0',
 };
 const PORTS: Record<Engine, { name: string; protocol: string; port: number }[]> = {
   qdrant: [
@@ -188,6 +208,8 @@ const PORTS: Record<Engine, { name: string; protocol: string; port: number }[]> 
     { name: 'bolt', protocol: 'bolt+s', port: 7687 },
   ],
   milvus: [{ name: 'rest', protocol: 'https', port: 19530 }],
+  // Le REST d'Ecphoria ne sert pas le TLS : http dans le cluster, la NetworkPolicy du magasin est la frontière.
+  ecphoria: [{ name: 'rest', protocol: 'http', port: 8432 }],
 };
 
 /** Un certificat factice, PUBLIC par nature (le vrai est auto-signé par graal) : aucune clé privée ici. */
@@ -204,7 +226,7 @@ const endpointsOf = (engine: Engine, host: string): Endpoint[] =>
   PORTS[engine].map((port) => ({
     ...port,
     host,
-    url: `${port.protocol.replace('+s', '+s')}://${host}:${port.port}`,
+    url: `${port.protocol}://${host}:${port.port}`,
   }));
 
 function seedStores(): MockDataStore[] {
@@ -258,11 +280,58 @@ function seedStores(): MockDataStore[] {
       created: at(9),
       updated: at(2),
     },
+    {
+      id: 'ds_ecphoria_corpus',
+      name: 'memoire-corpus',
+      description: 'Mémoire documentaire du corpus : recherche hybride pour les agents.',
+      project_id: 'prj_meteo',
+      infrastructure_id: 'inf_entrepots_prives',
+      engine: 'ecphoria',
+      family: 'search',
+      instance_type: 'Standard_Development_D2_v1',
+      storage_size: '10Gi',
+      storage_class: 'csi-rbd-sc',
+      replication: { replicas: 3, copies: 1 },
+      options: {
+        engine: 'ecphoria',
+        embedding: {
+          provider: 'ollama',
+          model: 'nomic-embed-text',
+          dimension: 768,
+          url: 'http://ollama.ia.svc:11434',
+        },
+        lexical_profile: 'multilingual',
+        // Empreinte d'une clé factice (mock) : jamais un secret.
+        client_keys: [{ name: 'assistant-docs', role: 'reader', sha256: 'ab'.repeat(32) }],
+        external_clients: [{ namespace: 'assistant', pod_labels: { app: 'assistant-docs' } }],
+      },
+      owner: 'usr_claire',
+      labels: { 'graal.systems/project': 'prj_meteo' },
+      version: VERSIONS.ecphoria,
+      status: 'running',
+      endpoints: endpointsOf('ecphoria', 'ds-3d9a41c7e0b2.graal-entrepots.svc'),
+      tls_certificate: FAKE_CERTIFICATE,
+      connection_id: '5b8c1d2e-3f4a-4b6c-9d0e-1f2a3b4c5d6e',
+      created: at(3),
+      updated: at(1),
+    },
   ];
 }
 
-type State = { stores: MockDataStore[]; policies: Policy[]; sequence: number; denied: boolean };
-const fresh = (): State => ({ stores: seedStores(), policies: [], sequence: 0, denied: false });
+type State = {
+  stores: MockDataStore[];
+  policies: Policy[];
+  sequence: number;
+  denied: boolean;
+  ecphoriaPinned: boolean;
+};
+const fresh = (): State => ({
+  stores: seedStores(),
+  policies: [],
+  sequence: 0,
+  denied: false,
+  ecphoriaPinned: false,
+});
 let state = fresh();
 
 export function resetDatastoreDb(): void {
@@ -275,7 +344,7 @@ export function denyPlatformAdmin(): void {
 }
 
 /** Tests de contrat : une surcharge du locataire déjà posée (pour la retirer). */
-export function seedTenantPolicy(tenant: string, engine: 'neo4j' | 'milvus' | 'qdrant' | 'opensearch'): void {
+export function seedTenantPolicy(tenant: string, engine: Engine): void {
   state.policies = [...state.policies, { ...defaultPolicy(engine), tenant_id: tenant, max_replicas: 3 }];
 }
 
@@ -285,9 +354,20 @@ const platformAdmin = () =>
   !state.denied &&
   (typeof sessionStorage === 'undefined' || sessionStorage.getItem('graal.mock.tenants') !== 'forbidden');
 
-/** Ce que sert l'installation simulée : Milvus n'a pas de moteur, `off` coupe tout. */
+/** Tests de contrat : l'opérateur a épinglé l'image d'Ecphoria (`graal.datastore.ecphoria.image`). */
+export function pinEcphoriaImage(): void {
+  state.ecphoriaPinned = true;
+}
+
+/**
+ * Ce que sert l'installation simulée : Milvus n'a pas de moteur, `off` coupe tout. Ecphoria n'a AUCUNE image par
+ * défaut (jamais de condensat inventé) : il reste indisponible — motif `graal.datastore.ecphoria.image is empty`,
+ * création 501 — tant que l'opérateur ne l'a pas épinglée (`sessionStorage['graal.mock.datastores'] = 'ecphoria'`).
+ */
 function unavailable(engine: Engine): string | undefined {
   if (scenario() === 'off') return 'graal.datastore.' + engine + '.image is empty';
+  if (engine === 'ecphoria' && !state.ecphoriaPinned && scenario() !== 'ecphoria')
+    return 'graal.datastore.ecphoria.image is empty';
   return engine === 'milvus' ? 'engine not implemented yet' : undefined;
 }
 
@@ -403,6 +483,100 @@ function validateReplication(
   return undefined;
 }
 
+/** Le nom, la description ou les étiquettes changent-ils ? (le reste d'un PATCH Ecphoria identique est sans effet) */
+const changedDefinition = (before: MockDataStore, after: MockDataStore) =>
+  JSON.stringify([before.name, before.description, before.labels, before.project_id]) !==
+  JSON.stringify([after.name, after.description, after.labels, after.project_id]);
+
+const NAME = /^[a-z0-9]([a-z0-9_-]{0,61}[a-z0-9])?$/u;
+const SHA256 = /^[0-9a-f]{64}$/u;
+const DNS_LABEL = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/u;
+const LABEL_NAME = /^[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$/u;
+const LABEL_VALUE = /^([A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?$/u;
+const KEY_ROLES = ['reader', 'writer', 'service', 'admin'];
+
+type EcphoriaOptions = NonNullable<MockDataStore['options']> & { engine: 'ecphoria' };
+
+/** `EcphoriaDataStoreOptions.validate()` : les options normalisées, ou le motif du refus (400 `DATASTORE_INVALID`). */
+function validateEcphoria(options: Record<string, unknown>): EcphoriaOptions | string {
+  const lexical = text(options['lexical_profile']) || 'default';
+  if (!['default', 'multilingual'].includes(lexical))
+    return 'options.lexical_profile must be one of [default, multilingual]';
+  const embedding = (options['embedding'] ?? {}) as Record<string, unknown>;
+  const provider = text(embedding['provider']) || 'none';
+  if (!['none', 'ollama', 'openai_compatible', 'local'].includes(provider))
+    return 'options.embedding.provider must be one of [none, ollama, openai_compatible, local]';
+  const dimension = embedding['dimension'];
+  if (
+    dimension !== undefined &&
+    (!Number.isInteger(dimension) || (dimension as number) < 1 || (dimension as number) > 8192)
+  )
+    return 'options.embedding.dimension must be between 1 and 8192';
+  const url = text(embedding['url']);
+  if (url && !/^https?:\/\/[^\s"'\\]{1,2040}$/u.test(url))
+    return 'options.embedding.url must be an http(s) address (2048 characters at most, no whitespace or quote)';
+  if (provider === 'none' && (text(embedding['model']) || url))
+    return 'options.embedding.model and url are meaningless with provider none';
+  const keys = (options['client_keys'] ?? []) as Record<string, unknown>[];
+  if (keys.length > 20) return 'options.client_keys holds at most 20 keys';
+  const names = new Set<string>();
+  for (const [index, key] of keys.entries()) {
+    const at = `options.client_keys[${index}]`;
+    const name = text(key['name']);
+    if (!NAME.test(name))
+      return `${at}.name must be 1 to 63 lowercase letters, digits, '-' or '_', starting and ending with a letter or digit`;
+    if (names.has(name)) return `${at}.name '${name}' is already used by another client key`;
+    names.add(name);
+    if (!KEY_ROLES.includes(text(key['role']))) return `${at}.role must be one of [${KEY_ROLES.join(', ')}]`;
+    if (!SHA256.test(text(key['sha256'])))
+      return `${at}.sha256 must be exactly 64 lowercase hexadecimal characters (the SHA-256 of the secret, never the secret)`;
+  }
+  const clients = (options['external_clients'] ?? []) as Record<string, unknown>[];
+  if (clients.length > 20) return 'options.external_clients holds at most 20 entries';
+  for (const [index, client] of clients.entries()) {
+    const at = `options.external_clients[${index}]`;
+    if (!DNS_LABEL.test(text(client['namespace'])))
+      return `${at}.namespace must be a DNS label (lowercase letters, digits and '-', 63 characters at most)`;
+    const labels = (client['pod_labels'] ?? {}) as Record<string, string>;
+    const entries = Object.entries(labels);
+    if (entries.length === 0)
+      return `${at}.pod_labels is required: an empty selector would open the whole namespace ${text(client['namespace'])}`;
+    if (entries.length > 10) return `${at}.pod_labels holds at most 10 labels`;
+    for (const [key, value] of entries) {
+      if (!LABEL_NAME.test(key)) return `${at}.pod_labels has an invalid label name '${key}'`;
+      if (!LABEL_VALUE.test(String(value)))
+        return `${at}.pod_labels['${key}'] is not a valid label value (63 characters at most)`;
+    }
+  }
+  return {
+    engine: 'ecphoria',
+    embedding: {
+      provider,
+      ...(text(embedding['model']) ? { model: text(embedding['model']) } : {}),
+      ...(typeof dimension === 'number' ? { dimension } : {}),
+      ...(url ? { url } : {}),
+    },
+    lexical_profile: lexical,
+    ...(keys.length > 0
+      ? {
+          client_keys: keys.map((k) => ({
+            name: text(k['name']),
+            role: text(k['role']),
+            sha256: text(k['sha256']),
+          })),
+        }
+      : {}),
+    ...(clients.length > 0
+      ? {
+          external_clients: clients.map((c) => ({
+            namespace: text(c['namespace']),
+            pod_labels: c['pod_labels'] as Record<string, string>,
+          })),
+        }
+      : {}),
+  };
+}
+
 const LOG_LINES: Record<Engine, string[]> = {
   qdrant: [
     'INFO storage::content_manager::consensus: Raft peer joined the cluster',
@@ -422,6 +596,11 @@ const LOG_LINES: Record<Engine, string[]> = {
     'INFO  Started.',
   ],
   milvus: ['[INFO] Milvus standalone started'],
+  ecphoria: [
+    'INFO ecphoria_server: listening on 0.0.0.0:8432 (REST, MCP)',
+    'INFO ecphoria_cluster: raft group joined, leader elected',
+    'INFO ecphoria_gateway::auth: 2 api keys loaded from the keys Secret',
+  ],
 };
 
 const INSPECTIONS: Record<Engine, { name: string; kind: string; properties: Record<string, unknown> }[]> = {
@@ -443,6 +622,7 @@ const INSPECTIONS: Record<Engine, { name: string; kind: string; properties: Reco
     { name: 'ALIMENTE', kind: 'relationship', properties: { relationships: 4_870 } },
   ],
   milvus: [],
+  ecphoria: [{ name: 'documents', kind: 'index', properties: { documents: 479, memories: 1_204 } }],
 };
 
 export function datastoreHandlers() {
@@ -539,6 +719,8 @@ export function datastoreHandlers() {
       if (options['engine'] !== engine)
         return invalid(`options.engine must be the engine of the data store (${engine})`);
       const edition = engine === 'neo4j' ? text(options['edition']) || 'community' : undefined;
+      const ecphoria = engine === 'ecphoria' ? validateEcphoria(options) : undefined;
+      if (typeof ecphoria === 'string') return invalid(ecphoria);
       const policy = effective(engine, tenant);
       if (!policy.enabled) return disabled(`datastore.${engine}`);
       if (edition === 'enterprise' && !policy.licence_reference)
@@ -588,8 +770,9 @@ export function datastoreHandlers() {
         storage_size: storageSize,
         storage_class: text(body['storage_class']),
         replication: { replicas, copies },
-        options:
-          engine === 'qdrant'
+        options: ecphoria
+          ? ecphoria
+          : engine === 'qdrant'
             ? { engine, replication_factor: copies }
             : edition
               ? { engine, edition }
@@ -631,6 +814,23 @@ export function datastoreHandlers() {
       if (next.options?.edition !== store.options?.edition)
         return invalid('options.edition can not be changed');
       if (!text(next.name)) return invalid('name is required (255 characters at most)');
+      let accessChanged = false;
+      if (store.engine === 'ecphoria') {
+        const checked = validateEcphoria(next.options as unknown as Record<string, unknown>);
+        if (typeof checked === 'string') return invalid(checked);
+        const index = (options: MockDataStore['options']) =>
+          JSON.stringify([options.embedding, options.lexical_profile ?? 'default']);
+        if (index(checked) !== index(store.options))
+          return problem(
+            400,
+            'DATASTORE_OPTIONS_IMMUTABLE',
+            'Data store options can not be changed after creation: options.embedding and options.lexical_profile (the vector index depends on them); only options.client_keys and options.external_clients change',
+          );
+        const access = (options: MockDataStore['options']) =>
+          JSON.stringify([options.client_keys ?? [], options.external_clients ?? []]);
+        accessChanged = access(checked) !== access(store.options);
+        next.options = checked;
+      }
       const replicas = next.replication?.replicas ?? store.replication.replicas;
       const copies = next.replication?.copies ?? store.replication.copies;
       if (replicas < store.replication.replicas) return disabled('datastore.scale-down');
@@ -646,8 +846,13 @@ export function datastoreHandlers() {
       Object.assign(store, next, {
         replication: { replicas, copies },
         ...(store.engine === 'qdrant' ? { options: { ...next.options, replication_factor: copies } } : {}),
-        updated: new Date().toISOString(),
-        ...(scaled && store.status === 'running' ? { status: 'starting', startedAt: Date.now() } : {}),
+        // Ecphoria : un PATCH identique ne touche à rien (ni Secret, ni NetworkPolicy, ni redémarrage).
+        ...(store.engine === 'ecphoria' && !accessChanged && !scaled && !changedDefinition(store, next)
+          ? {}
+          : { updated: new Date().toISOString() }),
+        ...((scaled || accessChanged) && store.status === 'running'
+          ? { status: 'starting', startedAt: Date.now() }
+          : {}),
       });
       return HttpResponse.json(view(store), { headers: JSON_HEADERS });
     }),

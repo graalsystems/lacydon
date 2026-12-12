@@ -14,6 +14,9 @@ const CONNECTIONS = [
   { id: 'cnx_http', type: 'http', base_url: 'https://api.exemple.fr' },
   { id: 'cnx_s3', type: 's3', bucket_id: 'bkt_1' },
   { id: 'cnx_sftp', type: 'sftp', host: 'sftp.exemple.fr' },
+  { id: 'cnx_eco', type: 'ecphoria', host: 'ds-x.ns.svc', data_store_id: 'ds_ecphoria_corpus' },
+  { id: 'cnx_eco_vide', type: 'ecphoria', host: 'ds-x.ns.svc' },
+  { id: 'cnx_qdrant', type: 'qdrant', host: 'ds-q.ns.svc', data_store_id: 'ds_q' },
   { id: 'cnx_vide', type: 'http' },
 ];
 const problems = (
@@ -158,5 +161,37 @@ describe('connexions liées (ADR 0109) : les règles de ConnectionBindingRules',
       ['j2', 'destination', 'OUT'],
     ]);
     expect(bindingsOf({ connection_bindings: 'pas une liste' })).toEqual([]);
+  });
+
+  it('un magasin Ecphoria : URL, clé au Secret du run, locataire, certificat ; jamais la clé d’administration', () => {
+    const eco = bindingVariables('ecphoria', 'CORPUS');
+    expect(eco.map((variable) => variable.name)).toEqual([
+      'CORPUS_TYPE',
+      'CORPUS_ROLE',
+      'CORPUS_BASE_URL',
+      'CORPUS_API_KEY',
+      'CORPUS_TENANT',
+      'CORPUS_SSLROOTCERT',
+    ]);
+    expect(eco.find((variable) => variable.name === 'CORPUS_API_KEY')?.kind).toBe('secret');
+    expect(eco.find((variable) => variable.name === 'CORPUS_SSLROOTCERT')?.kind).toBe('file');
+    expect(
+      problems([
+        { connection_id: 'cnx_eco', role: 'destination', prefix: 'CORPUS' },
+        { connection_id: 'cnx_eco', role: 'source', prefix: 'CORPUS_LECTURE' },
+      ]),
+    ).toEqual([[1, 'prefixOverlap', 'CORPUS']]);
+    expect(problems([{ connection_id: 'cnx_eco', role: 'source', prefix: 'CORPUS' }])).toEqual([]);
+    // sans magasin désigné : refusée, comme `ConnectionBindingRules.check`
+    expect(problems([{ connection_id: 'cnx_eco_vide', role: 'source', prefix: 'CORPUS' }])).toEqual([
+      [0, 'connectionIncomplete', undefined],
+    ]);
+    // les autres magasins gérés ne se lient toujours pas
+    expect(problems([{ connection_id: 'cnx_qdrant', role: 'source', prefix: 'VEC' }])).toEqual([
+      [0, 'connectionUnsupported', 'qdrant'],
+    ]);
+    expect(
+      problems([{ connection_id: 'cnx_eco', role: 'source', prefix: 'CORPUS' }], { CORPUS_API_KEY: 'x' }),
+    ).toEqual([[0, 'envCollision', 'CORPUS_API_KEY']]);
   });
 });

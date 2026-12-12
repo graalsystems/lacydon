@@ -44,6 +44,7 @@ export const datastoresFr = {
     milvus: 'Milvus',
     qdrant: 'Qdrant',
     opensearch: 'OpenSearch',
+    ecphoria: 'Ecphoria',
   },
   engineHelp: {
     neo4j:
@@ -51,6 +52,8 @@ export const datastoresFr = {
     milvus: 'Base vectorielle en mode autonome, une réplique en v1.',
     qdrant: 'Base vectorielle : des pairs Raft et un facteur de réplication des collections.',
     opensearch: 'Moteur de recherche et de vecteurs : un nœud, ou un cluster de trois nœuds et plus.',
+    ecphoria:
+      'Mémoire d’agents : recherche hybride (lexicale et vectorielle), faits datés, API REST authentifiée par clés. Un nœud, ou 3 votants Raft et plus.',
   },
   editions: {
     community: 'Community',
@@ -59,6 +62,8 @@ export const datastoresFr = {
   unavailable: {
     disabled: 'Désactivé par la plateforme.',
     notImplemented: 'Pas encore disponible sur cette installation.',
+    imageNotPinned:
+      'L’image du moteur n’est pas épinglée par l’opérateur de cette installation : la création répond 501 tant que graal.datastore.<moteur>.image n’est pas fixée à une image par condensat (digest), dans un registre admis. Aucune image n’est livrée par défaut.',
     other: 'Indisponible : {{reason}}',
   },
   replicationShort: '{{replicas}} × · {{copies}} copie(s)',
@@ -76,6 +81,9 @@ export const datastoresFr = {
     copyOption_other: '{{count}} copies',
     steps: {
       engine: 'Moteur',
+      options: 'Options du moteur',
+      optionsHelp:
+        'Ecphoria : index (fixé à la création) et accès (clés par empreinte, clients externes). Les autres moteurs n’ont rien à fixer ici.',
       engineHelp:
         'Les moteurs que la plateforme autorise pour votre organisation ; les autres restent visibles, avec leur motif.',
       placement: 'Placement',
@@ -115,6 +123,7 @@ export const datastoresFr = {
         'Facteur de réplication par défaut des collections ou index : {{max}} au plus, et pas plus que les répliques.',
       copiesNone: 'Ce moteur (ou cette édition) ne réplique pas ses données : une copie.',
     },
+    noOptions: 'Ce moteur n’a pas d’option à fixer ici : passez à l’étape suivante.',
     noReplication: {
       neo4j: 'Neo4j Community tourne en une seule instance, sans réplication.',
       milvus: 'Milvus tourne en mode autonome en v1 : une réplique, sans réplication.',
@@ -128,6 +137,79 @@ export const datastoresFr = {
       copiesRange: 'Entre 1 et {{max}} copies.',
       copiesAboveReplicas: 'Pas plus de copies que de répliques ({{replicas}}).',
       server: 'Refusé par le serveur : voir le message ci-dessus.',
+    },
+  },
+  ecphoria: {
+    immutableNote:
+      'Le fournisseur de vecteurs et le profil lexical se fixent maintenant : ils ne se changent plus ensuite (l’index vectoriel en dépend). Les clés et les clients externes restent modifiables.',
+    fingerprintHelp:
+      'Une clé cliente se déclare par son empreinte SHA-256, jamais par le secret : calculez-la avec  {{command}}  (le secret reste chez le client). La plateforme ne détient jamais la clé d’un client externe.',
+    immutable:
+      'Le fournisseur de vecteurs, le modèle, la dimension et le profil lexical ne se changent pas après la création : l’index vectoriel déjà construit en dépend.',
+    save: 'Enregistrer les clés et clients',
+    restartNote:
+      'Enregistrer re-rend le Secret des clés et la politique réseau du magasin, puis redémarre ses pods une fois ; un enregistrement sans changement ne redémarre rien.',
+    noKeys: 'Aucune clé cliente déclarée.',
+    noClients: 'Aucun client externe déclaré.',
+    fields: {
+      provider: 'Fournisseur de vecteurs',
+      providerHelp: 'Qui calcule les vecteurs ; « aucun » : recherche lexicale seule.',
+      lexical: 'Profil lexical',
+      lexicalHelp: 'Analyse des textes pour la recherche lexicale.',
+      model: 'Modèle',
+      modelHelp: 'Laissé vide : le modèle propre au moteur.',
+      dimension: 'Dimension',
+      dimensionHelp: 'Entier de 1 à {{max}} ; vide : celle du moteur.',
+      providerUrl: 'Adresse du fournisseur',
+      providerUrlHelp: 'http(s) ; le magasin n’ouvre sa sortie que vers le port de cette adresse.',
+      clientKeys: 'Clés clientes',
+      clientKeysHelp:
+        'Nom, rôle et empreinte SHA-256 (64 caractères hexadécimaux) de chaque clé acceptée par le magasin. Obtenir l’empreinte : {{command}}',
+      externalClients: 'Clients externes',
+      externalClientsHelp:
+        'Pods d’autres espaces de noms admis sur le port client du magasin : l’espace de noms et des étiquettes de pods (clé=valeur, séparées par des virgules) ; les étiquettes sont obligatoires.',
+    },
+    columns: {
+      keyName: 'Nom de la clé',
+      keyRole: 'Rôle de la clé',
+      fingerprint: 'Empreinte SHA-256',
+      namespace: 'Espace de noms',
+      podLabels: 'Étiquettes de pods',
+    },
+    providers: {
+      none: 'Aucun (lexical seul)',
+      ollama: 'Ollama',
+      openai_compatible: 'Compatible OpenAI',
+      local: 'Local (dans le moteur)',
+    },
+    lexicalProfiles: { default: 'Par défaut', multilingual: 'Multilingue' },
+    roles: { reader: 'Lecture', writer: 'Écriture', service: 'Service', admin: 'Administration' },
+    secrets: {
+      title: 'Secrets disponibles',
+      help: 'Les noms seulement, jamais les valeurs. Un job lie la clé de lecture (rôle « source ») ou d’écriture (rôle « destination ») par une liaison de connexion ; la clé d’administration n’est jamais liable.',
+      read: 'Clé en lecture seule — liable par un job (rôle source, droit /datastore/read)',
+      write: 'Clé d’écriture — liable par un job (rôle destination, droit /datastore/edit)',
+      admin: 'Clé d’administration — détenue par la plateforme, jamais liable',
+    },
+    errors: {
+      provider: 'Fournisseur inconnu.',
+      lexical: 'Profil lexical inconnu.',
+      dimension: 'Un entier de 1 à {{max}}.',
+      providerUrl: 'Une adresse http(s) sans espace ni guillemet.',
+      providerUrlRequired: 'Ce fournisseur exige son adresse.',
+      tooManyKeys: '{{max}} clés au plus.',
+      keyName:
+        'Clé {{row}} : nom de 1 à 63 minuscules, chiffres, « - » ou « _ », commençant et finissant par une lettre ou un chiffre.',
+      keyDuplicate: 'Clé {{row}} : le nom « {{name}} » est déjà pris.',
+      keyRole: 'Clé {{row}} : rôle inconnu.',
+      fingerprint:
+        'Clé {{row}} : l’empreinte est le SHA-256 du secret, 64 caractères hexadécimaux en minuscules (jamais le secret).',
+      tooManyClients: '{{max}} clients externes au plus.',
+      namespace:
+        'Client {{row}} : espace de noms invalide (minuscules, chiffres et « - », 63 caractères au plus).',
+      podLabels:
+        'Client {{row}} : étiquettes de pods obligatoires, sous la forme clé=valeur,clé=valeur (un sélecteur vide ouvrirait tout l’espace de noms).',
+      podLabelsMax: 'Client {{row}} : {{max}} étiquettes au plus.',
     },
   },
   cost: {
@@ -167,6 +249,7 @@ export const datastoresFr = {
     tabs: {
       summary: 'Résumé',
       access: 'Accès',
+      clients: 'Clés et clients',
       scale: 'Réplication',
       logs: 'Journal',
       inspect: 'Contenu',
@@ -257,6 +340,7 @@ export const datastoresFr = {
       available: 'Disponible',
       disabled: 'Désactivé',
       notImplemented: 'Pas encore servi',
+      imageNotPinned: 'Image non épinglée',
       other: 'Indisponible',
     },
     scopes: {
