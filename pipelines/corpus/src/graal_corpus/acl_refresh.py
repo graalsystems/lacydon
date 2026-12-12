@@ -25,6 +25,7 @@ from graal_corpus.facts import Facts
 from graal_corpus.load import EcphoriaClient, load_manifest, make_client
 from graal_corpus.manifest import Manifest
 from graal_corpus.runtime import Runtime, log_event
+from graal_corpus.storage import Store
 
 
 def run_acl_refresh(
@@ -44,8 +45,12 @@ def _refresh(rt: Runtime, client: EcphoriaClient) -> dict[str, Any]:
     checked = changed = removed = 0
     stopped: str | None = None
     # Lecture complète d'abord : si la source échoue, rien n'est modifié.
+    # Le curseur de `extract` n'est que lu (existence des fichiers SharePoint) : jamais écrit ici.
+    state = rt.store.read_json(Store.state_key(s.source, s.container), {}) or {}
     results: list[tuple[str, Any]] = []
-    for path, layers in source.refresh(s.container, manifest.live()):
+    for path, layers in source.refresh(
+        s.container, manifest.live(), scan_state=state.get("scan") or {}
+    ):
         if deadline.expired():
             stopped = deadline.reason
             break

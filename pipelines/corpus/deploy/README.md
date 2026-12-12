@@ -33,8 +33,12 @@ est le mode d'accès :
 
 | Étape | Rôle | Clé remise | Droit exigé de l'identité du job |
 |---|---|---|---|
-| load, acl-refresh | `destination` | clé d'écriture (`write-api-key`) | `/datastore/edit` sur le magasin |
-| verify | `source` | clé de lecture seule (`read-only-api-key`) | `/datastore/read` sur le magasin |
+| load, acl-refresh, verify | `destination` | clé d'écriture (`write-api-key`) | `/datastore/edit` sur le magasin |
+
+`verify` exige la clé d'écriture : les comptes de `GET /documents/stats` (`documents`, `restricted`) ne sont entiers
+que pour les clés d'écriture, de service et d'administration, une clé de lecture seule ne voit que les documents non
+restreints. Avec le rôle `source`, `verify` s'arrête en erreur de configuration (code 2) plutôt que de déclarer un écart
+qui n'existe pas.
 
 La clé d'administration n'est jamais liable à un job. La clé arrive par le Secret du run, jamais en
 clair dans le Job. La NetworkPolicy du magasin admet déjà les pods des runs du locataire. Le magasin

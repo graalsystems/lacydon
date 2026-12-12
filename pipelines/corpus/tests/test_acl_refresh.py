@@ -7,6 +7,7 @@ import pytest
 
 from graal_corpus.fakes.graph import user_grant
 from graal_corpus.httpapi import AuthError
+from graal_corpus.storage import Store
 from tests.conftest import Env, manifest_of
 from tests.flow import confluence, refresh, sharepoint
 from tests.scenarios import (
@@ -114,6 +115,115 @@ def test_sharepoint_refresh_reads_every_file_by_default(env: Env) -> None:
     env.graph.perm_calls.clear()
     refresh(env, "sharepoint", SP_CONTAINER)
     assert {f"i-x{n}" for n in range(8)} <= set(env.graph.perm_calls)
+
+
+def _cursor(env: Env) -> object:
+    return env.runtime("sharepoint", SP_CONTAINER).store.read_json(
+        Store.state_key("sharepoint", SP_CONTAINER)
+    )
+
+
+@pytest.mark.parametrize("mode", ["auto", "never"])
+def test_sharepoint_file_deleted_at_the_source_is_seen_by_the_refresh(
+    env: Env, mode: str
+) -> None:
+    """Hors du mode `always`, aucun appel par fichier ne dirait la suppression : le delta la dit."""
+    seed_sharepoint(env.graph)
+    sharepoint(env, CORPUS_FILE_PERMISSIONS=mode)
+    assert spath("i-3") in env.ecphoria.active()
+    env.graph.delete(DRIVE, "i-3")
+    cursor = _cursor(env)
+    ingested = dict(env.ecphoria.sent_content)
+    downloads = list(env.graph.downloads)
+    env.graph.calls.clear()
+    summary = refresh(env, "sharepoint", SP_CONTAINER, CORPUS_FILE_PERMISSIONS=mode)
+    assert summary["removed"] == 1 and summary["load_expired_documents"] == 1
+    assert summary["load_sent_documents"] == 0
+    assert spath("i-3") not in env.ecphoria.active()
+    assert spath("i-1") in env.ecphoria.active()
+    assert manifest_of(env, "sharepoint", SP_CONTAINER)[spath("i-3")]["deleted_at"]
+    assert _cursor(env) == cursor  # extract reste seul propriétaire du curseur
+    assert env.ecphoria.sent_content == ingested and env.graph.downloads == downloads
+    # Une page de delta, aucun appel par fichier.
+    assert env.graph.calls["delta"] == 1 and env.graph.calls["item"] == 0
+
+
+@pytest.mark.parametrize("mode", ["auto", "never"])
+def test_sharepoint_deleted_folder_removes_its_files(env: Env, mode: str) -> None:
+    seed_sharepoint(env.graph)
+    sharepoint(env, CORPUS_FILE_PERMISSIONS=mode)
+    env.graph.delete(DRIVE, "f-open")  # le Graph ne liste que le dossier
+    cursor = _cursor(env)
+    env.graph.calls.clear()
+    summary = refresh(env, "sharepoint", SP_CONTAINER, CORPUS_FILE_PERMISSIONS=mode)
+    assert summary["removed"] == 2 and summary["load_expired_documents"] == 2
+    assert {spath("i-1"), spath("i-3")}.isdisjoint(env.ecphoria.active())
+    assert spath("i-2") in env.ecphoria.active()
+    assert _cursor(env) == cursor
+    assert env.graph.calls["item"] == 0
+
+
+def test_sharepoint_file_under_a_deleted_ancestor_is_found_through_its_folder(
+    env: Env,
+) -> None:
+    """Le delta ne cite que l'ancêtre supprimé : le dossier parent, introuvable, tranche."""
+    seed_sharepoint(env.graph)
+    env.graph.add_folder(DRIVE, "f-deep", "Profond", parent="f-open")
+    env.graph.add_file(
+        DRIVE, "i-9", "profond.md", prose("Profond").encode(), parent="f-deep"
+    )
+    sharepoint(env, CORPUS_FILE_PERMISSIONS="never")
+    assert spath("i-9") in env.ecphoria.active()
+    env.graph.delete(DRIVE, "f-open")
+    summary = refresh(env, "sharepoint", SP_CONTAINER, CORPUS_FILE_PERMISSIONS="never")
+    assert summary["removed"] == 3
+    assert spath("i-9") not in env.ecphoria.active()
+
+
+@pytest.mark.parametrize("mode", ["auto", "never"])
+def test_sharepoint_without_a_cursor_checks_each_file_once(env: Env, mode: str) -> None:
+    """Sans `delta_link` enregistré : un `GET …/items/{id}?$select=id` par fichier, rien d'écrit."""
+    seed_sharepoint(env.graph)
+    sharepoint(env, CORPUS_FILE_PERMISSIONS=mode)
+    rt = env.runtime("sharepoint", SP_CONTAINER)
+    key = Store.state_key("sharepoint", SP_CONTAINER)
+    state = rt.store.read_json(key)
+    state["scan"] = {}
+    rt.store.write_json(key, state)
+    env.graph.delete(DRIVE, "i-3")
+    env.graph.calls.clear()
+    summary = refresh(env, "sharepoint", SP_CONTAINER, CORPUS_FILE_PERMISSIONS=mode)
+    assert summary["removed"] == 1 and spath("i-3") not in env.ecphoria.active()
+    assert env.graph.calls["item"] == 3 and env.graph.calls["delta"] == 0
+    assert rt.store.read_json(key) == state
+
+
+def test_sharepoint_expired_delta_falls_back_to_one_call_per_file(env: Env) -> None:
+    seed_sharepoint(env.graph)
+    sharepoint(env, CORPUS_FILE_PERMISSIONS="auto")
+    env.graph.delete(DRIVE, "i-3")
+    cursor = _cursor(env)
+    env.graph.inject["delta"] = [(410, {})]  # resyncRequired
+    env.graph.calls.clear()
+    summary = refresh(env, "sharepoint", SP_CONTAINER, CORPUS_FILE_PERMISSIONS="auto")
+    assert summary["removed"] == 1 and spath("i-3") not in env.ecphoria.active()
+    assert env.graph.calls["item"] == 3
+    assert _cursor(env) == cursor
+
+
+def test_sharepoint_deletion_is_still_seen_by_extract_after_the_refresh(
+    env: Env,
+) -> None:
+    from graal_corpus.extract import run_extract
+
+    seed_sharepoint(env.graph)
+    sharepoint(env, CORPUS_FILE_PERMISSIONS="auto")
+    env.graph.delete(DRIVE, "i-3")
+    refresh(env, "sharepoint", SP_CONTAINER, CORPUS_FILE_PERMISSIONS="auto")
+    again = run_extract(
+        env.runtime("sharepoint", SP_CONTAINER, CORPUS_FILE_PERMISSIONS="auto")
+    )
+    assert again["removed"] == 0 and again["complete"] is True  # déjà constaté
 
 
 def test_source_failure_leaves_the_loaded_acl_untouched_and_fails_loudly(

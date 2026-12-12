@@ -22,11 +22,12 @@ from graal_corpus.httpapi import Api
 from graal_corpus.settings import Binding, ConfigError, Settings
 from graal_corpus.sources.confluence import ConfluenceSource
 from graal_corpus.sources.sharepoint import SharePointSource
-from graal_corpus.storage import Store
+from graal_corpus.storage import ConditionalWriteUnsupported, Store, encode_json
 from graal_corpus.util import iso_utc
 
 log = logging.getLogger("graal_corpus")
 LOCK_TTL_SECONDS = 3 * 3600
+LOCK_ATTEMPTS = 5  # reprises d'un verrou expiré disputé par plusieurs runs
 
 
 class LockedError(Exception):
@@ -45,6 +46,7 @@ class Runtime:
     sleep: Callable[[float], None] = time.sleep
     transports: dict[str, httpx.BaseTransport] = field(default_factory=dict)
     run_id: str = field(default_factory=lambda: uuid.uuid4().hex[:12])
+    _lock_warned: bool = field(default=False, repr=False)
 
     @classmethod
     def from_settings(cls, settings: Settings, **kwargs: Any) -> Runtime:
@@ -109,34 +111,106 @@ class Runtime:
 
     @contextmanager
     def container_lock(self, stage: str) -> Iterator[None]:
-        """Verrou consultatif d'un conteneur (best effort : un PUT S3 n'est pas un `O_EXCL`).
+        """Verrou d'un conteneur : le fichier `state/<source>/<conteneur>.lock`.
 
-        Il empêche l'usage normal fautif — un rafraîchissement lancé pendant une extraction — pas une
-        course à la milliseconde.
+        Quand le stockage sait écrire sous condition (S3 avec `If-None-Match` et `If-Match`, ou un
+        système de fichiers local), la prise est exclusive : un seul de deux runs simultanés
+        l'obtient, il n'y a plus de course entre le contrôle et l'écriture. Un verrou expiré ou
+        illisible est repris par un remplacement conditionnel (jamais un PUT aveugle), et si un
+        autre run l'a repris avant nous on relit.
+
+        Sinon (le stockage refuse la condition), on revient au contrôle puis écriture : un
+        avertissement, une fois par run, nomme le risque. Le format du fichier et sa durée de vie
+        (`LOCK_TTL_SECONDS`) ne changent pas : un run d'une version précédente reste compatible.
         """
         s = self.settings
         key = Store.state_key(s.source, s.container).removesuffix(".json") + ".lock"
-        held = self.store.read_json(key)
-        if (
-            held
-            and held.get("expires_at", 0) > self.clock()
-            and held.get("run_id") != self.run_id
-        ):
-            raise LockedError(
-                f"{s.source}/{s.container} est verrouillé par l'étape {held.get('stage')} "
-                f"({held.get('run_id')}) jusqu'à {iso_utc(held['expires_at'])}"
-            )
-        self.store.write_json(
-            key,
-            {
-                "run_id": self.run_id,
-                "stage": stage,
-                "expires_at": self.clock() + LOCK_TTL_SECONDS,
-            },
-        )
+        try:
+            self._acquire_exclusive(key, stage)
+        except ConditionalWriteUnsupported as err:
+            self._warn_lock_not_exclusive(err)
+            self._acquire_best_effort(key, stage)
         try:
             yield
         finally:
+            self._release(key)
+
+    def _lock_body(self, stage: str) -> dict[str, Any]:
+        return {
+            "run_id": self.run_id,
+            "stage": stage,
+            "expires_at": self.clock() + LOCK_TTL_SECONDS,
+        }
+
+    def _locked_error(self, s: Settings, held: dict[str, Any]) -> LockedError:
+        return LockedError(
+            f"{s.source}/{s.container} est verrouillé par l'étape {held.get('stage')} "
+            f"({held.get('run_id')}) jusqu'à {iso_utc(held['expires_at'])}"
+        )
+
+    def _held_by_other(self, held: dict[str, Any] | None) -> bool:
+        return bool(
+            held
+            and held.get("expires_at", 0) > self.clock()
+            and held.get("run_id") != self.run_id
+        )
+
+    def _acquire_exclusive(self, key: str, stage: str) -> None:
+        for _ in range(LOCK_ATTEMPTS):
+            if self.store.create_exclusive(key, encode_json(self._lock_body(stage))):
+                return
+            current = self.store.read_versioned(key)
+            if current is None:
+                continue  # libéré entre-temps : on retente la création
+            raw, token = current
+            try:
+                held = json.loads(raw.decode("utf-8"))
+            except ValueError:
+                held = None  # illisible : repris comme un verrou expiré
+            if self._held_by_other(held):
+                raise self._locked_error(self.settings, held)
+            if self.store.replace_if_unchanged(
+                key, encode_json(self._lock_body(stage)), token
+            ):
+                return
+            # Un autre run a repris le verrou avant nous : on relit ce qu'il a écrit.
+        raise LockedError(
+            f"{self.settings.source}/{self.settings.container} : verrou disputé, "
+            f"{LOCK_ATTEMPTS} tentatives sans succès"
+        )
+
+    def _acquire_best_effort(self, key: str, stage: str) -> None:
+        held = self.store.read_json(key)
+        if self._held_by_other(held):
+            raise self._locked_error(self.settings, held)
+        self.store.write_json(key, self._lock_body(stage))
+
+    def _warn_lock_not_exclusive(self, err: Exception) -> None:
+        if self._lock_warned:
+            return
+        self._lock_warned = True
+        log.warning(
+            json.dumps(
+                {
+                    "event": "lock_not_exclusive",
+                    "run_id": self.run_id,
+                    "error": str(err)[:200],
+                    "risk": "le stockage refuse les écritures conditionnelles : le verrou de "
+                    "conteneur n'est plus exclusif, deux runs lancés à la même seconde peuvent "
+                    "tous deux le croire pris et écrire le même manifeste",
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+        )
+
+    def _release(self, key: str) -> None:
+        """Libère le verrou, sauf s'il a été repris par un autre run (durée de vie dépassée)."""
+        try:
+            held = self.store.read_json(key)
+        except ValueError:
+            held = None
+        if held is None or held.get("run_id") == self.run_id:
             self.store.delete(key)
 
 

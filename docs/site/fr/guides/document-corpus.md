@@ -82,9 +82,10 @@ Les gabarits sont dans `pipelines/corpus/deploy/jobs/` (`extract.json`, `clean.j
 ```
 
 Remplacez les marqueurs `<…>` ; supprimez les liaisons des sources que vous n'utilisez pas. Les **rôles** des
-liaisons Ecphoria sont fixés : `load` et `acl-refresh` en `destination` (clé d'écriture), `verify` en `source` (clé de
-lecture seule). L'identité du job a besoin de `/datastore/edit` (ou `/datastore/read`) sur le magasin, et le magasin doit
-être du même projet. Le délai du job reste supérieur à `CORPUS_MAX_RUNTIME_MINUTES`.
+liaisons Ecphoria sont fixés : `load` et `acl-refresh` en `destination` (clé d'écriture), `verify` aussi en `destination`
+(clé d'écriture : une clé de lecture seule ne voit pas les documents restreints, donc ses comptes sont tronqués, et `verify`
+refuse alors de conclure). L'identité du job a besoin de `/datastore/edit` sur le magasin, et le magasin doit être du même
+projet. Le délai du job reste supérieur à `CORPUS_MAX_RUNTIME_MINUTES`.
 
 ```bash
 graalctl jobs create --project <PROJET> -f pipelines/corpus/deploy/jobs/load.json
@@ -163,8 +164,12 @@ Les manifestes font foi ; les tables Parquet les reflètent (`CORPUS_TABLES=0` l
 - **Le magasin Ecphoria n'a jamais tourné sur un cluster** ; la liaison d'un job à ce magasin n'est éprouvée que par
   rendu de gabarits. Son adresse est en http clair par défaut ; le TLS optionnel n'est prouvé que par rendu.
 - **Les bancs d'échelle sont synthétiques** : aucun volume réel n'a été traité.
-- **Périmètre** : Confluence Cloud seulement ; pièces jointes Confluence hors périmètre ; les suppressions SharePoint sont
-  vues par `extract` et **pas** par `acl_refresh` ; l'OCR ne connaît que `fra+eng`.
+- **Périmètre** : Confluence Cloud seulement ; pièces jointes Confluence hors périmètre ; l'OCR ne connaît que `fra+eng`.
+- Les suppressions SharePoint sont vues par `acl_refresh` dans tous les modes (en `auto` et `never` par le delta de la
+  bibliothèque, sans avancer son curseur) ; cela n'est prouvé que sur le faux Graph.
+- Le verrou de conteneur est exclusif par écriture conditionnelle (`If-None-Match`, `If-Match`) ; ce comportement n'a été
+  vérifié ni sur Ceph RGW ni sur SeaweedFS. Si le stockage le refuse, le pipeline revient à un verrou au mieux et le
+  journal l'avertit une fois par run.
 - Les modes `auto` et `never` peuvent sur-partager (voir Permissions).
 
 Les décisions et leurs raisons sont consignées dans les ADR 0126 (le magasin) et 0127 (le pipeline) du dépôt du produit.

@@ -13,6 +13,8 @@ Disposition (la même partout) :
 
 from __future__ import annotations
 
+import errno
+import hashlib
 import json
 import os
 import uuid
@@ -23,6 +25,38 @@ import fsspec
 from fsspec.implementations.local import LocalFileSystem
 
 from graal_corpus.util import safe_name
+
+
+class ConditionalWriteUnsupported(Exception):
+    """Le stockage ne sait pas écrire sous condition (création exclusive, remplacement `If-Match`)."""
+
+
+def _error_code(err: BaseException) -> str:
+    """Code d'erreur S3 (`PreconditionFailed`…) porté par la cause botocore d'une erreur de s3fs."""
+    response = getattr(err.__cause__, "response", None) or {}
+    return str((response.get("Error") or {}).get("Code") or "")
+
+
+def _lost_the_race(err: BaseException) -> bool:
+    """412 (condition non remplie) ou 409 (écriture conditionnelle concurrente) : la place est prise."""
+    response = getattr(err.__cause__, "response", None) or {}
+    status = (response.get("ResponseMetadata") or {}).get("HTTPStatusCode")
+    return (
+        isinstance(err, FileExistsError)
+        or status in (409, 412)
+        or _error_code(err) in ("PreconditionFailed", "ConditionalRequestConflict")
+    )
+
+
+def _unsupported(err: BaseException) -> bool:
+    """Le serveur ou le client refuse la condition elle-même (501 `NotImplemented`, paramètre inconnu)."""
+    return isinstance(err, TypeError | NotImplementedError) or (
+        isinstance(err, OSError) and err.errno in (errno.ENOSYS, errno.EINVAL)
+    )
+
+
+def encode_json(value: Any) -> bytes:
+    return json.dumps(value, sort_keys=True, indent=1, ensure_ascii=False).encode()
 
 
 class Store:
@@ -59,6 +93,93 @@ class Store:
         else:
             self.fs.pipe_file(path, data)
 
+    # Écritures conditionnelles (verrous) ---------------------------------------------------
+
+    def create_exclusive(self, key: str, data: bytes) -> bool:
+        """Crée la clé si elle n'existe pas : `True` si on l'a créée, `False` si elle existait.
+
+        Local : fichier temporaire complet, puis `os.link` vers la clé (création exclusive, comme
+        `O_CREAT | O_EXCL`, mais un lecteur ne voit jamais un fichier vide ou à moitié écrit).
+        Objet S3 : `PUT` avec `If-None-Match: *` (`pipe_file(..., mode="create")` de s3fs).
+        Lève `ConditionalWriteUnsupported` si le stockage ne sait pas le faire.
+        """
+        path = self._p(key)
+        if self.local:
+            return self._link_create(path, data)
+        try:
+            self.fs.pipe_file(path, data, mode="create")
+        except Exception as err:
+            if _lost_the_race(err):
+                return False
+            if _unsupported(err):
+                raise ConditionalWriteUnsupported(str(err)) from err
+            raise
+        return True
+
+    def read_versioned(self, key: str) -> tuple[bytes, str] | None:
+        """Contenu et jeton de version (S3 : ETag ; local : empreinte du contenu), `None` si absent.
+
+        S3 : l'ETag est lu AVANT le contenu. Si l'objet change entre les deux, le contenu est plus
+        récent que le jeton, et `replace_if_unchanged` échoue (`If-Match`) : jamais l'inverse.
+        """
+        path = self._p(key)
+        try:
+            if self.local:
+                data = self.read(key)
+                return data, hashlib.sha256(data).hexdigest()
+            etag = str(self.fs.info(path, refresh=True)["ETag"])
+            return self.fs.cat_file(path), etag
+        except FileNotFoundError:
+            return None
+        except (
+            KeyError
+        ) as err:  # un serveur qui ne renvoie pas d'ETag : pas de condition possible
+            raise ConditionalWriteUnsupported("pas d'ETag dans la réponse") from err
+
+    def replace_if_unchanged(self, key: str, data: bytes, token: str) -> bool:
+        """Remplace la clé seulement si elle est restée telle que `read_versioned` l'a rendue.
+
+        S3 : `PUT` avec `If-Match: <ETag>`, exact côté serveur. Local : relecture puis renommage
+        atomique d'un fichier temporaire ; entre la relecture et le renommage, une fenêtre de
+        quelques microsecondes reste ouverte (le système de fichiers local n'a pas de remplacement
+        conditionnel).
+        """
+        path = self._p(key)
+        if self.local:
+            current = self.read_versioned(key)
+            if current is None or current[1] != token:
+                return False
+            self.write(key, data)
+            return True
+        try:
+            self.fs.pipe_file(path, data, IfMatch=token)
+        except Exception as err:
+            if _lost_the_race(err) or isinstance(err, FileNotFoundError):
+                return False
+            if _unsupported(err):
+                raise ConditionalWriteUnsupported(str(err)) from err
+            raise
+        return True
+
+    def _link_create(self, path: str, data: bytes) -> bool:
+        self.fs.makedirs(path.rsplit("/", 1)[0], exist_ok=True)
+        tmp = f"{path}.{uuid.uuid4().hex}.tmp"
+        try:
+            with open(tmp, "wb") as handle:
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+            try:
+                os.link(tmp, path)
+            except FileExistsError:
+                return False
+            except OSError as err:  # pas de lien dur (certains montages réseau)
+                raise ConditionalWriteUnsupported(str(err)) from err
+            return True
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+
     def delete(self, key: str) -> None:
         if self.exists(key):
             self.fs.rm_file(self._p(key))
@@ -77,10 +198,7 @@ class Store:
         return json.loads(self.read(key).decode("utf-8"))
 
     def write_json(self, key: str, value: Any) -> None:
-        self.write(
-            key,
-            json.dumps(value, sort_keys=True, indent=1, ensure_ascii=False).encode(),
-        )
+        self.write(key, encode_json(value))
 
     def read_jsonl(self, key: str) -> Iterator[dict[str, Any]]:
         if not self.exists(key):

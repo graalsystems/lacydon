@@ -55,6 +55,7 @@ class FakeEcphoria:
         self.sent_content: Counter[str] = Counter()
         self.fail_paths: set[str] = set()
         self.inject: dict[str, list[int]] = {}
+        self.role = ""  # rôle de la requête en cours (les statistiques en dépendent)
 
     def transport(self) -> httpx.MockTransport:
         return httpx.MockTransport(self.handle)
@@ -120,6 +121,7 @@ class FakeEcphoria:
         project = body.get("project") or request.url.params.get("project") or ""
         if not project:
             return self._error(400, "invalid_request", "project requis")
+        self.role = role
         status, payload = handler(project, body, principals)
         return httpx.Response(status, json=payload)
 
@@ -281,6 +283,9 @@ class FakeEcphoria:
         self, project: str, _b: dict[str, Any], _p: list[str]
     ) -> tuple[int, Any]:
         active = self.active(project)
+        if self.role == "reader":
+            # Une clé de lecture seule ne voit que les documents non restreints (serveur réel).
+            active = {p: d for p, d in active.items() if d["acl"] is None}
         by_source: Counter[str] = Counter()
         by_container: Counter[str] = Counter()
         for doc in active.values():

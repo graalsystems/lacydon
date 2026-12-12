@@ -18,8 +18,8 @@ Cible : `target=<source>/<conteneur>` en argument, ou `CORPUS_SOURCE` + `CORPUS_
 | `graal_corpus.extract` | inventaire (Confluence) ou delta (SharePoint), octets bruts, métadonnées, permissions aplaties |
 | `graal_corpus.clean` | conversion en Markdown, langue, passe-partout, doublons exacts et quasi-doublons |
 | `graal_corpus.load` | envoi à Ecphoria : ACL, puis expirations, puis contenu |
-| `graal_corpus.acl_refresh` | relit seulement les permissions, recalcule les ACL, les pousse (workflow horaire) |
-| `graal_corpus.verify` | compare les comptes du manifeste à `/documents/stats` |
+| `graal_corpus.acl_refresh` | relit seulement les permissions, recalcule les ACL, constate les fichiers supprimés, pousse le tout (workflow horaire) |
+| `graal_corpus.verify` | compare les comptes du manifeste (documents, restreints) à `/documents/stats` ; exige la clé d'écriture |
 | `graal_corpus.containers` | liste les conteneurs (`target=confluence`, ou `target=sharepoint site=<siteId>`) |
 
 Codes de sortie : 0 réussi (un arrêt sur la limite de temps est un succès partiel : la reprise continue
@@ -41,7 +41,7 @@ Un magasin d'objets (`s3://` en production via la liaison `STORE`, `file://` en 
 | `converted/<sha256>.md` | cache de conversion (par octets d'origine) |
 | `clean/<chemin>.md` | Markdown nettoyé |
 | `manifests/<source>/<conteneur>.jsonl` | la vérité courante : une ligne par document (champs ci-dessous) |
-| `state/<source>/<conteneur>.json` et `.lock` | curseur de delta, verrou |
+| `state/<source>/<conteneur>.json` et `.lock` | curseur de delta, verrou (création exclusive, voir « Verrou de conteneur ») |
 | `tables/corpus/<table>/*.parquet` | tables d'observation publiées par dlt (documents, permissions, rejets, runs) |
 
 Les manifestes font foi ; les tables Parquet sont un reflet pour l'analyse (`CORPUS_TABLES=0` les
@@ -78,6 +78,15 @@ Fichier de correspondances facultatif (`CORPUS_PRINCIPAL_OVERRIDES`, JSON) : `pr
 principal source vers liste de principaux C1) et `m365_groups` (groupe de site SharePoint vers groupe
 Microsoft 365), pour ce que l'API ne résout pas seule.
 
+Fichiers supprimés à la source : `acl_refresh` les voit dans tous les modes. En `always`, la relecture des
+permissions de chaque fichier rend un 404. En `auto` et `never`, où les permissions d'un fichier sont déduites de
+son dossier, l'existence est établie sans appel par fichier : `acl_refresh` lit le delta de la bibliothèque
+depuis le `delta_link` enregistré par `extract` (une requête par page de changements) et en retire les éléments
+`deleted`, un dossier supprimé emportant ses fichiers. Le curseur n'est jamais avancé ni écrit : `extract` en
+reste seul propriétaire. Sans `delta_link` (premier run, balayage interrompu) ou si le delta est expiré
+(404, 410), repli sur un `GET /drives/{d}/items/{id}?$select=id` par fichier, un 404 valant suppression.
+Le fichier est alors marqué supprimé puis expiré par le chargement, sans renvoyer aucun document.
+
 ## Nettoyage
 
 - Conversion dans des processus enfants (`fork`) avec délai et arrêt forcé (`CORPUS_CONVERT_TIMEOUT_S`,
@@ -106,6 +115,35 @@ Microsoft 365), pour ce que l'API ne résout pas seule.
 changé (empreintes du contenu, de l'ACL et des facettes dans `loaded`). Erreurs par document :
 `load_error`, réessayées au run suivant. Projet cible : `CORPUS_ECPHORIA_PROJECT` (`kb`), taille visée
 des sections : `CORPUS_TARGET_CHARS`. `verify` tolère `CORPUS_VERIFY_TOLERANCE` documents d'écart.
+
+## Vérification
+
+`verify` compare, au niveau du projet, `documents`, `by_source`, `by_container` et `restricted` de
+`GET /documents/stats` aux manifestes. `restricted` compte des documents distincts dont l'ACL n'est pas nulle,
+une ACL vide `[]` comprise (personne ne voit : c'est la plus restreinte) ; côté manifeste, on compte l'ACL
+**chargée** (`loaded.acl_sha256`), car l'ACL du manifeste peut être en avance tant que `load` n'a pas tourné. Un
+écart de `restricted` est une dérive comme les autres (code 3). Avec une cible `source/conteneur`, seul
+`by_container` est comparé : les statistiques n'ont pas de `restricted` par conteneur.
+
+**`verify` exige la clé d'écriture** (rôle `destination` de la liaison `ECPHORIA`, aussi valable avec une clé de
+service ou d'administration). Une clé de lecture seule ne voit que les documents non restreints, donc ses comptes
+sont tronqués. Quand les comptes reçus sont exactement ceux d'une vue de lecteur (`restricted = 0` alors que des
+documents restreints sont attendus, et `documents` inférieur à l'attendu de ce même nombre), `verify` échoue avec
+un message clair en configuration (code 2) au lieu de signaler une dérive. La détection est heuristique : une
+clé de lecture seule dans un projet sans aucun document restreint ne se reconnaît pas, mais alors ses comptes
+sont exacts.
+
+## Verrou de conteneur
+
+Chaque étape prend `state/<source>/<conteneur>.lock` (durée de vie 3 h, mêmes champs `run_id`, `stage`,
+`expires_at` qu'avant : un run d'une version précédente reste compatible). La prise est exclusive quand le
+stockage sait écrire sous condition : création avec `If-None-Match: *` sur S3 (`pipe_file(..., mode="create")` de
+s3fs), `os.link` d'un fichier complet en local. Un verrou expiré ou illisible est repris par un remplacement
+conditionnel (`If-Match` sur l'ETag lu en S3 ; relecture puis renommage atomique en local, avec une fenêtre de
+quelques microsecondes), jamais par un PUT aveugle ; si un autre run l'a repris avant, on relit. Si le stockage
+refuse les écritures conditionnelles (`NotImplemented`, paramètre inconnu), l'étape revient au contrôle puis
+écriture d'avant et le journal porte, une fois par run, un avertissement `lock_not_exclusive` qui nomme le risque.
+Le verrou n'est libéré que s'il est encore celui du run (un verrou repris après expiration n'est pas supprimé).
 
 ## Variables
 
@@ -209,13 +247,26 @@ Les tests tournent sur des simulations écrites d'après la documentation des AP
 - Modes `auto` et `never` de `CORPUS_FILE_PERMISSIONS` : un fichier à permissions uniques plus étroites
   que son dossier, non partagé et hors de l'échantillon sondé, est indexé avec les permissions du
   dossier (sur-partage). Le défaut `always` n'a pas ce risque, au prix d'un appel par fichier.
-- `acl_refresh` ne détecte pas les fichiers SharePoint supprimés (le delta de `extract` le fait).
+- Détection des suppressions par `acl_refresh` en modes `auto` et `never` : seulement simulée. À vérifier au
+  premier essai réel que le delta Graph, relu depuis le `delta_link` de `extract`, rapporte bien `deleted` pour
+  un fichier supprimé, et ce qu'il rapporte pour les fichiers sous un dossier supprimé (le code ne suppose que
+  le dossier cité ; les fichiers plus profonds sont repris par le 404 de leur dossier parent). Un fichier
+  supprimé puis restauré avant le run n'est pas vu comme supprimé.
 - Le passe-partout est recalculé à chaque nettoyage ; un document déjà nettoyé ne change que s'il est
   reconverti.
-- Le verrou de conteneur est au mieux (fichier d'état, durée de vie 3 h), pas un vrai verrou
-  distribué. Le `fork` des conversions a lieu avec des fils natifs déjà présents (pyarrow, pandas) :
+- Le verrou de conteneur est exclusif par écriture conditionnelle (voir « Verrou de conteneur »), mais le
+  comportement de `If-None-Match` (création) et d'`If-Match` (remplacement) n'a été vérifié ni sur Ceph RGW ni
+  sur SeaweedFS ni sur un AWS S3 réel : les tests utilisent un faux `fs` qui reproduit les erreurs que s3fs
+  traduit (`FileExistsError`, `PreconditionFailed`, `NotImplemented`). Un serveur qui ignorerait l'en-tête sans
+  le refuser donnerait un verrou non exclusif sans que le repli le signale. À valider au premier essai réel
+  (deux étapes lancées ensemble sur le même conteneur : l'une doit sortir en code 75). Le remplacement d'un
+  verrou expiré n'est exact qu'en S3 ; en local il laisse une fenêtre de quelques microsecondes. Le `fork` des conversions a lieu avec des fils natifs déjà présents (pyarrow, pandas) :
   l'avertissement correspondant est ignoré dans les tests.
-- Le champ `restricted` de `/documents/stats` n'est pas comparé par `verify`.
+- `verify` compare `restricted` (voir « Vérification »), d'après un comportement établi du serveur réel (documents
+  distincts, `[]` compté, comptes entiers seulement pour les clés d'écriture, de service et d'administration)
+  mais jamais observé ici : le faux Ecphoria le reproduit. La détection d'une clé de lecture seule est une
+  heuristique. Le gabarit `deploy/jobs/verify.json` lie désormais `ECPHORIA` en `destination` (clé d'écriture, droit
+  `/datastore/edit`) : ce changement de rôle n'a jamais tourné sur un cluster.
 - La remise des paramètres de tâche par `GRAAL_WORKFLOW_PARAMETERS` ou par arguments est supposée
   (les deux sont lus).
 - L'image `runtime-images/corpus` n'a été ni construite ni testée (pas de démon Docker).

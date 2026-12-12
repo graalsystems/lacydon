@@ -139,13 +139,15 @@ def test_each_job_binds_what_its_stage_needs() -> None:
     for path in JOBS:
         got = {b["prefix"] for b in load(path)["options"]["connection_bindings"]}
         assert got == wanted[path.stem], path.stem
-    # Le rôle d'une liaison Ecphoria est le mode d'accès : écriture pour load et acl-refresh, lecture seule pour verify.
+    # Le rôle d'une liaison Ecphoria est le mode d'accès : écriture pour load et acl-refresh, et pour verify, dont
+    # les comptes (`documents`, `restricted`) ne sont entiers qu'avec la clé d'écriture (une clé de lecture seule
+    # ne voit pas les documents restreints).
     roles = {
         path.stem: {b["prefix"]: b["role"] for b in load(path)["options"]["connection_bindings"]}["ECPHORIA"]
         for path in JOBS
         if path.stem in ("load", "acl-refresh", "verify")
     }
-    assert roles == {"load": "destination", "acl-refresh": "destination", "verify": "source"}
+    assert roles == {"load": "destination", "acl-refresh": "destination", "verify": "destination"}
     # Les prefixes sont ceux que lisent les réglages par défaut.
     from graal_corpus.settings import Settings
 

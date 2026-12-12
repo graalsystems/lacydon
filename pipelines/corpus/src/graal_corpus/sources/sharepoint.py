@@ -101,6 +101,9 @@ class _Folder:
 @dataclass
 class _Cache:
     folders: dict[str, _Folder] = field(default_factory=dict)
+    gone: set[str] = field(
+        default_factory=set
+    )  # dossiers disparus : un seul appel chacun
 
 
 def permission_signature(perms: list[dict[str, Any]]) -> frozenset[Any]:
@@ -314,10 +317,29 @@ class SharePointSource:
     # Rafraîchissement des permissions ------------------------------------------------------
 
     def refresh(
-        self, container: str, entries: Mapping[str, Mapping[str, Any]]
+        self,
+        container: str,
+        entries: Mapping[str, Mapping[str, Any]],
+        scan_state: Mapping[str, Any] | None = None,
     ) -> Iterator[tuple[str, list[Layer] | None]]:
+        """Permissions seules ; `None` pour un fichier qui n'existe plus à la source.
+
+        Mode `always` : chaque fichier est relu (`/permissions`), un 404 dit la suppression, sans
+        appel de plus. Modes `auto` et `never` : les permissions d'un fichier sont déduites de son
+        dossier, aucun appel par fichier ne dirait donc qu'il a disparu ; l'existence est établie à
+        part, au moindre coût (voir `_vanished`). `scan_state` est le curseur de `extract`, lu sans
+        jamais être avancé ni écrit.
+        """
         site_id, drive_id = split_container(container)
+        vanished = (
+            set()
+            if self.file_permissions == "always"
+            else self._vanished(drive_id, entries, scan_state or {})
+        )
         for path in sorted(entries):
+            if path in vanished:
+                yield path, None
+                continue
             meta = entries[path].get("meta") or {}
             item_id = path.rsplit("/", 1)[-1]
             try:
@@ -334,6 +356,74 @@ class SharePointSource:
             except _Gone:
                 yield path, None
 
+    def _vanished(
+        self,
+        drive_id: str,
+        entries: Mapping[str, Mapping[str, Any]],
+        scan_state: Mapping[str, Any],
+    ) -> set[str]:
+        """Chemins des fichiers supprimés, pour les entrées dont les droits ne sont pas relus un à un.
+
+        Voie retenue, la plus sobre : le delta de la bibliothèque depuis le `delta_link` enregistré
+        par `extract`. Il coûte une requête par page de changements depuis le dernier extract (une
+        seule, le plus souvent), quel que soit le nombre de fichiers, alors que `GET …/items/{id}`
+        en coûte un par fichier. Le curseur n'est pas avancé : on lit l'URL, on n'enregistre rien,
+        `extract` reste seul propriétaire de l'état et verra les mêmes suppressions à son tour.
+
+        Un dossier supprimé supprime ses fichiers : le delta ne liste que le dossier, les fichiers
+        dont le dossier parent direct y figure sont donc retirés avec lui. Un fichier plus profond
+        sous un ancêtre supprimé n'y figure pas ; il est repris par le chemin de lecture des
+        droits, dont le dossier parent répond 404 (puis le fichier lui-même).
+
+        Repli, un `GET /drives/{d}/items/{id}?$select=id` par fichier (404 : supprimé) : pas de
+        `delta_link` (premier run interrompu, balayage en cours : il y a alors un `next_link`), un
+        delta expiré (404 ou 410, `resyncRequired`) ou plus long que `max_pages`.
+        """
+        delta_link = (
+            None if scan_state.get("next_link") else scan_state.get("delta_link")
+        )
+        if delta_link:
+            deleted = self._deleted_since(str(delta_link))
+            if deleted is not None:
+                return {
+                    path
+                    for path, entry in entries.items()
+                    if path.rsplit("/", 1)[-1] in deleted
+                    or str((entry.get("meta") or {}).get("parent_id") or "") in deleted
+                }
+        gone: set[str] = set()
+        for path in sorted(entries):
+            item_id = path.rsplit("/", 1)[-1]
+            found = self.api.get_json(
+                self._url(f"/drives/{drive_id}/items/{quote(item_id)}"),
+                {"$select": "id"},
+                missing_ok=True,
+            )
+            if found is None:
+                gone.add(path)
+        return gone
+
+    def _deleted_since(self, delta_link: str) -> set[str] | None:
+        """Ids supprimés depuis `delta_link` ; `None` si le delta n'est pas utilisable."""
+        deleted: set[str] = set()
+        url: str | None = delta_link
+        pages = 0
+        while url:
+            pages += 1
+            if pages > self.max_pages:
+                return None
+            try:
+                data = self.api.get_json(url)
+            except ApiError as err:
+                if err.status in (404, 410):
+                    return None
+                raise
+            for item in data.get("value", []):
+                if item.get("deleted") is not None:
+                    deleted.add(str(item["id"]))
+            url = data.get("@odata.nextLink")
+        return deleted
+
     # Permissions ---------------------------------------------------------------------------
 
     def _layers(
@@ -345,7 +435,13 @@ class SharePointSource:
     def _folder(self, drive_id: str, folder_id: str) -> _Folder:
         folder = self._cache.folders.get(folder_id)
         if folder is None:
-            perms = self._fetch_permissions(drive_id, folder_id)
+            if folder_id in self._cache.gone:
+                raise _Gone(folder_id)
+            try:
+                perms = self._fetch_permissions(drive_id, folder_id)
+            except _Gone:
+                self._cache.gone.add(folder_id)
+                raise
             folder = _Folder(perms, permission_signature(perms))
             self._cache.folders[folder_id] = folder
         return folder

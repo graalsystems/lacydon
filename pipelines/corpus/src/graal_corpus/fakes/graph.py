@@ -184,6 +184,7 @@ class FakeGraph:
         ("drives", r"^/v1.0/sites/([^/]+)/drives$"),
         ("delta", r"^/v1.0/drives/([^/]+)/root/delta$"),
         ("content", r"^/v1.0/drives/([^/]+)/items/([^/]+)/content$"),
+        ("item", r"^/v1.0/drives/([^/]+)/items/([^/]+)$"),
         ("permissions", r"^/v1.0/drives/([^/]+)/items/([^/]+)/permissions$"),
         ("members", r"^/v1.0/groups/([^/]+)/transitiveMembers/microsoft.graph.user$"),
         ("owners", r"^/v1.0/groups/([^/]+)/owners$"),
@@ -225,6 +226,17 @@ class FakeGraph:
             return []
         inherited = self.effective(drive, parent)
         return [{**p, "inheritedFrom": {"id": parent}} for p in inherited]
+
+    def gone(self, drive: str, item_id: str) -> bool:
+        """Absent, supprimé, ou sous un dossier supprimé (le Graph réel répond 404 à ses enfants)."""
+        items = self.items.get(drive, {})
+        current: str | None = item_id
+        while current is not None:
+            item = items.get(current)
+            if item is None or item["deleted"]:
+                return True
+            current = item["parent"]
+        return False
 
     # Routes -------------------------------------------------------------------------------
 
@@ -292,15 +304,20 @@ class FakeGraph:
 
     def _h_content(self, m: Any, params: dict[str, str]) -> tuple[int, Any]:
         item = self.items.get(m.group(1), {}).get(m.group(2))
-        if item is None or item["deleted"]:
+        if item is None or self.gone(m.group(1), m.group(2)):
             return 404, {}
         self.downloads.append(m.group(2))
         return 200, item["content"]
 
+    def _h_item(self, m: Any, params: dict[str, str]) -> tuple[int, Any]:
+        """`GET /drives/{d}/items/{id}` : l'existence seule (`$select=id`)."""
+        if self.gone(m.group(1), m.group(2)):
+            return 404, {"error": {"code": "itemNotFound"}}
+        return 200, {"id": m.group(2)}
+
     def _h_permissions(self, m: Any, params: dict[str, str]) -> tuple[int, Any]:
         drive, item_id = m.group(1), m.group(2)
-        item = self.items.get(drive, {}).get(item_id)
-        if item is None or item["deleted"]:
+        if self.gone(drive, item_id):
             return 404, {}
         self.perm_calls.append(item_id)
         perms = [

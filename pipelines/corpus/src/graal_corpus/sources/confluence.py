@@ -240,9 +240,15 @@ class ConfluenceSource:
         return build
 
     def refresh(
-        self, container: str, entries: Mapping[str, Mapping[str, Any]]
+        self,
+        container: str,
+        entries: Mapping[str, Mapping[str, Any]],
+        scan_state: Mapping[str, Any] | None = None,
     ) -> Iterator[tuple[str, list[Layer] | None]]:
-        """Permissions seules : une paire (chemin, couches) par entrée, `None` si la page a disparu."""
+        """Permissions seules : une paire (chemin, couches) par entrée, `None` si la page a disparu.
+
+        `scan_state` (curseur de `extract`) est inutile ici : l'inventaire complet dit déjà ce qui existe.
+        """
         space = self._space(container)
         space_id = str(space["id"])
         pages = self._inventory(space_id)

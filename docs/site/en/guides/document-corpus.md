@@ -79,8 +79,9 @@ The templates are in `pipelines/corpus/deploy/jobs/` (`extract.json`, `clean.jso
 ```
 
 Replace the `<…>` markers; remove the bindings of the sources you do not use. The **roles** of the Ecphoria bindings are
-fixed: `load` and `acl-refresh` as `destination` (write key), `verify` as `source` (read-only key). The job's identity needs
-`/datastore/edit` (or `/datastore/read`) on the store, and the store must belong to the same project. The job timeout stays
+fixed: `load` and `acl-refresh` as `destination` (write key), `verify` as `destination` too
+(write key: a read-only key does not see restricted documents, so its counts are truncated, and `verify` then refuses to
+conclude). The job's identity needs `/datastore/edit` on the store, and the store must belong to the same project. The job timeout stays
 above `CORPUS_MAX_RUNTIME_MINUTES`.
 
 ```bash
@@ -157,8 +158,12 @@ stage's summary. For permissions, watch `acl_empty` (documents nobody sees) and 
 - **The Ecphoria store has never run on a cluster**; the binding of a job to that store is proven by template rendering only.
   Its address is plain http by default; the optional TLS is proven by rendering only.
 - **Scale benchmarks are synthetic**: no real volume has been processed.
-- **Scope**: Confluence Cloud only; Confluence attachments are out of scope; SharePoint deletions are seen by `extract` and
-  **not** by `acl_refresh`; OCR only knows `fra+eng`.
+- **Scope**: Confluence Cloud only; Confluence attachments are out of scope; OCR only knows `fra+eng`.
+- SharePoint deletions are seen by `acl_refresh` in every mode (in `auto` and `never` through the library delta, without
+  advancing its cursor); this is proven on the simulated Graph only.
+- The container lock is exclusive through conditional writes (`If-None-Match`, `If-Match`); that behaviour has not been
+  checked on Ceph RGW or SeaweedFS. If the storage refuses it, the pipeline falls back to a best-effort lock and the log
+  warns once per run.
 - The `auto` and `never` modes can over-share (see Permissions).
 
 The decisions and their reasons are recorded in ADR 0126 (the store) and ADR 0127 (the pipeline) in the product repository.
