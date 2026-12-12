@@ -1,0 +1,87 @@
+{
+  "name": "corpus-sync",
+  "description": "Chaque nuit : extraction, nettoyage et chargement de chaque conteneur, puis contrôle des comptes.",
+  "schedule": {
+    "type": "cron",
+    "cron_expression": "23 2 * * *",
+    "timezone": "Europe/Paris",
+    "infrastructure_id": "<ID_INFRASTRUCTURE>"
+  },
+  "max_active_runs": 1,
+  "max_parallel_tasks": 16,
+  "failure_policy": "downstream",
+  "inputs": [
+    {
+      "name": "containers",
+      "type": "json",
+      "required": true,
+      "default": "[\"confluence/ENG\", \"sharepoint/<siteId>/<driveId>\"]",
+      "description": "Conteneurs à traiter, `<source>/<conteneur>` (sortie de `python -m graal_corpus.containers`)."
+    }
+  ],
+  "labels": {
+    "pipeline": "corpus"
+  },
+  "tasks": [
+    {
+      "type": "job",
+      "name": "extract",
+      "ref": "<ID_JOB_corpus-extract>",
+      "depends": [],
+      "retries": 2,
+      "retry_delay_seconds": 60,
+      "for_each": "{{ params.containers }}",
+      "max_parallel": 4,
+      "parameters": [
+        "target={{ item }}"
+      ],
+      "timeout_seconds": 3900
+    },
+    {
+      "type": "job",
+      "name": "clean",
+      "ref": "<ID_JOB_corpus-clean>",
+      "depends": [
+        "extract"
+      ],
+      "retries": 1,
+      "retry_delay_seconds": 60,
+      "for_each": "{{ params.containers }}",
+      "max_parallel": 4,
+      "parameters": [
+        "target={{ item }}"
+      ],
+      "timeout_seconds": 7200,
+      "trigger_rule": "all_done"
+    },
+    {
+      "type": "job",
+      "name": "load",
+      "ref": "<ID_JOB_corpus-load>",
+      "depends": [
+        "clean"
+      ],
+      "retries": 2,
+      "retry_delay_seconds": 60,
+      "for_each": "{{ params.containers }}",
+      "max_parallel": 4,
+      "parameters": [
+        "target={{ item }}"
+      ],
+      "timeout_seconds": 7200,
+      "trigger_rule": "all_done"
+    },
+    {
+      "type": "job",
+      "name": "verify",
+      "ref": "<ID_JOB_corpus-verify>",
+      "depends": [
+        "load"
+      ],
+      "retries": 0,
+      "retry_delay_seconds": 60,
+      "timeout_seconds": 900,
+      "trigger_rule": "all_done"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+# Entrées directes de l'image corpus (pipelines/corpus, ADR 0110 : type de job `dlt`).
+# Le code (graal_corpus) vient d'un dépôt git cloné par la plateforme : il n'est PAS dans l'image.
+# dlt, httpx et pyarrow : les versions de l'image dlt (runtime-images/dlt/requirements.in).
+# Le reste : ce que le pipeline lit et convertit — MarkItDown (html, docx, pptx, xlsx, pdf), le rendu
+# des pages de PDF pour l'OCR (pypdfium2). fsspec et s3fs arrivent avec dlt[filesystem].
+# Versions = celles de pipelines/corpus/uv.lock, avec lesquelles la suite de tests passe.
+# Verrou : uv pip compile requirements.in --generate-hashes --no-build --python-version 3.12 \
+#   --python-platform x86_64-manylinux_2_40 -c <uv export de pipelines/corpus> -o requirements.lock
+dlt[filesystem,parquet]==1.29.1
+httpx==0.28.1
+pyarrow==26.0.1
+markitdown[docx,pptx,xlsx,pdf]==0.1.10
+pypdfium2==5.15.2
