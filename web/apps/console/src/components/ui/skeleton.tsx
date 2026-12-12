@@ -1,10 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import { cn } from '@/lib/utils';
-
-function Skeleton({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div data-slot="skeleton" className={cn('animate-pulse rounded-md bg-muted', className)} {...props} />
-  );
-}
-
-export { Skeleton };
+// Réexport fin : le composant vit dans le design system (@graal/react), source unique. Les imports
+// de la console (`@/components/ui/skeleton`) ne changent pas.
+export * from '@graal/react/skeleton';

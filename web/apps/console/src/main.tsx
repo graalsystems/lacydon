@@ -13,6 +13,7 @@ import { AppErrorBoundary, RouteErrorComponent } from '@/components/shell/error-
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { prefetchHostBrand } from '@/features/branding/host-brand';
+import { ConsoleLabelsProvider } from '@/i18n/labels-provider';
 import { runtimeEnv } from '@/lib/env';
 import { applyStoredTheme, ThemeProvider } from '@/theme/theme-provider';
 import { routeTree } from './routeTree.gen';
@@ -47,17 +48,19 @@ function render() {
   createRoot(container!).render(
     <StrictMode>
       <ThemeProvider>
-        {/* reducedMotion="user" : les animations 120–180 ms sont coupées si l'OS le demande. */}
-        <MotionConfig reducedMotion="user">
-          <QueryClientProvider client={queryClient}>
-            <TooltipProvider delayDuration={200}>
-              <AppErrorBoundary>
-                <RouterProvider router={router} />
-              </AppErrorBoundary>
-              <Toaster position="bottom-right" />
-            </TooltipProvider>
-          </QueryClientProvider>
-        </MotionConfig>
+        <ConsoleLabelsProvider>
+          {/* reducedMotion="user" : les animations 120–180 ms sont coupées si l'OS le demande. */}
+          <MotionConfig reducedMotion="user">
+            <QueryClientProvider client={queryClient}>
+              <TooltipProvider delayDuration={200}>
+                <AppErrorBoundary>
+                  <RouterProvider router={router} />
+                </AppErrorBoundary>
+                <Toaster position="bottom-right" />
+              </TooltipProvider>
+            </QueryClientProvider>
+          </MotionConfig>
+        </ConsoleLabelsProvider>
       </ThemeProvider>
     </StrictMode>,
   );
