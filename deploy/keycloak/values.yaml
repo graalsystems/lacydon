@@ -435,7 +435,7 @@ keycloakx:
   # le StatefulSet redéploie. GÉNÉRÉE par web/tools/keycloak-theme/sync-to-chart.sh (vérifiée par
   # --check, donc par deploy/check-charts.sh) : ne pas éditer à la main.
   podAnnotations:
-    graal.systems/theme-sha: "5201ae7d80959e83"
+    graal.systems/theme-sha: "73851591da0bc80d"
 
   extraVolumeMounts: |
     - name: realm-import
