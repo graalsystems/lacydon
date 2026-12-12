@@ -19570,7 +19570,7 @@ paths:
       tags:
       - datastore
       summary: Create a managed data store
-      description: 'ADR 0120. Requires /datastore/create on the tenant (Tenant Administrator, Tenant Privileged, Data Engineer) and /project/edit on the project it is attached to, checked before the body is validated; the creator becomes Data Store Owner. The engine (neo4j, milvus, qdrant, opensearch) is deployed as a StatefulSet in the namespace of a trusted infrastructure private to the tenant (otherwise 400 INFRASTRUCTURE_WORKLOAD_UNSUPPORTED); storage_class and instance_type are required. replication.replicas and replication.copies must stay within the policy of the engine set by the platform administrator (GET /datastore-engines) and what the engine supports, otherwise 400 DATASTORE_INVALID naming the field. Every replica counts in runs.cpu.max / runs.memory.max (400 QUOTA_EXCEEDED). Two credentials are drawn by graal: a read-only one, sealed in the vault of the tenant and handed to the managed connection of the project (connection_id), and a write one, held by the platform.'
+      description: 'ADR 0120. Requires /datastore/create on the tenant (Tenant Administrator, Tenant Privileged, Data Engineer) and /project/edit on the project it is attached to, checked before the body is validated; the creator becomes Data Store Owner. The engine (neo4j, milvus, qdrant, opensearch, ecphoria) is deployed as a StatefulSet in the namespace of a trusted infrastructure private to the tenant (otherwise 400 INFRASTRUCTURE_WORKLOAD_UNSUPPORTED); storage_class and instance_type are required. replication.replicas and replication.copies must stay within the policy of the engine set by the platform administrator (GET /datastore-engines) and what the engine supports, otherwise 400 DATASTORE_INVALID naming the field. Every replica counts in runs.cpu.max / runs.memory.max (400 QUOTA_EXCEEDED). Two credentials are drawn by graal: a read-only one, sealed in the vault of the tenant and handed to the managed connection of the project (connection_id), and a write one, held by the platform.'
       operationId: createDataStore
       parameters:
       - in: header
@@ -20073,7 +20073,7 @@ paths:
       tags:
       - datastore
       summary: What a managed data store holds
-      description: 'ADR 0120. Its collections (Qdrant, Milvus), indexes (OpenSearch) or labels (Neo4j), read by graal with the read-only credential over TLS pinned on its certificate. Requires /datastore/read. An engine that can not be inspected yet: 501 datastore.<engine>.inspect.'
+      description: 'ADR 0120. Its collections (Qdrant, Milvus), indexes (OpenSearch) or labels (Neo4j) or document counts (Ecphoria), read by graal with the read-only credential over TLS pinned on its certificate (Ecphoria: plain HTTP inside the cluster). Requires /datastore/read. An engine that can not be inspected yet: 501 datastore.<engine>.inspect.'
       operationId: inspectDataStore
       parameters:
       - in: header
@@ -20149,7 +20149,7 @@ paths:
       tags:
       - datastore
       summary: The engines of managed data stores and their policy
-      description: 'ADR 0120 (decision D4). For every engine (neo4j, milvus, qdrant, opensearch): the EFFECTIVE policy for the tenant of the call (its own line, else the default of the platform), what the engine supports (capability) and whether it can be created now (available, unavailable_reason). Readable by every member of the tenant.'
+      description: 'ADR 0120 (decision D4). For every engine (neo4j, milvus, qdrant, opensearch, ecphoria): the EFFECTIVE policy for the tenant of the call (its own line, else the default of the platform), what the engine supports (capability) and whether it can be created now (available, unavailable_reason). Readable by every member of the tenant.'
       operationId: findDataStoreEngines
       parameters:
       - in: header
@@ -20211,7 +20211,7 @@ paths:
         required: true
       - name: engine
         in: path
-        description: 'The engine: neo4j, milvus, qdrant or opensearch'
+        description: 'The engine: neo4j, milvus, qdrant, opensearch or ecphoria'
         required: true
         style: simple
         explode: false
@@ -20290,7 +20290,7 @@ paths:
           type: string
       - name: engine
         in: path
-        description: 'The engine: neo4j, milvus, qdrant or opensearch'
+        description: 'The engine: neo4j, milvus, qdrant, opensearch or ecphoria'
         required: true
         style: simple
         explode: false
@@ -20374,7 +20374,7 @@ paths:
           type: string
       - name: engine
         in: path
-        description: 'The engine: neo4j, milvus, qdrant or opensearch'
+        description: 'The engine: neo4j, milvus, qdrant, opensearch or ecphoria'
         required: true
         style: simple
         explode: false
@@ -24714,6 +24714,7 @@ components:
           - qdrant
           - milvus
           - opensearch
+          - ecphoria
         project_id:
           type: string
           readOnly: true
@@ -24862,8 +24863,8 @@ components:
           type: string
           readOnly: true
           description: >-
-            neo4j, qdrant, milvus, opensearch: the MANAGED data store this connection designates (ADR 0108, ADR 0120),
-            set by the server; these four types are created by graal only. A low-code connector cites the connection
+            neo4j, qdrant, milvus, opensearch, ecphoria: the MANAGED data store this connection designates (ADR 0108, ADR 0120),
+            set by the server; these five types are created by graal only. A low-code connector cites the connection
             by its id and graal binds it to the run.
         managed:
           type: boolean
@@ -25711,7 +25712,7 @@ components:
           type: string
     DataStore:
       type: object
-      description: 'A managed data store (ADR 0120): a graph (neo4j), vector (milvus, qdrant) or search (opensearch) engine deployed by graal in the namespace of a trusted infrastructure private to the tenant. Reachable inside the cluster only, over TLS on its self-signed certificate.'
+      description: 'A managed data store (ADR 0120): a graph (neo4j), vector (milvus, qdrant) or search (opensearch, ecphoria) engine deployed by graal in the namespace of a trusted infrastructure private to the tenant. Reachable inside the cluster only, over TLS on its self-signed certificate (ecphoria: plain HTTP, its REST does not serve TLS; the endpoint protocol says http and the NetworkPolicy of the store is the boundary).'
       required:
         - name
         - engine
@@ -25735,6 +25736,7 @@ components:
             - milvus
             - qdrant
             - opensearch
+            - ecphoria
         family:
           type: string
           readOnly: true
@@ -25806,7 +25808,7 @@ components:
                 $ref: '#/components/schemas/DataStore'
     DataStoreReplication:
       type: object
-      description: 'replicas: the members of the cluster rendered by graal (Qdrant peers, OpenSearch nodes, Neo4j Enterprise servers); copies: the DEFAULT replication factor of the data (Qdrant replication_factor of new collections, OpenSearch auto_expand_replicas), at most replicas. Both bounded by the policy of the engine.'
+      description: 'replicas: the members of the cluster rendered by graal (Qdrant peers, OpenSearch nodes, Neo4j Enterprise servers, Ecphoria Raft voters, fixed at creation: 1, or 3 and more); copies: the DEFAULT replication factor of the data (Qdrant replication_factor of new collections, OpenSearch auto_expand_replicas), at most replicas. Both bounded by the policy of the engine.'
       properties:
         replicas:
           type: integer
@@ -25841,6 +25843,7 @@ components:
           opensearch: '#/components/schemas/OpenSearchDataStoreOptions'
           neo4j: '#/components/schemas/Neo4jDataStoreOptions'
           milvus: '#/components/schemas/MilvusDataStoreOptions'
+          ecphoria: '#/components/schemas/EcphoriaDataStoreOptions'
       properties:
         engine:
           type: string
@@ -25870,6 +25873,101 @@ components:
     MilvusDataStoreOptions:
       allOf:
         - $ref: '#/components/schemas/DataStoreOptions'
+    EcphoriaDataStoreOptions:
+      allOf:
+        - $ref: '#/components/schemas/DataStoreOptions'
+        - type: object
+          description: >-
+            Ecphoria (search family): set at creation, not changeable afterwards. The REST of the engine is plain HTTP
+            inside the cluster (the NetworkPolicy of the store and the API keys are the boundary). The platform draws an
+            admin, a writer and a reader key (held secrets); client_keys are declared by their SHA-256 digest only, so the
+            platform never holds a client secret; external_clients opens the client port to pods of other namespaces.
+          properties:
+            embedding:
+              $ref: '#/components/schemas/EcphoriaEmbedding'
+            lexical_profile:
+              type: string
+              enum:
+                - default
+                - multilingual
+              default: default
+            client_keys:
+              type: array
+              maxItems: 20
+              description: 'API keys accepted by the store, as <digest>@default:<role>; names are unique'
+              items:
+                $ref: '#/components/schemas/EcphoriaClientKey'
+            external_clients:
+              type: array
+              maxItems: 20
+              description: 'Pods of other namespaces admitted on the client port of the store (NetworkPolicy ingress)'
+              items:
+                $ref: '#/components/schemas/EcphoriaExternalClient'
+    EcphoriaEmbedding:
+      type: object
+      description: >-
+        The vector provider. With provider none, model and url are refused. For ollama and openai_compatible, url is
+        the provider address (the store opens its egress on the port of that address only); model and dimension
+        default to the engine's own when omitted.
+      properties:
+        provider:
+          type: string
+          enum:
+            - none
+            - ollama
+            - openai_compatible
+            - local
+          default: none
+        model:
+          type: string
+          maxLength: 200
+        dimension:
+          type: integer
+          minimum: 1
+          maximum: 8192
+        url:
+          type: string
+          maxLength: 2048
+          description: 'http(s) address of the provider (ollama, openai_compatible)'
+    EcphoriaClientKey:
+      type: object
+      required:
+        - name
+        - role
+        - sha256
+      properties:
+        name:
+          type: string
+          pattern: '^[a-z0-9]([a-z0-9_-]{0,61}[a-z0-9])?$'
+          description: Unique among the client keys of the store
+        role:
+          type: string
+          enum:
+            - reader
+            - writer
+            - service
+            - admin
+        sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          description: 'The SHA-256 of the secret, 64 lowercase hexadecimal characters (never the secret)'
+    EcphoriaExternalClient:
+      type: object
+      required:
+        - namespace
+        - pod_labels
+      properties:
+        namespace:
+          type: string
+          pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'
+          description: 'A namespace of the cluster (DNS label)'
+        pod_labels:
+          type: object
+          minProperties: 1
+          maxProperties: 10
+          additionalProperties:
+            type: string
+          description: 'The labels of the admitted pods; required and non empty (an empty selector would open the whole namespace)'
     DataStoreInspection:
       type: object
       properties:

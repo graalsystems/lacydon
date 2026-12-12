@@ -252,6 +252,14 @@ public class DataStoreManager implements DataStoreManagerInputPort {
         } else if (!engineId.equals(dataStore.getOptions().engine())) {
             return Mono.error(DataStorePolicies.invalid("options.engine must be the engine of the data store (" + engineId + ")"));
         }
+        if (dataStore.getOptions() instanceof graal.systems.system.EcphoriaDataStoreOptions ecphoria) {
+            // Rôle, empreinte, noms, namespace, labels : refusés ici, en 400 nommé, avant tout coffre et tout cluster.
+            try {
+                ecphoria.validate();
+            } catch (RuntimeException e) {
+                return Mono.error(e);
+            }
+        }
         // Ce que seul le serveur pose : effacé, quel que soit le corps.
         clearServerFields(dataStore);
         if (AuthenticationType.USER.equals(authentication.getType())) {
@@ -538,6 +546,11 @@ public class DataStoreManager implements DataStoreManagerInputPort {
             DataStorePolicies.validateRequest(probe, policy, edition);
             int before = current.wantedReplicas();
             int after = merged.getReplicas();
+            if (after > before && this.engines.find(current.getEngine()).map(e -> !e.scalesUp(current)).orElse(false)) {
+                // Ecphoria : la composition du groupe Raft est posée au premier démarrage ; un nœud de plus serait un
+                // magasin SÉPARÉ derrière le même Service. Mieux vaut refuser que de diviser les données.
+                return Mono.error(new FeatureDisabledException("datastore." + current.getEngine() + ".scale-up"));
+            }
             if (after < before) {
                 // Gestes de cluster d'abord, hors transaction ; un échec laisse la ligne intacte (rejouer le PATCH reprend).
                 return scaleDown(tenant, current, before, after)

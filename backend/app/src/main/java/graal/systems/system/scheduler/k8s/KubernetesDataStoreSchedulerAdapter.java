@@ -412,7 +412,7 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
             client.network().v1().networkPolicies().inNamespace(namespace).resource(policy).create();
 
             Map<String, String> data = new LinkedHashMap<>();
-            engine.secretData(credentials).forEach((k, v) -> data.put(k, Base64.getEncoder().encodeToString(v.getBytes(StandardCharsets.UTF_8))));
+            engine.secretData(dataStore, credentials).forEach((k, v) -> data.put(k, Base64.getEncoder().encodeToString(v.getBytes(StandardCharsets.UTF_8))));
             client.secrets().inNamespace(namespace).resource(new SecretBuilder()
                     .withNewMetadata().withName(secretName(dataStore.getId())).withNamespace(namespace)
                     .withLabels(labels(tenant, dataStore)).withOwnerReferences(owner).endMetadata()

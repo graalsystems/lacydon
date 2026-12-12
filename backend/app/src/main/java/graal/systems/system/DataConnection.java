@@ -67,16 +67,17 @@ public class DataConnection implements Serializable {
     public static final String MILVUS = "milvus";
     public static final String QDRANT = "qdrant";
     public static final String OPENSEARCH = "opensearch";
-    public static final Set<String> DATASTORES = Set.of(NEO4J, MILVUS, QDRANT, OPENSEARCH);
+    public static final String ECPHORIA = "ecphoria";
+    public static final Set<String> DATASTORES = Set.of(NEO4J, MILVUS, QDRANT, OPENSEARCH, ECPHORIA);
 
     public static final Set<String> DATABASES = Set.of(POSTGRESQL, MYSQL, MARIADB, SQLSERVER, ORACLE);
     public static final List<String> TYPES = List.of(POSTGRESQL, MYSQL, MARIADB, SQLSERVER, ORACLE, S3, SFTP, HTTP, HDFS, HIVE_METASTORE, TRINO, KAFKA, PULSAR,
-            NEO4J, MILVUS, QDRANT, OPENSEARCH);
+            NEO4J, MILVUS, QDRANT, OPENSEARCH, ECPHORIA);
     /**
      * Les types qu'un utilisateur ne déclare pas : graal les crée pour ses ressources gérées (ADR 0108). Exception : un
      * {@code kafka} KERBÉRISÉ (broker externe en SASL GSSAPI, banc K0 de l'ADR 0114).
      */
-    public static final Set<String> MANAGED_ONLY_TYPES = Set.of(TRINO, KAFKA, PULSAR, NEO4J, MILVUS, QDRANT, OPENSEARCH);
+    public static final Set<String> MANAGED_ONLY_TYPES = Set.of(TRINO, KAFKA, PULSAR, NEO4J, MILVUS, QDRANT, OPENSEARCH, ECPHORIA);
     /** Les bases qui peuvent désigner un entrepôt GÉRÉ par {@code data_warehouse_id} (ADR 0108). */
     public static final Set<String> MANAGED_DATABASES = Set.of(POSTGRESQL, MYSQL, MARIADB);
 
@@ -329,6 +330,7 @@ public class DataConnection implements Serializable {
             case OPENSEARCH -> 9200;
             case NEO4J -> 7687;
             case MILVUS -> 19530;
+            case ECPHORIA -> 8432;
             default -> 0;
         };
     }

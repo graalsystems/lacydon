@@ -125,5 +125,6 @@
     <include file="db.changelog-job-updates-2026-12-06-kerberos-dk1-revue.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-job-updates-2026-12-07-kerberos-dk1-revue-2.xml" relativeToChangelogFile="true"/>
     <include file="db.changelog-job-updates-2026-12-11-workflow-failure-policy.xml" relativeToChangelogFile="true"/>
+    <include file="db.changelog-job-updates-2026-12-12-ecphoria.xml" relativeToChangelogFile="true"/>
 
 </databaseChangeLog>

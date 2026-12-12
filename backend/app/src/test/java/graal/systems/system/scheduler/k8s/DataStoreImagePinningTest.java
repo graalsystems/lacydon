@@ -41,6 +41,11 @@ class DataStoreImagePinningTest {
         images.put("neo4j", DataStoreTestImages.NEO4J);
         images.put("neo4jEnterprise", DataStoreTestImages.NEO4J_ENTERPRISE);
         images.put("milvus", DataStoreTestImages.MILVUS);
+        // Ecphoria N'EST PAS ICI, exprès : non épinglé tant qu'aucune version publiée ne porte l'API documentaire (ACL,
+        // /documents/batch, /documents/search…) que cette plateforme et le pipeline de corpus appellent. Un digest écrit
+        // ici sans image qui le porte serait inventé. Le moteur reste donc INDISPONIBLE (image vide = 501
+        // datastore.ecphoria) ; voir ecphoriaIsNotPinnedYet, qui échouera le jour où le chart l'épingle : il faudra alors
+        // ranger l'image ci-dessus, avec son digest réel.
         return images;
     }
 
@@ -58,13 +63,28 @@ class DataStoreImagePinningTest {
     @DisplayName("application.yml n'a aucune image par défaut (DP-1) : vide = 501 datastore.<engine>")
     void applicationYmlHasNoDefaultImage() throws IOException {
         String yml = Files.readString(Path.of(System.getProperty("basedir", ".")).resolve("src/main/resources/application.yml"));
-        for (String variable : List.of("QDRANT", "OPENSEARCH", "NEO4J", "NEO4J_ENTERPRISE", "MILVUS")) {
+        for (String variable : List.of("QDRANT", "OPENSEARCH", "NEO4J", "NEO4J_ENTERPRISE", "MILVUS", "ECPHORIA")) {
             Matcher m = Pattern.compile("\\$\\{GRAAL_DATASTORE_" + variable + "_IMAGE:([^}]*)}").matcher(yml);
             assertThat(m.find()).as(variable + " dans application.yml").isTrue();
             assertThat(m.group(1)).as(variable).isEmpty();
         }
         assertThat(new QdrantEngine("", true).unavailable()).contains("is empty");
         assertThat(new MilvusEngine(null).unavailable()).contains("is empty");
+        assertThat(new EcphoriaEngine("").unavailable()).contains("is empty");
+        assertThat(new EcphoriaEngine(null).unavailable()).contains("graal.datastore.ecphoria.image");
+    }
+
+    @Test
+    @DisplayName("Ecphoria n'est épinglé dans aucune valeur de déploiement : aucun digest inventé, le moteur reste indisponible (501)")
+    void ecphoriaIsNotPinnedYet() throws IOException {
+        for (String env : List.of("dev", "prod")) {
+            Path fichier = exploitantDir().resolve("deploy/graal/values-" + env + ".yaml");
+            assumeTrue(Files.exists(fichier), "pas de " + fichier + " (GRAAL_EXPLOITANT_DIR)");
+            String values = Files.readString(fichier);
+            Matcher m = Pattern.compile("\\n\\s+ecphoria: \"([^\"]*)\"").matcher(values.substring(values.indexOf("datastoreImages:")));
+            // Une image présente doit être épinglée par digest, comme les autres : alors elle rejoint chartKeys().
+            assertThat(!m.find() || m.group(1).isEmpty()).as(env + " : api.datastoreImages.ecphoria est épinglé ; l'ajouter à chartKeys()").isTrue();
+        }
     }
 
     @Test
@@ -98,6 +118,9 @@ class DataStoreImagePinningTest {
         assertThat(Neo4jEngine.version(DataStoreTestImages.NEO4J_ENTERPRISE)).isEqualTo("5.26");
         assertThat(new MilvusEngine(DataStoreTestImages.MILVUS).unavailable()).isNull();
         assertThat(new MilvusEngine(DataStoreTestImages.MILVUS).version()).isEqualTo("v2.5.18");
+        // Ecphoria : une étiquette de test (rien n'est épinglé), la règle d'image est la même.
+        assertThat(new EcphoriaEngine(DataStoreEnginesComplianceTest.ECPHORIA_IMAGE).unavailable()).isNull();
+        assertThat(new EcphoriaEngine(DataStoreEnginesComplianceTest.ECPHORIA_IMAGE).version()).isEqualTo("0.0.0-test");
 
         String digest = DataStoreTestImages.OPENSEARCH.substring(DataStoreTestImages.OPENSEARCH.indexOf('@'));
         OpenSearchEngine outside = new OpenSearchEngine("docker.io/opensearchproject/opensearch:2.19.3" + digest);

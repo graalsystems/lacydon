@@ -44,6 +44,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
@@ -91,7 +92,8 @@ class DataStoreSchedulerObjectsTest {
         this.adapter = new KubernetesDataStoreSchedulerAdapter(factory, new FreemarkerRenderer(Optional.empty()), infrastructures, instanceTypes,
                 namespaces, TemplateModels.NETWORK_POLICIES,
                 List.of(new QdrantEngine(DataStoreTemplateComplianceTest.IMAGE, true),
-                        new OpenSearchEngine(DataStoreEnginesComplianceTest.OPENSEARCH_IMAGE)));
+                        new OpenSearchEngine(DataStoreEnginesComplianceTest.OPENSEARCH_IMAGE),
+                        new EcphoriaEngine(DataStoreEnginesComplianceTest.ECPHORIA_IMAGE)));
     }
 
     @AfterEach
@@ -221,6 +223,40 @@ class DataStoreSchedulerObjectsTest {
         assertThat(users).contains("$2y$12$").doesNotContain(credentials.admin()).doesNotContain(credentials.write()).doesNotContain(credentials.read());
         assertThat(this.client.network().v1().networkPolicies().inNamespace(NS).withName(name).get().getSpec().getIngress())
                 .extracting(r -> r.getPorts().get(0).getPort().getIntVal()).containsExactly(9200, 9300);
+    }
+
+    @Test
+    @DisplayName("Ecphoria : même ordre, adresse REST http 8432, Secret = trois clés + empreintes (jamais un secret client), NetworkPolicy avec le client externe")
+    void ecphoriaCreation() {
+        graal.systems.system.EcphoriaDataStoreOptions options = graal.systems.system.EcphoriaDataStoreOptionsTest.externals(
+                graal.systems.system.EcphoriaDataStoreOptionsTest.external("client", Map.of("app", "client-api")));
+        options.setClientKeys(java.util.List.of(graal.systems.system.EcphoriaDataStoreOptionsTest.key("client", "service",
+                graal.systems.system.EcphoriaDataStoreOptionsTest.SHA)));
+        options.validate();
+        DataStore d = DataStoreEnginesComplianceTest.store("ecphoria", 3, 1);
+        d.setOptions(options);
+        StepVerifier.create(this.adapter.prepare(TemplateModels.tenant(), d)).verifyComplete();
+        assertThat(d.getVersion()).isEqualTo("0.0.0-test");
+        DataStoreCredentials credentials = new DataStoreCredentials(String.join("", "Ecriture", "Factice", "42"),
+                String.join("", "Lecture", "Factice", "42"), String.join("", "Admin", "Factice", "42"));
+        StepVerifier.create(this.adapter.create(TemplateModels.tenant(), d, credentials)).expectNextCount(1).verifyComplete();
+        String name = KubernetesDataStoreSchedulerAdapter.resourceName(d.getId());
+        assertThat(this.client.apps().statefulSets().inNamespace(NS).withName(name).get().getSpec().getReplicas()).isEqualTo(3);
+        assertThat(d.getEndpoints()).extracting(e -> e.getName() + " " + e.getUrl().substring(0, e.getUrl().indexOf(':')) + " " + e.getPort())
+                .containsExactly("rest http 8432");
+        Secret auth = this.client.secrets().inNamespace(NS).withName(KubernetesDataStoreSchedulerAdapter.secretName(d.getId())).get();
+        assertThat(auth.getData()).containsOnlyKeys("admin-api-key", "write-api-key", "read-only-api-key", "gateway-api-keys", "cluster-secret");
+        String keys = new String(Base64.getDecoder().decode(auth.getData().get("gateway-api-keys")), StandardCharsets.UTF_8);
+        assertThat(keys).contains("sha256:" + graal.systems.system.EcphoriaDataStoreOptionsTest.SHA + "@default:service")
+                .doesNotContain(credentials.admin()).doesNotContain(credentials.write()).doesNotContain(credentials.read());
+        assertThat(new String(Base64.getDecoder().decode(auth.getData().get("write-api-key")), StandardCharsets.UTF_8)).isEqualTo(credentials.write());
+        io.fabric8.kubernetes.api.model.networking.v1.NetworkPolicy policy =
+                this.client.network().v1().networkPolicies().inNamespace(NS).withName(name).get();
+        assertThat(policy.getSpec().getIngress()).extracting(r -> r.getPorts().get(0).getPort().getIntVal()).containsExactly(8432, 9433);
+        assertThat(policy.getSpec().getIngress().get(0).getFrom()).filteredOn(f -> f.getNamespaceSelector() != null).anySatisfy(f -> {
+            assertThat(f.getNamespaceSelector().getMatchLabels()).containsEntry("kubernetes.io/metadata.name", "client");
+            assertThat(f.getPodSelector().getMatchLabels()).containsEntry("app", "client-api");
+        });
     }
 
     @Test

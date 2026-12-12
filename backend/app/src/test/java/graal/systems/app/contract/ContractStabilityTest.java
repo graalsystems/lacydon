@@ -108,7 +108,9 @@ class ContractStabilityTest {
     private static final int PATHS = 360;
     private static final int OPERATIONS = 579;
     // 2026-11-14 (ADR 0118) : DbmateOptions (+1 schéma) — 343, 545, 469.
-    private static final int SCHEMAS = 487;
+    // 2026-12-12 (ADR 0120) : le moteur ecphoria — EcphoriaDataStoreOptions, EcphoriaEmbedding, EcphoriaClientKey,
+    // EcphoriaExternalClient (+4 schémas, aucun chemin) — recompté au parseur (PyYAML) sur merged.yaml : 360, 579, 492.
+    private static final int SCHEMAS = 492;
 
     private static final Set<String> HTTP_METHODS =
             Set.of("get", "put", "post", "delete", "patch", "head", "options", "trace");

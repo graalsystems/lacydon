@@ -12,6 +12,7 @@ package graal.systems.system;
 import graal.systems.system.DataStore;
 import graal.systems.system.DataStoreEnginePolicy;
 import graal.systems.system.DataStoreOptions;
+import graal.systems.system.EcphoriaDataStoreOptions;
 import graal.systems.system.MilvusDataStoreOptions;
 import graal.systems.system.Neo4jDataStoreOptions;
 import graal.systems.system.OpenSearchDataStoreOptions;
@@ -33,9 +34,11 @@ public final class DataStoreEngines {
     public static final String MILVUS = "milvus";
     public static final String QDRANT = "qdrant";
     public static final String OPENSEARCH = "opensearch";
+    /** Ecphoria (famille {@code search}) : mémoire documentaire à recherche hybride, un seul binaire, Raft en cluster. */
+    public static final String ECPHORIA = "ecphoria";
 
     /** L'ordre du contrat et de {@code GET /datastore-engines}. */
-    public static final List<String> ENGINES = List.of(NEO4J, MILVUS, QDRANT, OPENSEARCH);
+    public static final List<String> ENGINES = List.of(NEO4J, MILVUS, QDRANT, OPENSEARCH, ECPHORIA);
 
     public static final String GRAPH = "graph";
     public static final String VECTOR = "vector";
@@ -57,7 +60,7 @@ public final class DataStoreEngines {
         return switch (engine) {
             case NEO4J -> GRAPH;
             case MILVUS, QDRANT -> VECTOR;
-            case OPENSEARCH -> SEARCH;
+            case OPENSEARCH, ECPHORIA -> SEARCH;
             default -> null;
         };
     }
@@ -86,6 +89,7 @@ public final class DataStoreEngines {
             }
             case MILVUS -> new MilvusDataStoreOptions();
             case QDRANT -> new QdrantDataStoreOptions();
+            case ECPHORIA -> new EcphoriaDataStoreOptions();
             default -> new OpenSearchDataStoreOptions();
         };
     }
@@ -119,6 +123,15 @@ public final class DataStoreEngines {
                 c.setCopies(true);
                 c.setMaxCopies(9);
                 c.setScaleDown(true);
+            }
+            case ECPHORIA -> {
+                // Raft : un seul groupe, tout nœud porte tout le journal. Pas de copies à choisir (chaque réplique est une
+                // copie) ; 2 refusé (pas de quorum). Pas de descente d'échelle : la composition du groupe est posée au
+                // premier démarrage (voir EcphoriaEngine).
+                c.setMaxReplicas(5);
+                c.setForbiddenReplicas(new ArrayList<>(List.of(2)));
+                c.setCopies(false);
+                c.setMaxCopies(1);
             }
             case NEO4J -> {
                 if (Neo4jDataStoreOptions.ENTERPRISE.equals(edition)) {
@@ -170,6 +183,10 @@ public final class DataStoreEngines {
             case OPENSEARCH -> {
                 p.setMaxReplicas(5);
                 p.setMaxCopies(3);
+            }
+            case ECPHORIA -> {
+                p.setMaxReplicas(5);
+                p.setMaxCopies(1);
             }
             case NEO4J -> {
                 p.setMaxReplicas(1);

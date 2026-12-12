@@ -77,7 +77,8 @@ class GraalMigrationsChecksumsFromLiquibase5Test {
         // ADR 0114 lot K2 : les trois changesets kerberos-identities ; 2026-11-26, revue sécurité de #954 :
         // infrastructure-cluster-fingerprint ; 2026-12-05, calcul délégué : 4 changesets (run.external_ref ×2, idempotency_key, audit_action.external_ref) ; 2026-12-05, garde-fous de calcul : agent_policy.compute_limits ; 2026-12-06, ADR 0125 lot DK1 : kerberos-user-sync ×2 ; revue de DK1 : kerberos-dk1-revue ×2 ; 2026-12-07, seconde revue de DK1 : kerberos-kdc-proxy-id-until) — aucune somme d'avant ne change.
         // 2026-12-11 : workflow.failure_policy et iam-updates-1.14-workflows-projet (2 changesets).
-        assertThat(expected).hasSize(398);
+        // 2026-12-12 : moteur ecphoria, ligne de politique par défaut (1 changeset).
+        assertThat(expected).hasSize(399);
 
         ReplicaTestDatabase db = ReplicaTestDatabase.create("migrations_checksums_from_5");
         migrate(db);
