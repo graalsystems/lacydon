@@ -12,6 +12,8 @@ window.__GRAAL_ENV__ = {
   hostingLabel: 'Kubernetes on-premise',
   hostingCountry: 'FR',
   defaultTenant: 'energie-demo',
+  // Dossier du thème de déploiement (theme.json + theme.css, même origine) ; vide = pas de thème, aucune requête.
+  themeUrl: '',
   // Le modèle de facturation (ADR 0089) : `self-hosted` (page « Abonnement ») ou `saas`. En image : GRAAL_BILLING_MODE.
   billingMode: 'self-hosted',
   // Par défaut la console tourne sur les mocks MSW (src/mocks/) et le fournisseur

@@ -74,6 +74,13 @@ spec:
             # `default.conf` et `env.js`, et que nginx pose ses caches.
             - name: tmp
               mountPath: /tmp
+            {{- with (.Values.console.theme).configMap }}
+            # Thème de déploiement (`console.theme.configMap`) : `theme.json`, `theme.css` et leurs fichiers,
+            # servis par nginx sur `/theme/…`. Lecture seule, absent par défaut.
+            - name: theme
+              mountPath: /usr/share/nginx/html/theme
+              readOnly: true
+            {{- end }}
             # Le répertoire de sortie d'envsubst est créé par l'image elle-même
             # (`docker/entrypoint.d/05-graal-prepare.sh`), qui échoue franchement s'il
             # n'est pas inscriptible. Le montage `subPath: nginx` qui vivait ici était
@@ -85,6 +92,11 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
+        {{- with (.Values.console.theme).configMap }}
+        - name: theme
+          configMap:
+            name: {{ . | quote }}
+        {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
