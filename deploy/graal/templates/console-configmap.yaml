@@ -51,7 +51,8 @@ data:
   GRAAL_HOSTING_LABEL: {{ .Values.console.env.hostingLabel | quote }}
   GRAAL_HOSTING_COUNTRY: {{ .Values.console.env.hostingCountry | quote }}
   GRAAL_DEFAULT_TENANT: {{ .Values.console.env.defaultTenant | quote }}
-  # Thème de déploiement : l'URL du dossier `theme.json` + `theme.css`. VIDE tant qu'aucun thème n'est
+  # Thème de déploiement : l'URL du dossier de `graal-theme folder`
+  # (`theme.resolved.json` + `theme.css`). VIDE tant qu'aucun thème n'est
   # fourni : la console ne fait alors aucune requête et garde son thème d'origine. Quand
   # `console.theme.configMap` monte le dossier, il est servi sur `/theme`.
   GRAAL_THEME_URL: {{ .Values.console.env.themeUrl | default (ternary "/theme" "" (not (empty (.Values.console.theme).configMap))) | quote }}

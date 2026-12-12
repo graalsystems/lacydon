@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Mode, ResolvedTheme } from '@graal/theme';
-import { isSameOriginLogo } from '@/features/branding/style-api';
 import { runtimeEnv } from '@/lib/env';
 
 /**
- * Thème de déploiement : l'opérateur monte un dossier (`console.theme.configMap` du chart, servi sur
- * `/theme/`) qui porte `theme.json` — un thème RÉSOLU de @graal/theme, produit par `graal-theme build` —
- * et `theme.css`, sa feuille (`toCss`). La console le lit avant le premier rendu, comme
+ * Thème de déploiement : l'opérateur monte tel quel un dossier (`console.theme.configMap` du chart, servi
+ * sur `/theme/`) construit par `graal-theme folder` : `theme.resolved.json` — le thème RÉSOLU de
+ * @graal/theme —, `theme.css`, sa feuille, et à plat les fichiers qu'ils citent (logos, favicon, polices).
+ * La console le lit avant le premier rendu, comme
  * `prefetchHostBrand` lit la marque d'un domaine personnalisé, et borne l'attente de la même façon :
  * un dossier absent, lent, invalide ou une feuille qui ne charge pas laissent le thème graal d'origine.
  *
@@ -14,6 +14,10 @@ import { runtimeEnv } from '@/lib/env';
  * logo (lus par `deploymentBrand`, que la barre latérale et la page de connexion affichent derrière la
  * marque du locataire). La couleur principale du locataire (`applyPrimaryColor`) s'applique par-dessus,
  * puisqu'elle est posée plus tard, en ligne sur `<html>`.
+ *
+ * Les chemins des fichiers du thème (`logo`, `logo_dark`, `favicon`) sont écrits `/<fichier>` : la console
+ * les ramène sous l'URL du dossier. Ce qui n'est pas un simple nom de fichier (un sous-dossier, `..`, une
+ * URL absolue, `//hôte/…`) est écarté : l'élément manque, le thème reste appliqué.
  *
  * Une URL d'une autre origine est refusée : la CSP de l'image (`style-src 'self'`, `connect-src 'self'`)
  * la bloquerait de toute façon, et un thème n'a pas à décider d'où la console charge ses feuilles.
@@ -32,7 +36,7 @@ export type DeploymentTheme = {
 };
 
 export const DEPLOYMENT_THEME_LINK_ID = 'graal-deployment-theme';
-/** Attente maximale de `theme.json` puis de `theme.css`, comme `prefetchHostBrand`. */
+/** Attente maximale de `theme.resolved.json` puis de `theme.css`, comme `prefetchHostBrand`. */
 export const DEPLOYMENT_THEME_TIMEOUT_MS = 2500;
 
 let applied: DeploymentTheme | undefined;
@@ -46,7 +50,7 @@ export function resetDeploymentTheme(): void {
   document.getElementById(DEPLOYMENT_THEME_LINK_ID)?.remove();
 }
 
-/** L'URL du dossier, ou `undefined` si elle est vide, mal formée ou d'une autre origine. */
+/** L'URL du dossier (origine et chemin), ou `undefined` si elle est vide, mal formée ou d'une autre origine. */
 function themeBase(themeUrl: string): string | undefined {
   const value = themeUrl.trim();
   if (!value) return undefined;
@@ -59,14 +63,26 @@ function themeBase(themeUrl: string): string | undefined {
   }
 }
 
-/** Le chemin d'un fichier du thème s'il est de la même origine que la console, sinon rien. */
-const sameOriginAsset = (value: string | undefined): string | undefined =>
-  value && isSameOriginLogo(value) ? value : undefined;
+/** Un simple nom de fichier : ni séparateur, ni `?`, `#`, `%`, `:`, ni caractère de contrôle, ni `.` / `..`. */
+const PLAIN_FILE_NAME = /^(?!\.{1,2}$)(?!.*\p{Cc})[^/\\?#%:]+$/u;
 
-function appliedOf(theme: ResolvedTheme): DeploymentTheme {
-  const logo = sameOriginAsset(theme.logo);
-  const logoDark = sameOriginAsset(theme.logo_dark);
-  const favicon = sameOriginAsset(theme.favicon);
+/**
+ * Le fichier du thème `/<nom>` ramené sous le dossier (`<chemin du dossier>/<nom>`), ou rien si ce qui
+ * reste après le `/` de tête n'est pas un simple nom de fichier : jamais une URL absolue, jamais `..`.
+ */
+function folderAsset(path: string, value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const name = value.startsWith('/') ? value.slice(1) : value;
+  return PLAIN_FILE_NAME.test(name) ? `${path}/${encodeURIComponent(name)}` : undefined;
+}
+
+/** Le chemin du dossier, sans origine ni `/` final : `/theme`. */
+const folderPath = (base: string): string => new URL(base).pathname.replace(/\/+$/u, '');
+
+function appliedOf(theme: ResolvedTheme, path: string): DeploymentTheme {
+  const logo = folderAsset(path, theme.logo);
+  const logoDark = folderAsset(path, theme.logo_dark);
+  const favicon = folderAsset(path, theme.favicon);
   return {
     id: theme.id,
     productName: theme.product_name,
@@ -111,7 +127,10 @@ export async function prefetchDeploymentTheme(
   const deadline = Date.now() + timeoutMs;
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(`${base}/theme.json`, { signal: controller.signal, cache: 'no-cache' });
+    const response = await fetch(`${base}/theme.resolved.json`, {
+      signal: controller.signal,
+      cache: 'no-cache',
+    });
     if (!response.ok) return undefined;
     const body: unknown = await response.json();
     // Import dynamique : le validateur (schémas, budget de contraste) n'entre pas dans le bundle d'une
@@ -122,7 +141,7 @@ export async function prefetchDeploymentTheme(
     const theme = body as ResolvedTheme;
     const ready = await loadStylesheet(`${base}/theme.css`, Math.max(0, deadline - Date.now()));
     if (!ready) return undefined;
-    applied = appliedOf(theme);
+    applied = appliedOf(theme, folderPath(base));
     const root = document.documentElement;
     root.dataset['theme'] = applied.id;
     document.title = applied.productName;

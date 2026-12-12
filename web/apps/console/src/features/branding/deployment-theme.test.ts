@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { ResolvedTheme } from '@graal/theme';
-// Le thème d'exemple « acme » du design system, tel que `graal-theme build` l'écrit (thème résolu).
-import acmeRaw from '@graal/themes/example/acme.resolved.json?raw';
+// Le thème d'exemple « acme » du design system, tel que `graal-theme folder` écrit `theme.resolved.json`
+// (chemins de fichiers `/<fichier>`).
+import acmeRaw from '@graal/themes/example/folder/theme.resolved.json?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRuntimeEnv } from '@/lib/env';
 import { applyStoredTheme } from '@/theme/theme-provider';
@@ -65,7 +66,7 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
     stop = stylesheetOutcome('load');
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(acme()));
     const theme = await prefetchDeploymentTheme();
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(`${window.location.origin}/theme/theme.json`);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(`${window.location.origin}/theme/theme.resolved.json`);
     expect(theme?.id).toBe('acme');
     expect(deploymentTheme()).toEqual(theme);
     expect(document.documentElement.dataset['theme']).toBe('acme');
@@ -73,11 +74,42 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
     const link = document.getElementById(DEPLOYMENT_THEME_LINK_ID) as HTMLLinkElement;
     expect(link.rel).toBe('stylesheet');
     expect(link.getAttribute('href')).toBe(`${window.location.origin}/theme/theme.css`);
-    expect(document.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe('/favicon.svg');
+    expect(document.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe('/theme/favicon.svg');
+    // Les chemins `/<fichier>` du thème sont ramenés sous l'URL du dossier.
     // Le logo suit le mode : celui du sombre sur le sombre, celui du clair sur le clair.
-    expect(deploymentLogo('dark')).toBe('/acme-logo-dark.svg');
-    expect(deploymentLogo('light')).toBe('/acme-logo.svg');
-    expect(deploymentBrand('dark')).toEqual({ logoUrl: '/acme-logo-dark.svg' });
+    expect(deploymentLogo('dark')).toBe('/theme/acme-logo-dark.svg');
+    expect(deploymentLogo('light')).toBe('/theme/acme-logo.svg');
+    expect(deploymentBrand('dark')).toEqual({ logoUrl: '/theme/acme-logo-dark.svg' });
+  });
+
+  it('les fichiers se rebasent sur l’URL du dossier, même quand elle a un préfixe et un `/` final', async () => {
+    stop = stylesheetOutcome('load');
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(acme()));
+    await prefetchDeploymentTheme('/console/theme/');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
+      `${window.location.origin}/console/theme/theme.resolved.json`,
+    );
+    expect(deploymentLogo('light')).toBe('/console/theme/acme-logo.svg');
+    expect(document.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe(
+      '/console/theme/favicon.svg',
+    );
+  });
+
+  it('un chemin de fichier qui n’est pas un simple nom (hôte, sous-dossier, point) est écarté sans refuser le thème', async () => {
+    stop = stylesheetOutcome('load');
+    const hostile = acme();
+    // Ces trois chemins passent le schéma de @graal/theme : seule la console les arrête.
+    hostile.logo = '//evil.example/logo.svg';
+    hostile.logo_dark = '/api/v1/brand/autre/logo.svg';
+    hostile.favicon = '/.';
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(hostile));
+    const theme = await prefetchDeploymentTheme();
+    expect(theme?.id).toBe('acme');
+    expect(theme).not.toHaveProperty('logo');
+    expect(theme).not.toHaveProperty('logoDark');
+    expect(theme).not.toHaveProperty('favicon');
+    expect(document.querySelector('link[rel="icon"]')).toBeNull();
+    expect(deploymentBrand('dark')).toEqual({ brandName: 'Acme Data' });
   });
 
   it('sans logo, la marque du déploiement est le nom du produit', async () => {
@@ -144,7 +176,16 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
       untouched();
     });
 
-    it('un theme.json absent (404), du HTML (repli SPA) ou un thème qui n’est pas un objet laissent le défaut', async () => {
+    it('un chemin de fichier avec `..` ne passe pas la validation : le thème est refusé', async () => {
+      stop = stylesheetOutcome('load');
+      const traversal = acme();
+      traversal.logo = '/../logo.svg';
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(traversal));
+      await expect(prefetchDeploymentTheme()).resolves.toBeUndefined();
+      untouched();
+    });
+
+    it('un theme.resolved.json absent (404), du HTML (repli SPA) ou un thème qui n’est pas un objet laissent le défaut', async () => {
       stop = stylesheetOutcome('load');
       const fetchMock = vi.spyOn(globalThis, 'fetch');
       fetchMock.mockResolvedValueOnce(new Response('', { status: 404 }));
@@ -175,7 +216,7 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
   });
 
   describe('délai borné : un dossier muet ne retient pas la page', () => {
-    it('theme.json qui ne répond pas : repli au plus timeoutMs', async () => {
+    it('theme.resolved.json qui ne répond pas : repli au plus timeoutMs', async () => {
       vi.spyOn(globalThis, 'fetch').mockImplementation(
         (_url, init) =>
           new Promise((_resolve, reject) => {

@@ -75,8 +75,8 @@ spec:
             - name: tmp
               mountPath: /tmp
             {{- with (.Values.console.theme).configMap }}
-            # Thème de déploiement (`console.theme.configMap`) : `theme.json`, `theme.css` et leurs fichiers,
-            # servis par nginx sur `/theme/…`. Lecture seule, absent par défaut.
+            # Thème de déploiement (`console.theme.configMap`) : le dossier de `graal-theme folder`
+            # (`theme.resolved.json`, `theme.css` et leurs fichiers), monté tel quel et servi par nginx sur `/theme/…`. Lecture seule, absent par défaut.
             - name: theme
               mountPath: /usr/share/nginx/html/theme
               readOnly: true

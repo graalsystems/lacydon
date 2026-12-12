@@ -22,8 +22,8 @@ const RuntimeEnvSchema = z.object({
    */
   /**
    * Thème de déploiement (`GRAAL_THEME_URL`) : l'URL, de la MÊME origine (`/theme` en image : le volume
-   * ConfigMap `console.theme.configMap` du chart), d'un dossier qui porte `theme.json` (un thème résolu de
-   * @graal/theme) et `theme.css`. Vide = pas de thème de déploiement, aucune requête ne part
+   * ConfigMap `console.theme.configMap` du chart), d'un dossier construit par `graal-theme folder`
+   * (`theme.resolved.json`, un thème résolu de @graal/theme, et `theme.css`). Vide = pas de thème de déploiement, aucune requête ne part
    * (`features/branding/deployment-theme.ts`).
    */
   themeUrl: z.string().default(''),

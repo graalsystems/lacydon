@@ -46,7 +46,7 @@ server {
   }
 
   # Thème de déploiement (volume `console.theme.configMap` du chart) : un fichier absent est un 404 franc,
-  # jamais le repli SPA — la console lit `theme.json` et prendrait du HTML pour un thème. Sans volume, le
+  # jamais le repli SPA — la console lit `theme.resolved.json` et prendrait du HTML pour un thème. Sans volume, le
   # dossier n'existe pas et chaque requête rend 404 (la console n'en fait aucune : GRAAL_THEME_URL vide).
   location /theme/ {
     try_files $uri =404;
