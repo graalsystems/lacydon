@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { cachedDomain, lookupDomain, type PublicBrand } from '@/auth/realm';
+import { deploymentTheme } from './deployment-theme';
 
 /**
  * Le token surchargé par la marque blanche : l'aplat d'accent (`--g-primary`, le rôle `primary` du
@@ -9,7 +10,8 @@ import { cachedDomain, lookupDomain, type PublicBrand } from '@/auth/realm';
  * ligne, plus fort que `[data-mode="light"]`), pas une couleur écrite dans le code : la règle « tokens
  * uniquement » tient. Le texte des boutons reste `--g-primary-foreground` ; `primary-text` (liens,
  * focus) n'est pas touché : son contraste sur le fond est garanti par le budget de @graal/theme, une
- * couleur de locataire ne l'est pas.
+ * couleur de locataire ne l'est pas. Un thème de déploiement (`deployment-theme.ts`) est posé AVANT :
+ * la couleur du locataire s'applique par-dessus.
  */
 export const BRANDED_TOKEN = '--g-primary';
 
@@ -24,9 +26,9 @@ export const DEFAULT_TITLE = 'graal';
 /** Marque l'icône posée par une marque : le thème (theme-provider) ne la remplace plus. */
 export const BRAND_ICON_ATTRIBUTE = 'data-brand-icon';
 
-/** Le titre de l'onglet : le nom de la marque, sinon « graal ». */
+/** Le titre de l'onglet : le nom de la marque, sinon celui du thème de déploiement, sinon « graal ». */
 export const applyDocumentTitle = (brandName: string | undefined) => {
-  document.title = brandName ?? DEFAULT_TITLE;
+  document.title = brandName ?? deploymentTheme()?.productName ?? DEFAULT_TITLE;
 };
 
 /** Le favicon : le logo de la marque (même origine), sinon on laisse celui du thème. */

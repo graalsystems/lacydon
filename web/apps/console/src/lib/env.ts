@@ -20,6 +20,13 @@ const RuntimeEnvSchema = z.object({
    * chart les dérive toutes deux de `billing.mode`). `self-hosted` par défaut, comme l'application ; seule la page
    * « Abonnement » en dépend (un masque : le backend répond 501 en `saas`).
    */
+  /**
+   * Thème de déploiement (`GRAAL_THEME_URL`) : l'URL, de la MÊME origine (`/theme` en image : le volume
+   * ConfigMap `console.theme.configMap` du chart), d'un dossier qui porte `theme.json` (un thème résolu de
+   * @graal/theme) et `theme.css`. Vide = pas de thème de déploiement, aucune requête ne part
+   * (`features/branding/deployment-theme.ts`).
+   */
+  themeUrl: z.string().default(''),
   billingMode: z
     .string()
     .default('self-hosted')

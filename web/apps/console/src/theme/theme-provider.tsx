@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { deploymentTheme } from '@/features/branding/deployment-theme';
 import {
   isModePreference,
   resolveMode,
@@ -34,6 +35,12 @@ type ThemeContextValue = ThemeState & {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+/** Le thème posé sur <html> : celui du déploiement s'il y en a un (`deployment-theme.ts`), sinon le choix mémorisé. */
+const appliedThemeId = (theme: ThemeId): string => deploymentTheme()?.id ?? theme;
+
+/** Le mode quand rien n'est mémorisé : celui du thème de déploiement, sinon DEFAULT_MODE. */
+const defaultMode = (): Mode => deploymentTheme()?.defaultMode ?? DEFAULT_MODE;
+
 function readStored(): Stored {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Record<string, unknown>;
@@ -42,10 +49,10 @@ function readStored(): Stored {
       // le 2026-09-28, et `graal`, le thème Graphite remplacé par `graal-night` à l'adoption du design
       // system — retombe sur le défaut, sans erreur : il est encore dans des navigateurs.
       theme: isThemeId(raw['theme']) ? raw['theme'] : DEFAULT_THEME,
-      mode: isModePreference(raw['mode']) ? raw['mode'] : DEFAULT_MODE,
+      mode: isModePreference(raw['mode']) ? raw['mode'] : defaultMode(),
     };
   } catch {
-    return { theme: DEFAULT_THEME, mode: DEFAULT_MODE };
+    return { theme: DEFAULT_THEME, mode: defaultMode() };
   }
 }
 
@@ -58,6 +65,13 @@ function setFavicon(theme: ThemeId) {
   }
   // Le logo d'une marque (`applyBrandIcon`) prime sur l'icône du thème.
   if (link.hasAttribute('data-brand-icon')) return;
+  // Le favicon d'un thème de déploiement remplace celui de graal-night.
+  const deployed = deploymentTheme()?.favicon;
+  if (deployed) {
+    link.removeAttribute('type');
+    link.href = deployed;
+    return;
+  }
   link.type = 'image/svg+xml';
   link.href = FAVICONS[theme];
 }
@@ -70,7 +84,7 @@ function setFavicon(theme: ThemeId) {
 export function applyStoredTheme(): ThemeState {
   const stored = readStored();
   const mode = resolveMode(stored.mode);
-  applyTheme(stored.theme, mode);
+  applyTheme(appliedThemeId(stored.theme), mode);
   setFavicon(stored.theme);
   return { theme: stored.theme, mode, preference: stored.mode };
 }
@@ -85,7 +99,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const mode: Mode = stored.mode === 'system' ? system : stored.mode;
 
   useEffect(() => {
-    applyTheme(stored.theme, mode);
+    applyTheme(appliedThemeId(stored.theme), mode);
     setFavicon(stored.theme);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
@@ -116,4 +130,11 @@ export function useTheme(): ThemeContextValue {
   const ctx = useContext(ThemeContext);
   if (!ctx) throw new Error('useTheme doit être utilisé sous <ThemeProvider>.');
   return ctx;
+}
+
+/** Le mode résolu, sans exiger le ThemeProvider (une coquille rendue seule, un test) : sombre sans lui. */
+// Même exception que `useTheme` : le hook vit avec le contexte qu'il lit.
+// eslint-disable-next-line react-refresh/only-export-components
+export function useThemeMode(): Mode {
+  return useContext(ThemeContext)?.mode ?? DEFAULT_MODE;
 }
