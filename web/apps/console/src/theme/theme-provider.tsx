@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { applyTheme, DEFAULT_MODE, DEFAULT_THEME, isThemeId, type Mode, type ThemeId } from '@graal/tokens';
-import faviconGraal from '@graal/tokens/logos/favicon-graal.svg?url';
+import faviconGraal from '@graal/brand/logos/favicon-graal.svg?url';
+import { applyTheme } from '@graal/theme/dom';
 import {
   createContext,
   useContext,
@@ -17,10 +17,11 @@ import {
   systemMode,
   type ModePreference,
 } from './mode-preference';
+import { DEFAULT_MODE, DEFAULT_THEME, isThemeId, type Mode, type ThemeId } from './themes';
 
 const STORAGE_KEY = 'graal.theme';
-/** Un favicon par thème : un seul aujourd'hui (Graphite), l'entrée d'une marque blanche demain. */
-const FAVICONS: Record<ThemeId, string> = { graal: faviconGraal };
+/** Un favicon par thème : un seul aujourd'hui (graal-night), l'entrée d'une marque blanche demain. */
+const FAVICONS: Record<ThemeId, string> = { 'graal-night': faviconGraal };
 
 /** Ce qui est mémorisé : le thème et la PRÉFÉRENCE de mode (`system` compris). */
 type Stored = { theme: ThemeId; mode: ModePreference };
@@ -38,7 +39,8 @@ function readStored(): Stored {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Record<string, unknown>;
     return {
       // Un identifiant inconnu — `or`, `ultraviolet`, `signal`, les trois directions de J2 retirées
-      // le 2026-09-28 — retombe sur le défaut, sans erreur : il est encore dans des navigateurs.
+      // le 2026-09-28, et `graal`, le thème Graphite remplacé par `graal-night` à l'adoption du design
+      // system — retombe sur le défaut, sans erreur : il est encore dans des navigateurs.
       theme: isThemeId(raw['theme']) ? raw['theme'] : DEFAULT_THEME,
       mode: isModePreference(raw['mode']) ? raw['mode'] : DEFAULT_MODE,
     };
@@ -63,7 +65,7 @@ function setFavicon(theme: ThemeId) {
 /**
  * Applique le thème mémorisé (ou DEFAULT_THEME / DEFAULT_MODE) AVANT le premier rendu.
  * Appelé une fois depuis main.tsx : `index.html` ne fige aucun thème, et le thème par défaut
- * reste un seul changement dans `packages/tokens/src/themes.ts`.
+ * reste un seul changement dans `src/theme/themes.ts`.
  */
 export function applyStoredTheme(): ThemeState {
   const stored = readStored();
@@ -74,7 +76,7 @@ export function applyStoredTheme(): ThemeState {
 }
 
 /**
- * Thème (Graphite) × sombre / clair / système, appliqué sur <html data-theme data-mode> et
+ * Thème (graal-night) × sombre / clair / système, appliqué sur <html data-theme data-mode> et
  * persisté (localStorage). La direction visuelle n'est plus un choix de l'utilisateur.
  */
 export function ThemeProvider({ children }: { children: ReactNode }) {

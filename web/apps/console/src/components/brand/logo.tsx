@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { LOGO_PARTS, LOGO_VIEWBOX, SIGLE_PATH, SIGLE_VIEWBOX } from '@graal/tokens';
+import { LOGO_PARTS, LOGO_VIEWBOX, SIGLE_PATH, SIGLE_VIEWBOX } from '@graal/brand';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 
@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
  * Logo graal : lettres en `currentColor`, ligature « aa » (les deux anneaux du sigle) en signal —
  * le seul aplat de couleur de la marque (Graphite). `signal-text` et pas `signal` : c'est le même
  * lime en sombre, et en clair un olive lisible, là où l'aplat lime ferait 1,3:1 sur le fond.
- * Tracés : @graal/tokens (logo-paths.ts).
+ * Tracés : @graal/brand.
  */
 export function Wordmark({ className, withTagline = false }: { className?: string; withTagline?: boolean }) {
   const { t } = useTranslation();

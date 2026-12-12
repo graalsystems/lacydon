@@ -4,7 +4,8 @@
 // MD(X) et **.astro** sous web/apps/**. Les TS/TSX sont couverts par ESLint (no-restricted-syntax,
 // eslint.config.js) — mais ESLint n'a pas d'astro-eslint-parser ici, donc les composants et pages
 // du site marketing n'étaient couverts par AUCUN des deux. C'est ce trou que `.astro` ferme.
-// Seul web/packages/tokens a le droit de contenir des valeurs de couleur.
+// Les valeurs de couleur vivent dans les paquets @graal/tokens et @graal/themes (node_modules) : aucun
+// fichier de ce dépôt n'a le droit d'en contenir.
 // Usage : node scripts/check-color-literals.mjs  (code de sortie 1 si une couleur en dur est trouvée)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative } from 'node:path';
@@ -64,7 +65,7 @@ for (const root of SCAN_ROOTS) {
 
 if (problems.length > 0) {
   process.stderr.write(
-    `Couleurs en dur hors de packages/tokens (${problems.length}) — utiliser un token :\n${problems.map((p) => `  ${p}`).join('\n')}\n`,
+    `Couleurs en dur (${problems.length}) — utiliser un token :\n${problems.map((p) => `  ${p}`).join('\n')}\n`,
   );
   process.exit(1);
 }

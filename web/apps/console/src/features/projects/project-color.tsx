@@ -25,9 +25,11 @@ import { useTheme } from '@/theme/theme-provider';
  * émet le JSON Patch de ce seul champ (`toJsonPatch` : `replace /badge`, ou `add` s'il manquait) ;
  * sans changement, aucune requête.
  *
- * L'aperçu SOMBRE n'existe que si la console est en sombre : les valeurs sombres des tokens sont les
- * défauts de `:root`, et `packages/tokens` ne les redéclare sous aucun sélecteur — un sous-arbre
- * `data-mode="dark"` dans une page claire resterait clair. L'aperçu clair, lui, se pose partout.
+ * L'aperçu SOMBRE n'existe que si la console est en sombre : c'était vrai des anciens tokens, dont les
+ * valeurs sombres étaient les défauts de `:root` sans sélecteur propre (un sous-arbre `data-mode="dark"`
+ * dans une page claire restait clair). `@graal/tokens` les redéclare désormais sous `[data-mode="dark"]` :
+ * l'aperçu sombre serait possible partout, mais la page garde son comportement (migration sans écart).
+ * L'aperçu clair, lui, se pose partout.
  */
 export function ProjectColorSection({ tenantId, project }: { tenantId: string; project: ContractProject }) {
   const { t } = useTranslation();

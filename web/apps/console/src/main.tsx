@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { setApiBaseUrl } from '@graal/api';
 import { createQueryClient } from '@/lib/query-client';
-import '@graal/tokens/fonts.css';
+import '@graal/fonts/fonts.css';
 import './styles/app.css';
 import './i18n';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -18,7 +18,7 @@ import { applyStoredTheme, ThemeProvider } from '@/theme/theme-provider';
 import { routeTree } from './routeTree.gen';
 
 // Avant le premier rendu : <html data-theme data-mode> est posé ici et nulle part ailleurs.
-// index.html ne fige aucun thème — changer DEFAULT_THEME dans packages/tokens suffit.
+// index.html ne fige aucun thème — changer DEFAULT_THEME (src/theme/themes.ts) suffit.
 applyStoredTheme();
 
 setApiBaseUrl(runtimeEnv().apiUrl);
