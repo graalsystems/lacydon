@@ -100,12 +100,44 @@ guide [Ingérer un CSV et l'interroger en SQL](/docs/data-platform/guides/csv-to
 ## Magasins gérés : graphe, vecteurs, recherche
 
 À côté du lakehouse, la plateforme déploie des **magasins non SQL gérés**, rattachés à un projet :
-**Neo4j** (graphe), **Qdrant** et **Milvus** (vecteurs), **OpenSearch** (recherche). Un magasin est
+**Neo4j** (graphe), **Qdrant** et **Milvus** (vecteurs), **OpenSearch** et **Ecphoria** (recherche). Un magasin est
 créé sur une infrastructure privée du locataire, avec une réplication bornée par la politique que fixe
 l'administrateur de la plateforme ; le projet reçoit une **connexion gérée**, sans secret à copier, et
 les jobs low-code y lisent et y écrivent. Un magasin s'arrête et redémarre sur ses volumes, et se
 pilote aussi par les outils MCP `list_datastores`, `create_datastore`, `scale_datastore`,
 `start_datastore` et `stop_datastore`.
+
+### Ecphoria : une mémoire documentaire à recherche hybride
+
+**Ecphoria** est un index documentaire (recherche lexicale et vectorielle) dont chaque lecture est filtrée par les permissions
+du document. Un client externe, qui interroge pour le compte de ses utilisateurs, y lit par une clé de rôle `service`. Le
+moteur se crée comme les autres, avec ces **options** :
+
+| Option | Rôle | Après la création |
+|---|---|---|
+| `embedding` (`provider` : `none`, `ollama`, `openai_compatible` ou `local` ; `model`, `dimension`, `url`) | qui calcule les vecteurs ; `none` : recherche lexicale seule | **fixe** |
+| `lexical_profile` (`default` ou `multilingual`) | découpage des termes | **fixe** |
+| `client_keys` (`name`, `role`, `sha256`) | clés d'API de vos clients, **déclarées par leur empreinte** | modifiable (PATCH) |
+| `external_clients` (`namespace`, `pod_labels`) | pods d'un autre espace de noms admis par la NetworkPolicy du magasin ; les étiquettes de pods sont obligatoires | modifiable (PATCH) |
+
+Le client tire sa clé lui-même et déclare seulement son empreinte (`printf %s "$CLE" | sha256sum`) : **la plateforme ne
+détient jamais le secret d'un client externe**. Rôles acceptés : `reader`, `writer`, `service`, `admin`. Changer
+`embedding` ou `lexical_profile` rendrait l'index incohérent : la plateforme répond 400
+`DATASTORE_OPTIONS_IMMUTABLE` ; créez alors un autre magasin et réimportez. Un PATCH de clés ou de clients redémarre les pods
+une fois, seulement si les clés changent. Réplication : jusqu'à 5 répliques selon la politique (2 est refusé : pas de quorum),
+sans montée en charge après la création.
+
+**Liaison à un job.** Une connexion de type `ecphoria`, créée avec le magasin, se lie à un job du même projet
+(`connection_bindings`). Le **rôle** de la liaison est le mode d'accès : `source` remet la clé de lecture seule (droit
+`/datastore/read` de l'identité du job), `destination` la clé d'écriture (`/datastore/edit`) ; la clé d'administration n'est
+jamais remise. Le run reçoit `<PRÉFIXE>_BASE_URL`, `<PRÉFIXE>_TENANT` (`default`), `<PRÉFIXE>_API_KEY` et, seulement si
+l'adresse est en https, `<PRÉFIXE>_SSLROOTCERT`.
+
+**À savoir.** Le moteur reste **indisponible** (création refusée en 501, `available: false` dans la liste des moteurs) tant
+que l'opérateur n'a pas renseigné son image. L'adresse du magasin est en **http clair** par défaut, protégée par la
+NetworkPolicy et les clés ; l'opérateur peut activer le TLS, ce qui n'est prouvé que par rendu de gabarit à ce jour. Le magasin
+n'a pas tourné sur un cluster. Le pipeline qui l'alimente depuis Confluence et SharePoint est décrit dans le guide
+[Un corpus documentaire dans un magasin Ecphoria](/docs/data-platform/guides/document-corpus).
 
 ## Lignage
 
@@ -117,6 +149,7 @@ site présente aussi la documentation des jeux de données générée par IA.
 
 - [Ingérer un CSV et l'interroger en SQL](/docs/data-platform/guides/csv-to-sql) — le guide pas à pas
 - [Un job Spark ou PySpark](/docs/data-platform/guides/spark-job)
+- [Un corpus documentaire dans un magasin Ecphoria](/docs/data-platform/guides/document-corpus)
 - [Vue d'ensemble des capacités](/docs/data-platform/scope)
 - [Jobs et workflows](/docs/data-platform/jobs-and-workflows)
 - [Machine learning](/docs/data-platform/ml)

@@ -130,6 +130,13 @@
           }
         },
         {
+          "page": "guides/document-corpus",
+          "label": {
+            "fr": "Un corpus documentaire dans Ecphoria",
+            "en": "A document corpus in Ecphoria"
+          }
+        },
+        {
           "page": "guides/team-notebooks",
           "label": {
             "fr": "Notebooks en équipe",

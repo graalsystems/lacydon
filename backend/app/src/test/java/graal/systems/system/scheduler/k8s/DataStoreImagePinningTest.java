@@ -41,11 +41,12 @@ class DataStoreImagePinningTest {
         images.put("neo4j", DataStoreTestImages.NEO4J);
         images.put("neo4jEnterprise", DataStoreTestImages.NEO4J_ENTERPRISE);
         images.put("milvus", DataStoreTestImages.MILVUS);
-        // Ecphoria N'EST PAS ICI, exprès : non épinglé tant qu'aucune version publiée ne porte l'API documentaire (ACL,
-        // /documents/batch, /documents/search…) que cette plateforme et le pipeline de corpus appellent. Un digest écrit
-        // ici sans image qui le porte serait inventé. Le moteur reste donc INDISPONIBLE (image vide = 501
-        // datastore.ecphoria) ; voir ecphoriaIsNotPinnedYet, qui échouera le jour où le chart l'épingle : il faudra alors
-        // ranger l'image ci-dessus, avec son digest réel.
+        // Ecphoria N'EST PAS ICI, exprès : le chart a bien la clé `api.datastoreImages.ecphoria` (vide, ADR 0126), mais
+        // l'opérateur ne l'a épinglée dans aucune valeur de déploiement, et aucune version publiée connue de ce dépôt ne
+        // porte l'API documentaire (ACL, /documents/batch, /documents/search…) que cette plateforme et le pipeline de
+        // corpus appellent. Un digest écrit ici sans image qui le porte serait inventé. Le moteur reste donc INDISPONIBLE
+        // (image vide = 501 datastore.ecphoria) ; voir ecphoriaIsNotPinnedYet, qui échouera le jour où une valeur de
+        // déploiement l'épingle : il faudra alors ranger l'image ci-dessus, avec son digest réel.
         return images;
     }
 
@@ -85,6 +86,32 @@ class DataStoreImagePinningTest {
             // Une image présente doit être épinglée par digest, comme les autres : alors elle rejoint chartKeys().
             assertThat(!m.find() || m.group(1).isEmpty()).as(env + " : api.datastoreImages.ecphoria est épinglé ; l'ajouter à chartKeys()").isTrue();
         }
+    }
+
+    @Test
+    @DisplayName("le chart a la clé api.datastoreImages.ecphoria, VIDE, rendue comme les autres en GRAAL_DATASTORE_ECPHORIA_IMAGE ; le TLS d'Ecphoria est faux par défaut")
+    void chartDeclaresEcphoriaEmptyAndTlsOff() throws IOException {
+        Path chart = Path.of(System.getProperty("basedir", ".")).resolve("../../deploy/graal").toAbsolutePath().normalize();
+        Path valuesFile = chart.resolve("values.yaml");
+        assumeTrue(Files.exists(valuesFile), "pas de chart à " + chart);
+        String values = Files.readString(valuesFile);
+        String images = values.substring(values.indexOf("\n  datastoreImages:"));
+        images = images.substring(0, images.indexOf("\n  # Ecphoria, REST en TLS"));
+        // Chaque moteur du chart est vide par défaut ; Ecphoria en fait partie, sans image.
+        assertThat(images).containsPattern("\\n    ecphoria: \"\"(\\n|$)");
+        Matcher declared = Pattern.compile("\n    ([A-Za-z0-9]+): \"([^\"]*)\"").matcher(images);
+        int count = 0;
+        while (declared.find()) {
+            assertThat(declared.group(2)).as("api.datastoreImages." + declared.group(1)).isEmpty();
+            count++;
+        }
+        assertThat(count).isEqualTo(6);
+        assertThat(values).containsPattern("\n  datastoreEcphoria:\n    tls: false\n");
+        String configmap = Files.readString(chart.resolve("templates/api-configmap.yaml"));
+        assertThat(configmap).contains("\"ecphoria\" \"ECPHORIA\"").contains("GRAAL_DATASTORE_{{ $nom }}_IMAGE")
+                .contains("GRAAL_DATASTORE_ECPHORIA_TLS: \"true\"").contains("if and .Values.api.datastoreEcphoria .Values.api.datastoreEcphoria.tls");
+        String yml = Files.readString(Path.of(System.getProperty("basedir", ".")).resolve("src/main/resources/application.yml"));
+        assertThat(yml).contains("tls: ${GRAAL_DATASTORE_ECPHORIA_TLS:false}");
     }
 
     @Test

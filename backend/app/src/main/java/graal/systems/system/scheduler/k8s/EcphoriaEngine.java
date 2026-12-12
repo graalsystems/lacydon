@@ -20,6 +20,7 @@ import graal.systems.system.EcphoriaDataStoreOptions;
 import graal.systems.system.StandardErrorCodes;
 import graal.systems.system.adapter.DataStoreEngine;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Mono;
@@ -46,12 +47,19 @@ import java.util.Map;
  * sous {@code /data} (le volume), REST + MCP sur 8432, RPC Raft entre pairs sur 9433 (rendu seulement quand le magasin
  * a plus d'une réplique : un groupe Raft dont la composition est posée au premier démarrage).
  *
- * <p><b>Pas de TLS sur le REST.</b> Le serveur Ecphoria n'écoute qu'en HTTP clair sur 8432 (relevé du 2026-12-12 dans le
- * code du moteur : seuls le transport Raft et le PG-wire ont une option TLS ; le REST n'en a aucune), et aucune image
- * de terminaison (sidecar) n'est admise par défaut. L'adresse {@code rest} est donc {@code http://}, et ce qui la protège
- * est la NetworkPolicy du magasin (graal-api, runs du locataire, pods portant le label du magasin, clients externes
- * déclarés) plus les clés d'API ; le certificat auto-signé du magasin existe (l'adaptateur le pose pour tous) mais ne
- * sert pas ce moteur. Le jeton porteur circule donc en clair DANS le cluster.</p>
+ * <p><b>HTTP clair par défaut, TLS sur réglage explicite de l'exploitant.</b> Le serveur Ecphoria n'écoutait qu'en HTTP clair
+ * sur 8432 au relevé du 2026-12-12 (seuls le transport Raft et le PG-wire avaient une option TLS), et aucune image de
+ * terminaison (sidecar) n'est admise par défaut. Par défaut l'adresse {@code rest} est donc {@code http://}, et ce qui la
+ * protège est la NetworkPolicy du magasin (graal-api, runs du locataire, pods portant le label du magasin, clients externes
+ * déclarés) plus les clés d'API ; le jeton porteur circule alors en clair DANS le cluster.</p>
+ *
+ * <p>Réglage {@code graal.datastore.ecphoria.tls} (faux par défaut ; {@code GRAAL_DATASTORE_ECPHORIA_TLS}) : vrai, le
+ * StatefulSet monte le certificat auto-signé du magasin (celui que l'adaptateur pose pour tous les moteurs) et pose
+ * {@code ECPHORIA_GATEWAY__TLS__CERT_PATH} et {@code ECPHORIA_GATEWAY__TLS__KEY_PATH} ; les sondes et l'adresse {@code rest}
+ * passent en https, et une liaison de job reçoit {@code <P>_SSLROOTCERT}. Le réglage ne vaut que pour les magasins créés
+ * APRÈS lui : le StatefulSet d'un magasin existant n'est pas rendu de nouveau, et son adresse enregistrée reste celle de
+ * sa création (l'inspection la suit). <b>Cette position n'est prouvée que par rendu de gabarit</b> : aucune image
+ * d'Ecphoria servant ce TLS n'a tourné ici.</p>
  *
  * <p>Clés : graal-api tire trois clés ({@code admin}, {@code writer}, {@code reader}, du Secret
  * {@code admin-api-key}, {@code write-api-key}, {@code read-only-api-key}) ; Ecphoria ne reçoit que leurs EMPREINTES
@@ -106,7 +114,7 @@ public class EcphoriaEngine implements DataStoreEngine {
             "  while [ \"$i\" -lt \"$GRAAL_REPLICAS\" ]; do",
             "    host=\"${GRAAL_NAME}-${i}.${GRAAL_PEERS_DOMAIN}\"",
             "    peers=\"${peers:+$peers,}$((i + 1))@http://${host}:${GRAAL_RAFT_PORT}\"",
-            "    peer_http=\"${peer_http:+$peer_http,}$((i + 1))@http://${host}:${GRAAL_HTTP_PORT}\"",
+            "    peer_http=\"${peer_http:+$peer_http,}$((i + 1))@${GRAAL_HTTP_SCHEME:-http}://${host}:${GRAAL_HTTP_PORT}\"",
             "    i=$((i + 1))",
             "  done",
             "  export ECPHORIA_CLUSTER__ENABLED=true ECPHORIA_CLUSTER__PEERS=\"$peers\" ECPHORIA_CLUSTER__PEER_HTTP=\"$peer_http\"",
@@ -116,6 +124,9 @@ public class EcphoriaEngine implements DataStoreEngine {
 
     private final String image;
 
+    /** Le REST sert-il TLS ({@code graal.datastore.ecphoria.tls}) ? Faux par défaut. */
+    private final boolean tls;
+
     private java.util.List<String> imageRegistries = java.util.List.of();
 
     /** Registres admis ({@value EngineImages#IMAGE_REGISTRIES}) ; vide : aucune contrainte (DP-1). */
@@ -124,8 +135,21 @@ public class EcphoriaEngine implements DataStoreEngine {
         this.imageRegistries = EngineImages.registries(imageRegistries);
     }
 
-    public EcphoriaEngine(@Value("${graal.datastore.ecphoria.image:}") String image) {
+    /** Sans TLS (HTTP clair), le défaut. */
+    public EcphoriaEngine(String image) {
+        this(image, false);
+    }
+
+    @Autowired
+    public EcphoriaEngine(@Value("${graal.datastore.ecphoria.image:}") String image,
+                          @Value("${graal.datastore.ecphoria.tls:false}") boolean tls) {
         this.image = image == null ? "" : image.strip();
+        this.tls = tls;
+    }
+
+    /** Le réglage d'exploitant : le REST des magasins créés maintenant sert-il TLS ? */
+    public boolean tls() {
+        return this.tls;
     }
 
     @Override
@@ -184,6 +208,8 @@ public class EcphoriaEngine implements DataStoreEngine {
         model.put("raftPort", RAFT_PORT);
         model.put("startScript", START_SCRIPT);
         model.put("tenantName", TENANT);
+        model.put("tls", this.tls);
+        model.put("httpScheme", this.tls ? "https" : "http");
         model.put("clusterSize", cluster);
         // Les membres se parlent aussi en REST (un suiveur relaie une écriture au chef) : la NetworkPolicy l'ouvre entre eux.
         model.put("memberClientTraffic", cluster > 1);
@@ -301,15 +327,27 @@ public class EcphoriaEngine implements DataStoreEngine {
         }
     }
 
-    /** L'adresse REST en HTTP clair (voir la note de classe). */
+    /** L'adresse REST : {@code http} par défaut, {@code https} quand le réglage d'exploitant l'a voulu (voir la note de classe). */
     @Override
     public List<DataStoreEndpoint> endpoints(DataStore dataStore, String host) {
-        return List.of(new DataStoreEndpoint("rest", "http", host, HTTP_PORT, "http://" + host + ":" + HTTP_PORT));
+        String scheme = this.tls ? "https" : "http";
+        return List.of(new DataStoreEndpoint("rest", scheme, host, HTTP_PORT, scheme + "://" + host + ":" + HTTP_PORT));
     }
 
+    /**
+     * L'inspection suit l'adresse ENREGISTRÉE du magasin, pas le réglage du jour : un magasin créé en HTTP clair le reste
+     * si l'exploitant active le TLS ensuite. En https, le certificat du magasin est épinglé.
+     */
     @Override
     public Mono<DataStoreInspection> inspect(DataStore dataStore, String host, String readSecret, String certificate) {
-        return Blocking.call(() -> inspection(host, HTTP_PORT, readSecret));
+        boolean https = dataStore != null && dataStore.getEndpoints() != null && dataStore.getEndpoints().stream()
+                .anyMatch(e -> "rest".equals(e.getName()) && "https".equalsIgnoreCase(e.getProtocol()));
+        return Blocking.call(() -> https ? inspection("https", host, HTTP_PORT, readSecret, certificate)
+                : inspection("http", host, HTTP_PORT, readSecret, null));
+    }
+
+    private static DataStoreHttp.Response get(String url, Map<String, String> headers, String pem) throws IOException {
+        return pem == null ? DataStoreHttp.getPlain(url, headers, TIMEOUT) : DataStoreHttp.get(url, headers, pem, TIMEOUT);
     }
 
     /**
@@ -318,9 +356,14 @@ public class EcphoriaEngine implements DataStoreEngine {
      * pas une erreur, l'inspection ne porte alors que l'état du nœud.
      */
     static DataStoreInspection inspection(String host, int port, String readKey) throws IOException {
+        return inspection("http", host, port, readKey, null);
+    }
+
+    /** {@code pem} : le certificat épinglé d'une adresse https ; {@code null} en HTTP clair. */
+    static DataStoreInspection inspection(String scheme, String host, int port, String readKey, String pem) throws IOException {
         long start = System.nanoTime();
-        String base = "http://" + host + ":" + port;
-        DataStoreHttp.Response health = DataStoreHttp.getPlain(base + "/health", Map.of(), TIMEOUT);
+        String base = scheme + "://" + host + ":" + port;
+        DataStoreHttp.Response health = get(base + "/health", Map.of(), pem);
         if (health.status() != 200) {
             throw StandardErrorCodes.DATASTORE_INVALID.wrapAsException("ecphoria answered " + health.status() + " to its health check");
         }
@@ -329,7 +372,7 @@ public class EcphoriaEngine implements DataStoreEngine {
         DataStoreInspection.Entry node = new DataStoreInspection.Entry("node", "node", new LinkedHashMap<>());
         node.getProperties().put("health", "ok");
         inspection.getObjects().add(node);
-        DataStoreHttp.Response stats = DataStoreHttp.getPlain(base + "/api/v1/documents/stats", Map.of("Authorization", "Bearer " + readKey), TIMEOUT);
+        DataStoreHttp.Response stats = get(base + "/api/v1/documents/stats", Map.of("Authorization", "Bearer " + readKey), pem);
         if (stats.status() == 200) {
             JsonNode body = JSON.readTree(stats.body());
             JsonNode data = body.has("data") ? body.path("data") : body;

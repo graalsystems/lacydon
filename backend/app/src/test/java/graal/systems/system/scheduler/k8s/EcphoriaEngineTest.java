@@ -425,4 +425,104 @@ class EcphoriaEngineTest {
         }
         assertThatThrownBy(() -> DataStoreHttp.getPlain("https://x:1/health", Map.of(), java.time.Duration.ofSeconds(1))).isInstanceOf(IOException.class);
     }
+
+    // ── TLS du REST (réglage d'exploitant graal.datastore.ecphoria.tls) : rendu de gabarit seulement ───────────
+
+    private static EcphoriaEngine tlsEngine() {
+        return new EcphoriaEngine(DataStoreEnginesComplianceTest.ECPHORIA_IMAGE, true);
+    }
+
+    private String renderTls(String template, DataStore d) {
+        Map<String, Object> model = new java.util.HashMap<>(DataStoreEnginesComplianceTest.adapter().modelFor(TemplateModels.tenant(), d,
+                TemplateModels.instanceTypes().get(TemplateModels.INSTANCE_TYPE), NS, d.wantedReplicas()));
+        model.putAll(tlsEngine().model(d));
+        return this.renderer.renderFromTemplateAsString(template, model);
+    }
+
+    @Test
+    @DisplayName("TLS désactivé (défaut) : ni volume, ni variable TLS, ni https, adresse en http : rien ne change")
+    @SuppressWarnings("unchecked")
+    void tlsOffChangesNothing() {
+        assertThat(this.engine.tls()).isFalse();
+        assertThat(new EcphoriaEngine(DataStoreEnginesComplianceTest.ECPHORIA_IMAGE).tls()).isFalse();
+        String rendered = render("datastore.ecphoria.statefulset.yaml.ftl", ecphoria(3, null));
+        assertThat(rendered).doesNotContain("GATEWAY__TLS").doesNotContain("HTTPS").doesNotContain("name: GRAAL_HTTP_SCHEME").doesNotContain("-tls");
+        Map<String, Object> container = main(load(rendered));
+        assertThat((List<Map<String, Object>>) container.get("volumeMounts")).extracting(m -> (String) m.get("name")).containsExactly("data", "tmp");
+        assertThat(this.engine.endpoints(ecphoria(1, null), "h.ns.svc")).singleElement().satisfies(e -> assertThat(e.getUrl()).isEqualTo("http://h.ns.svc:8432"));
+    }
+
+    @Test
+    @DisplayName("TLS activé : le certificat du magasin est monté, les deux variables de la passerelle posées, les sondes en HTTPS")
+    @SuppressWarnings("unchecked")
+    void tlsOnMountsTheCertificate() {
+        Map<String, Object> sts = load(renderTls("datastore.ecphoria.statefulset.yaml.ftl", ecphoria(1, null)));
+        Map<String, Object> container = main(sts);
+        Map<String, Object> env = envOf(container);
+        assertThat(env).containsEntry("ECPHORIA_GATEWAY__TLS__CERT_PATH", KubernetesDataStoreSchedulerAdapter.TLS_PATH + "/tls.crt")
+                .containsEntry("ECPHORIA_GATEWAY__TLS__KEY_PATH", KubernetesDataStoreSchedulerAdapter.TLS_PATH + "/tls.key")
+                .containsEntry("GRAAL_HTTP_SCHEME", "https").containsEntry("ECPHORIA_GATEWAY__AUTH_ENABLED", "true");
+        assertThat(at(container, "readinessProbe", "httpGet")).containsEntry("path", "/ready").containsEntry("scheme", "HTTPS");
+        assertThat(at(container, "livenessProbe", "httpGet")).containsEntry("path", "/health").containsEntry("scheme", "HTTPS");
+        assertThat((List<Map<String, Object>>) container.get("volumeMounts")).extracting(m -> m.get("name") + " " + m.get("mountPath") + " " + m.get("readOnly"))
+                .containsExactly("data /data null", "tmp /tmp null", "tls " + KubernetesDataStoreSchedulerAdapter.TLS_PATH + " true");
+        List<Map<String, Object>> volumes = (List<Map<String, Object>>) at(sts, "spec", "template", "spec").get("volumes");
+        Map<String, Object> tls = volumes.stream().filter(v -> "tls".equals(v.get("name"))).findFirst().orElseThrow();
+        assertThat(at(tls, "secret")).containsEntry("secretName", KubernetesDataStoreSchedulerAdapter.tlsSecretName(DS_ID)).containsEntry("defaultMode", 288);
+        // Aucune clé privée ni secret en clair dans le gabarit.
+        assertThat(renderTls("datastore.ecphoria.statefulset.yaml.ftl", ecphoria(1, null))).doesNotContain("PRIVATE KEY");
+    }
+
+    @Test
+    @DisplayName("TLS activé : l'adresse rest est https ; le script de démarrage relaie les pairs en https quand GRAAL_HTTP_SCHEME le dit")
+    void tlsOnEndpointAndPeers(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        assertThat(tlsEngine().endpoints(ecphoria(1, null), "h.ns.svc")).singleElement().satisfies(e -> {
+            assertThat(e.getName()).isEqualTo("rest");
+            assertThat(e.getProtocol()).isEqualTo("https");
+            assertThat(e.getUrl()).isEqualTo("https://h.ns.svc:8432");
+        });
+        assertThat(tlsEngine().model(ecphoria(1, null))).containsEntry("tls", true).containsEntry("httpScheme", "https");
+        assertThat(this.engine.model(ecphoria(1, null))).containsEntry("tls", false).containsEntry("httpScheme", "http");
+        // Et la liaison de job, depuis cette adresse : _SSLROOTCERT apparaît (https) ; sans TLS, jamais.
+        graal.systems.system.DataStoreRunAccount https = new graal.systems.system.DataStoreRunAccount("ecphoria", "https://h.ns.svc:8432", "h.ns.svc", 8432, "", "k", "PEM");
+        graal.systems.system.DataStoreRunAccount http = new graal.systems.system.DataStoreRunAccount("ecphoria", "http://h.ns.svc:8432", "h.ns.svc", 8432, "", "k", "PEM");
+        graal.systems.system.ConnectionBinding binding = new graal.systems.system.ConnectionBinding("c", "source", "ECPHORIA");
+        assertThat(ConnectionBindings.ecphoriaVariables(binding, https)).extracting(v -> v.name()).contains("ECPHORIA_SSLROOTCERT");
+        assertThat(ConnectionBindings.ecphoriaVariables(binding, http)).extracting(v -> v.name()).doesNotContain("ECPHORIA_SSLROOTCERT");
+        // Le script : https sur les adresses REST des pairs (jamais sur Raft, dont rien ne dit qu'il suit la passerelle).
+        java.nio.file.Path bin = dir.resolve("bin");
+        java.nio.file.Files.createDirectories(bin);
+        java.nio.file.Path server = bin.resolve("ecphoria-server");
+        java.nio.file.Files.writeString(server, "#!/bin/sh\nenv | grep '^ECPHORIA_CLUSTER__PEER' | sort\n");
+        java.nio.file.Files.setPosixFilePermissions(server, java.nio.file.attribute.PosixFilePermissions.fromString("rwxr-xr-x"));
+        ProcessBuilder builder = new ProcessBuilder("/bin/sh", "-c", EcphoriaEngine.START_SCRIPT).directory(dir.toFile());
+        builder.environment().put("PATH", bin + ":" + System.getenv("PATH"));
+        builder.environment().put("HOSTNAME", "ds-x-0");
+        builder.environment().put("GRAAL_REPLICAS", "2");
+        builder.environment().put("GRAAL_NAME", "ds-x");
+        builder.environment().put("GRAAL_PEERS_DOMAIN", "ds-x-hl.ns.svc");
+        builder.environment().put("GRAAL_HTTP_PORT", "8432");
+        builder.environment().put("GRAAL_RAFT_PORT", "9433");
+        builder.environment().put("GRAAL_HTTP_SCHEME", "https");
+        Process p = builder.redirectErrorStream(true).start();
+        String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertThat(p.waitFor()).as(out).isZero();
+        assertThat(out).contains("ECPHORIA_CLUSTER__PEER_HTTP=1@https://ds-x-0.ds-x-hl.ns.svc:8432,2@https://ds-x-1.ds-x-hl.ns.svc:8432")
+                .contains("ECPHORIA_CLUSTER__PEERS=1@http://ds-x-0.ds-x-hl.ns.svc:9433,2@http://ds-x-1.ds-x-hl.ns.svc:9433");
+    }
+
+    @Test
+    @DisplayName("inspect en https : le certificat du magasin est épinglé (un serveur de certificat étranger est refusé) ; la clé de lecture voyage")
+    void inspectOverPinnedHttps() throws Exception {
+        try (FakeEngineServer server = new FakeEngineServer(r -> r.path().equals("/health")
+                ? new FakeEngineServer.Reply(200, "{\"status\":\"ok\"}")
+                : new FakeEngineServer.Reply(200, "{\"documents\":2,\"sections\":9,\"restricted\":1}"))) {
+            DataStoreInspection inspection = EcphoriaEngine.inspection("https", "localhost", server.port(), "CleDeLecture", server.pem());
+            assertThat(inspection.getObjects()).extracting(o -> o.getName()).containsExactly("node", "documents");
+            assertThat(inspection.getObjects().get(1).getProperties()).containsEntry("documents", 2).containsEntry("sections", 9);
+            assertThat(server.requests).extracting(r -> r.authorization()).containsExactly(null, "Bearer CleDeLecture");
+            String other = SelfSignedCertificate.generate(List.of("localhost"), java.time.Instant.now(), false).certificatePem();
+            assertThatThrownBy(() -> EcphoriaEngine.inspection("https", "localhost", server.port(), "k", other)).isInstanceOf(IOException.class);
+        }
+    }
 }

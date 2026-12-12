@@ -639,11 +639,14 @@ graal:
     # supplémentaire 0 (l'image officielle ne se lit que par lui), authentification et TLS, REST v2 sur 19560.
     milvus:
       image: ${GRAAL_DATASTORE_MILVUS_IMAGE:}
-    # 2026-12-12 : Ecphoria (famille search), un binaire, REST en HTTP clair sur 8432 (le moteur ne sert pas TLS), groupe
-    # Raft au-delà d'une réplique. Image VIDE : le moteur reste indisponible (501 datastore.ecphoria) jusqu'à ce que
-    # l'exploitant épingle une version qui porte l'API documentaire.
+    # 2026-12-12 : Ecphoria (famille search), un binaire, REST sur 8432, groupe Raft au-delà d'une réplique. Image VIDE : le
+    # moteur reste indisponible (501 datastore.ecphoria) jusqu'à ce que l'exploitant épingle une version qui porte l'API
+    # documentaire. `tls` (ADR 0126) : faux par défaut = REST en HTTP clair ; vrai = le StatefulSet des magasins créés
+    # ENSUITE monte le certificat du magasin et pose ECPHORIA_GATEWAY__TLS__CERT_PATH / _KEY_PATH (il faut une image
+    # d'Ecphoria qui sert ce TLS : non prouvé ici).
     ecphoria:
       image: ${GRAAL_DATASTORE_ECPHORIA_IMAGE:}
+      tls: ${GRAAL_DATASTORE_ECPHORIA_TLS:false}
   # Lot KG1 (2026-11-08) — le KDC Kerberos GÉRÉ d'un locataire (runtime-images/kdc). Vide = 501 feature_disabled:
   # kerberos.kdc (création, principaux, connexions kerberos_managed).
   kerberos:

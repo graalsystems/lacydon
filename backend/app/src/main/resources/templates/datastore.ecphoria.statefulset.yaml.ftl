@@ -10,8 +10,10 @@
 <#-- Un magasin GÉRÉ Ecphoria (ADR 0120 ; EcphoriaEngine, KubernetesDataStoreSchedulerAdapter) : UN StatefulSet de
      `replicas` nœuds dans le namespace de l'infrastructure FIABLE et privée du locataire (jamais graal-run, jamais le
      namespace de la plateforme), image `ecphoria` fournie par l'exploitant (aucune image par défaut dans le code), uid 1000.
-     - REST + MCP sur ${httpPort?c} en HTTP CLAIR : le serveur Ecphoria ne sait pas servir TLS sur son REST. La NetworkPolicy
-       du magasin et les clés d'API sont la frontière (voir EcphoriaEngine) ;
+     - REST + MCP sur ${httpPort?c} en HTTP CLAIR par défaut (`tls` faux : la NetworkPolicy du magasin et les clés d'API sont
+       la frontière) ; `tls` vrai (réglage d'exploitant graal.datastore.ecphoria.tls) : le certificat AUTO-SIGNÉ du magasin
+       (Secret `${tlsSecretName}`) est monté sous `${tlsPath}`, ECPHORIA_GATEWAY__TLS__CERT_PATH et _KEY_PATH le désignent,
+       les sondes passent en HTTPS. Rendu de gabarit seulement : voir EcphoriaEngine ;
      - `podManagementPolicy: Parallel` : un groupe Raft démarre tous ses nœuds ensemble, le plus petit identifiant fonde le
        groupe, les autres sont tirés dedans par le chef ;
      - groupe Raft seulement au-delà d'une réplique (`clusterSize` > 1) : le script de EcphoriaEngine bâtit la liste des
@@ -76,6 +78,18 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 1Gi
+<#if tls!false>
+        <#-- 288 = 0440 ; le kubelet rend les fichiers root:fsGroup, lisibles par le moteur (uid 1000, groupe 1000). -->
+        - name: tls
+          secret:
+            secretName: ${tlsSecretName}
+            defaultMode: 288
+            items:
+              - key: tls.crt
+                path: tls.crt
+              - key: tls.key
+                path: tls.key
+</#if>
       containers:
         - name: ecphoria
           image: ${image}
@@ -98,6 +112,14 @@ spec:
               value: "${httpPort?c}"
             - name: GRAAL_RAFT_PORT
               value: "${raftPort?c}"
+<#if tls!false>
+            - name: GRAAL_HTTP_SCHEME
+              value: "https"
+            - name: ECPHORIA_GATEWAY__TLS__CERT_PATH
+              value: "${tlsPath}/tls.crt"
+            - name: ECPHORIA_GATEWAY__TLS__KEY_PATH
+              value: "${tlsPath}/tls.key"
+</#if>
             - name: ECPHORIA_STORAGE__DATA_DIR
               value: "/data"
             - name: ECPHORIA_MEMORY__EPISODIC__DB_PATH
@@ -145,7 +167,7 @@ spec:
             httpGet:
               path: /ready
               port: ${httpPort?c}
-              scheme: HTTP
+              scheme: <#if tls!false>HTTPS<#else>HTTP</#if>
             initialDelaySeconds: 5
             periodSeconds: 5
             failureThreshold: 24
@@ -153,7 +175,7 @@ spec:
             httpGet:
               path: /health
               port: ${httpPort?c}
-              scheme: HTTP
+              scheme: <#if tls!false>HTTPS<#else>HTTP</#if>
             initialDelaySeconds: 30
             periodSeconds: 15
             failureThreshold: 6
@@ -169,6 +191,11 @@ spec:
               mountPath: /data
             - name: tmp
               mountPath: /tmp
+<#if tls!false>
+            - name: tls
+              mountPath: ${tlsPath}
+              readOnly: true
+</#if>
   volumeClaimTemplates:
     - metadata:
         name: data

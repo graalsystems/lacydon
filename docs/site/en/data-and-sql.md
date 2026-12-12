@@ -98,12 +98,43 @@ rows follow. The full walkthrough, from a CSV file to the query, is in the guide
 ## Managed stores: graph, vectors, search
 
 Next to the lakehouse, the platform deploys **managed non-SQL stores**, attached to a project:
-**Neo4j** (graph), **Qdrant** and **Milvus** (vectors), **OpenSearch** (search). A store is created on
+**Neo4j** (graph), **Qdrant** and **Milvus** (vectors), **OpenSearch** and **Ecphoria** (search). A store is created on
 an infrastructure private to the tenant, with a replication bounded by the policy the platform
 administrator sets; the project receives a **managed connection**, with no secret to copy, and
 low-code jobs read and write there. A store stops and restarts on its volumes, and is also driven by
 the MCP tools `list_datastores`, `create_datastore`, `scale_datastore`, `start_datastore` and
 `stop_datastore`.
+
+### Ecphoria: a document memory with hybrid search
+
+**Ecphoria** is a document index (lexical and vector search) in which every read is filtered by the document's permissions. An
+external client, which queries on behalf of its users, reads with a `service`-role key. The engine is created like the others,
+with these **options**:
+
+| Option | Purpose | After creation |
+|---|---|---|
+| `embedding` (`provider`: `none`, `ollama`, `openai_compatible` or `local`; `model`, `dimension`, `url`) | who computes the vectors; `none`: lexical search only | **fixed** |
+| `lexical_profile` (`default` or `multilingual`) | how terms are split | **fixed** |
+| `client_keys` (`name`, `role`, `sha256`) | your clients' API keys, **declared by fingerprint** | editable (PATCH) |
+| `external_clients` (`namespace`, `pod_labels`) | pods of another namespace admitted by the store's NetworkPolicy; pod labels are mandatory | editable (PATCH) |
+
+The client draws its own key and declares only its fingerprint (`printf %s "$KEY" | sha256sum`): **the platform never holds an
+external client's secret**. Accepted roles: `reader`, `writer`, `service`, `admin`. Changing `embedding` or `lexical_profile`
+would make the index inconsistent: the platform answers 400 `DATASTORE_OPTIONS_IMMUTABLE`; create another store and re-import.
+A PATCH of keys or clients restarts the pods once, only if the keys change. Replication: up to 5 replicas according to the policy (2 is
+refused: no quorum), with no scale-up after creation.
+
+**Binding to a job.** A connection of type `ecphoria`, created with the store, binds to a job of the same project
+(`connection_bindings`). The binding's **role** is the access mode: `source` hands out the read-only key (the job identity needs
+`/datastore/read`), `destination` the write key (`/datastore/edit`); the admin key is never handed out. The run receives
+`<PREFIX>_BASE_URL`, `<PREFIX>_TENANT` (`default`), `<PREFIX>_API_KEY` and, only when the address is https,
+`<PREFIX>_SSLROOTCERT`.
+
+**Good to know.** The engine stays **unavailable** (creation refused with 501, `available: false` in the engine list) until the
+operator has set its image. The store's address is plain **http** by default, protected by the NetworkPolicy and the keys; the
+operator can enable TLS, which is proven by template rendering only so far. The store has not run on a cluster. The pipeline
+that feeds it from Confluence and SharePoint is described in the guide
+[A document corpus in an Ecphoria store](/en/docs/data-platform/guides/document-corpus).
 
 ## Lineage
 
@@ -115,6 +146,7 @@ page also presents AI-generated dataset documentation.
 
 - [Ingest a CSV and query it in SQL](/en/docs/data-platform/guides/csv-to-sql) — the step-by-step guide
 - [A Spark or PySpark job](/en/docs/data-platform/guides/spark-job)
+- [A document corpus in an Ecphoria store](/en/docs/data-platform/guides/document-corpus)
 - [Capabilities overview](/en/docs/data-platform/scope)
 - [Jobs and workflows](/en/docs/data-platform/jobs-and-workflows)
 - [Machine learning](/en/docs/data-platform/ml)

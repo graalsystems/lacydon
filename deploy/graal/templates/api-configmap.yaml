@@ -708,13 +708,17 @@ data:
   {{- end }}
   {{- end }}
   {{- /* Images des MAGASINS gérés (ADR 0120) : vides, non émises, le moteur répond 501 datastore.<engine>. */}}
-  {{- $variables := dict "qdrant" "QDRANT" "opensearch" "OPENSEARCH" "neo4j" "NEO4J" "neo4jEnterprise" "NEO4J_ENTERPRISE" "milvus" "MILVUS" }}
+  {{- $variables := dict "qdrant" "QDRANT" "opensearch" "OPENSEARCH" "neo4j" "NEO4J" "neo4jEnterprise" "NEO4J_ENTERPRISE" "milvus" "MILVUS" "ecphoria" "ECPHORIA" }}
   {{- range $moteur, $image := .Values.api.datastoreImages }}
   {{- if $image }}
   {{- $nom := get $variables $moteur }}
-  {{- if not $nom }}{{ fail (printf "graal: api.datastoreImages.%s inconnu (attendus : qdrant, opensearch, neo4j, neo4jEnterprise, milvus)" $moteur) }}{{ end }}
+  {{- if not $nom }}{{ fail (printf "graal: api.datastoreImages.%s inconnu (attendus : qdrant, opensearch, neo4j, neo4jEnterprise, milvus, ecphoria)" $moteur) }}{{ end }}
   GRAAL_DATASTORE_{{ $nom }}_IMAGE: {{ include "graal.registry" (dict "ctx" $ "ref" $image) | quote }}
   {{- end }}
+  {{- end }}
+  {{- /* Ecphoria, REST en TLS (ADR 0126) : émis SEULEMENT activé ; absent, graal-api garde faux (HTTP clair). */}}
+  {{- if and .Values.api.datastoreEcphoria .Values.api.datastoreEcphoria.tls }}
+  GRAAL_DATASTORE_ECPHORIA_TLS: "true"
   {{- end }}
   {{- /* Trino DÉDIÉ d'un locataire (ADR 0100, lot 2) : `api.managedTrinoImage`, sinon l'image du Trino du chart. */}}
   {{- if .Values.api.managedTrinoImage }}
