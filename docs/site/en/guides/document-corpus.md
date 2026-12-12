@@ -159,7 +159,8 @@ stage's summary. For permissions, watch `acl_empty` (documents nobody sees) and 
   (`runtime-images/README.md`). Left to CI: the build, the checks of the user, tini, the read-only root filesystem and the
   cut network, Tesseract `fra`+`eng`, and the Debian packages.
 - **The Ecphoria store has never run on a cluster**; the binding of a job to that store is proven by template rendering only.
-  Its address is plain http by default; the optional TLS is proven by rendering only.
+  Its address is plain http by default; the optional TLS is proven by rendering and by three nodes run outside a
+  cluster.
 - **Scale benchmarks are synthetic**: no real volume has been processed.
 - **Scope**: Confluence Cloud only; Confluence attachments are out of scope; OCR only knows `fra+eng`.
 - SharePoint deletions are seen by `acl_refresh` in every mode (in `auto` and `never` through the library delta, without

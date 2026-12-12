@@ -165,7 +165,8 @@ Les manifestes font foi ; les tables Parquet les reflètent (`CORPUS_TABLES=0` l
   (`runtime-images/README.md`). Restent à la CI : la construction, le contrôle de l'utilisateur, de tini, du rootfs en
   lecture seule et du réseau coupé, Tesseract `fra`+`eng` et les paquets Debian.
 - **Le magasin Ecphoria n'a jamais tourné sur un cluster** ; la liaison d'un job à ce magasin n'est éprouvée que par
-  rendu de gabarits. Son adresse est en http clair par défaut ; le TLS optionnel n'est prouvé que par rendu.
+  rendu de gabarits. Son adresse est en http clair par défaut ; le TLS optionnel est prouvé par rendu et par trois nœuds lancés hors
+  cluster.
 - **Les bancs d'échelle sont synthétiques** : aucun volume réel n'a été traité.
 - **Périmètre** : Confluence Cloud seulement ; pièces jointes Confluence hors périmètre ; l'OCR ne connaît que `fra+eng`.
 - Les suppressions SharePoint sont vues par `acl_refresh` dans tous les modes (en `auto` et `never` par le delta de la

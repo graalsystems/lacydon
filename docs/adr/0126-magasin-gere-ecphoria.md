@@ -95,11 +95,25 @@ magasins créés **ensuite** : le StatefulSet monte le certificat auto-signé du
 pour tous les moteurs et que graal-api épingle), pose les deux variables, les sondes passent en `https`, l'adresse enregistrée
 du magasin devient `https://`, l'inspection épingle ce certificat et une liaison de job reçoit `<P>_SSLROOTCERT`. C'est le
 même patron que Qdrant, OpenSearch, Neo4j et Milvus. Un magasin déjà créé garde son adresse (le StatefulSet n'est pas rendu
-de nouveau) ; en cluster, l'adresse REST des pairs passe en https, sans que rien ne prouve que le transfert d'écriture vers
-le chef fasse confiance à ce certificat auto-signé.
+de nouveau) ; en cluster, l'adresse REST des pairs passe en https. Le trafic Raft entre pairs (port 9433) reste en clair,
+dans le périmètre de la NetworkPolicy.
 
-**La position activée n'a été prouvée que par rendu de gabarit** (et l'inspection contre un faux serveur https au certificat
-épinglé) : aucune image d'Ecphoria servant ce TLS n'a tourné ici.
+Le certificat couvre les pairs : ses noms DNS portent `*.<service sans tête>.<espace de noms>.svc` (et la forme
+`.svc.cluster.local`), et les pairs se désignent par `<magasin>-<n>.<service sans tête>.<espace de noms>.svc`
+(`KubernetesDataStoreSchedulerAdapter.dnsNames`, `EcphoriaEngine.START_SCRIPT`). Ecphoria fait confiance au certificat qu'il
+sert lui-même quand aucune autorité n'est donnée pour ses pairs : un suiveur vérifie donc le chef sur ce certificat
+auto-signé, sans réglage de plus.
+
+**La position activée est prouvée par rendu de gabarit, par l'inspection contre un faux serveur https au certificat épinglé,
+et, le 2026-12-12, par trois processus du moteur lancés hors cluster** avec l'environnement et le script de démarrage du
+gabarit, sur un certificat produit par la classe `SelfSignedCertificate` de la plateforme : les trois nœuds prêts en https
+et vérifiés par leur nom de pod ; le http clair refusé ; une écriture par un suiveur transmise au chef en https ; sur chaque
+nœud, la lecture sous principaux (un document restreint lu par son groupe, pas par un autre, un document à l'audience vide
+lu par personne) ; l'arrêt du chef, un nouveau chef en 5 s, l'écriture et le changement de permission à deux nœuds puis le
+rattrapage du nœud relancé ; l'arrêt et le redémarrage des trois avec leurs index relus (36 contrôles sur 36). Écarts de cet
+essai avec un vrai déploiement : pas de Kubernetes (ni sondes, ni NetworkPolicy, ni volumes), une adresse d'écoute par
+nœud sur la boucle locale, les noms de pods résolus par un fichier d'hôtes, le binaire d'Ecphoria construit depuis ses
+sources et non l'image épinglée.
 
 ## Limites assumées
 
@@ -117,10 +131,12 @@ le chef fasse confiance à ce certificat auto-signé.
 4. **Sortie réseau vers le fournisseur de vecteurs ouverte par port, sans restriction de destination** (revue du lot L1) : une
    NetworkPolicy ne sait pas désigner un Service par son nom. Un magasin dont `embedding.url` est réseau peut donc joindre
    n'importe quelle destination sur ce port.
-5. **HTTP clair par défaut** (§5) ; le TLS activé n'est prouvé que par rendu.
+5. **HTTP clair par défaut** (§5) ; le TLS activé est prouvé par rendu et par trois processus hors cluster, pas sur un
+   cluster ni avec l'image épinglée.
 6. **Rien n'a tourné sur un cluster.** Preuves : tests de rendu des gabarits, serveur Kubernetes simulé, console sur mocks,
-   serveur MCP sur faux serveur. Non lancés faute de Docker : `OpenApiContractCoverageTest`, `ConnectionBindingsContextTest`,
-   `UpdateBindingsTest` et les tests k3d.
+   serveur MCP sur faux serveur. `OpenApiContractCoverageTest`, `ConnectionBindingsContextTest` et `UpdateBindingsTest`,
+   d'abord non lancés faute de Docker, ont été joués le 2026-12-12 sur un PostgreSQL local (`GRAAL_TEST_POSTGRES_URL`) :
+   8 tests sur 8. Les tests k3d restent non lancés.
 
 Limite de plus : un magasin créé avant l'annotation `keys-checksum` ne la porte pas ; son premier PATCH qui ne change pas les
 clés ne l'ajoute pas.
@@ -143,5 +159,5 @@ clés ne l'ajoute pas.
 ## Non vérifié
 
 Tout ce qui demande un cluster ou une image : création effective, redémarrage par annotation, NetworkPolicy appliquée par le
-CNI, run de job liant le magasin, TLS activé avec une vraie image, comportement d'Ecphoria sur une entrée de rôle inconnu
+CNI, run de job liant le magasin, TLS activé avec l'image épinglée (§5 dit ce qui a tourné hors cluster), comportement d'Ecphoria sur une entrée de rôle inconnu
 (décrit par le code d'Ecphoria, non rejoué).

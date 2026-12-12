@@ -132,8 +132,8 @@ refused: no quorum), with no scale-up after creation.
 
 **Good to know.** The engine stays **unavailable** (creation refused with 501, `available: false` in the engine list) until the
 operator has set its image. The store's address is plain **http** by default, protected by the NetworkPolicy and the keys; the
-operator can enable TLS, which is proven by template rendering only so far. The store has not run on a cluster. The pipeline
-that feeds it from Confluence and SharePoint is described in the guide
+operator can enable TLS, proven by template rendering and by three nodes run outside a cluster. The store has not run on
+a cluster. The pipeline that feeds it from Confluence and SharePoint is described in the guide
 [A document corpus in an Ecphoria store](/en/docs/data-platform/guides/document-corpus).
 
 ## Lineage

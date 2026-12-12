@@ -93,15 +93,20 @@ supprimés ou rejetés sont expirés. Les révocations passent **avant** les con
    qu'au passage suivant d'`extract`.
 4. **Liens de partage non nominatifs ignorés et comptés** (§3), jamais convertis en droit.
 5. **OCR `fra+eng` seulement** (`CORPUS_OCR_LANGUAGES`).
-6. **Licences des 81 paquets du verrou non auditées** ; MarkItDown (MIT), tesseract (Apache-2.0), pypdfium2 (Apache-2.0/BSD-3)
-   sont les seuls relevés.
+6. **Licences des 81 paquets du verrou relevées, pas auditées** (2026-12-12, `runtime-images/corpus/licences.py`, d'après
+   ce que chaque paquet déclare) : 78 permissives, 2 en copyleft faible (`certifi`, `orjson`, MPL-2.0), 1 à la
+   déclaration ambiguë (`python-dateutil`) ; table dans `runtime-images/README.md`. Un relevé n'est pas une revue juridique.
 7. **Aucun tenant réel appelé.** Confluence, Microsoft Graph et Ecphoria sont **simulés**, d'après la documentation des API
    (`httpx.MockTransport`) ; les formes réelles des permissions, des restrictions, des groupes et du delta sont à vérifier au
    premier essai réel (liste dans `pipelines/corpus/README.md`).
-8. **L'image `runtime-images/corpus` n'a jamais été construite ni testée** (aucun démon Docker là où elle a été écrite) ; son
-   `smoke.sh` n'a jamais tourné. Son Trigger de CI est déclaré dans le dépôt de déploiement et ne s'est jamais déclenché.
+8. **L'image `runtime-images/corpus` n'a jamais été construite** (aucun démon Docker là où elle a été écrite). Son verrou a
+   été installé hors image et les étapes Python de son `smoke.sh` y ont tourné (`smoke-local.sh` : imports, conversion,
+   pipeline de 50 lignes), les licences du verrou sont relevées (`licences.py`) ; la construction, l'utilisateur, le rootfs
+   en lecture seule, le réseau coupé, Tesseract et les paquets Debian restent à la CI, dont le Trigger est déclaré dans le
+   dépôt de déploiement et ne s'est jamais déclenché.
 9. **Le magasin Ecphoria n'a jamais tourné sur un cluster** (ADR 0126) ; la liaison `destination`/`source` d'un job à ce
-   magasin n'est éprouvée que par rendu de gabarits.
+   magasin n'est éprouvée que par rendu de gabarits. Le pipeline a chargé un moteur Ecphoria réel hors cluster (un
+   processus, sources simulées).
 10. **Les bancs d'échelle sont synthétiques** : aucun volume réel n'a été traité.
 11. Le verrou de conteneur est au mieux (fichier d'état, durée de vie 3 h), pas un verrou distribué.
 
