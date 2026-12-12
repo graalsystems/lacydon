@@ -5,6 +5,8 @@
 # Usage : runtime-images/corpus/smoke.sh [image]     (défaut : graal-rt-test/corpus:1.0.0)
 set -euo pipefail
 IMG=${1:-graal-rt-test/corpus:1.0.0}
+# Le code Python des étapes est dans smoke_*.py (partagé avec smoke-local.sh), lu sur l'entrée standard.
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 PSA=(--cap-drop=ALL --security-opt=no-new-privileges)
 RUN=(docker run --rm -i "${PSA[@]}" --network none)
@@ -27,24 +29,11 @@ step "tini en PID 1, curl et git présents"
 ok "PID 1 = tini"
 
 step "bibliothèques du pipeline"
-"${RUN[@]}" "$IMG" python -c 'import dlt, httpx, pyarrow, fsspec, s3fs, markitdown, pypdfium2, mammoth, pptx, openpyxl, pandas' \
-  || die "imports"
+"${RUN[@]}" "$IMG" python - < "$HERE/smoke_imports.py" || die "imports"
 ok "imports"
 
 step "conversion réelle (html, docx) en rootfs lecture seule, sans réseau"
-out=$("${RO[@]}" "$IMG" python - <<'PY'
-import io
-from markitdown import StreamInfo
-from markitdown.converters import HtmlConverter
-
-html = b"<html><body><h1>Titre</h1><p>Un paragraphe de test.</p></body></html>"
-res = HtmlConverter().convert(
-    io.BytesIO(html), StreamInfo(extension=".html", mimetype="text/html")
-)
-assert "# Titre" in res.markdown, res.markdown
-print("convert ok")
-PY
-) || die "conversion"
+out=$("${RO[@]}" "$IMG" python - < "$HERE/smoke_convert.py") || die "conversion"
 echo "$out" | grep -q '^convert ok$' || die "sortie : $out"
 ok "html converti"
 
@@ -55,24 +44,7 @@ echo "$langs" | grep -qx eng || die "langue eng absente"
 ok "tesseract + fra + eng"
 
 step "pipeline dlt réel vers un système de fichiers local (Parquet), rootfs en lecture seule"
-out=$("${RO[@]}" "$IMG" python - <<'PY'
-import dlt
-from dlt.destinations import filesystem
-
-@dlt.resource(name="docs", write_disposition="append")
-def docs():
-    yield from ({"id": i, "path": f"p/{i}"} for i in range(50))
-
-pipe = dlt.pipeline(
-    pipeline_name="smoke",
-    destination=filesystem(bucket_url="file:///tmp/out"),
-    dataset_name="corpus",
-)
-info = pipe.run(docs(), loader_file_format="parquet")
-assert not info.has_failed_jobs
-print("rows", pipe.last_trace.last_normalize_info.row_counts.get("docs"))
-PY
-) || die "pipeline dlt"
+out=$("${RO[@]}" "$IMG" python - < "$HERE/smoke_pipeline.py") || die "pipeline dlt"
 echo "$out" | grep -q '^rows 50$' || die "lignes chargées : $out"
 ok "50 lignes chargées en Parquet"
 

@@ -159,8 +159,11 @@ Les manifestes font foi ; les tables Parquet les reflètent (`CORPUS_TABLES=0` l
 - **Aucun tenant réel** : Confluence Cloud, Microsoft Graph et Ecphoria sont simulés d'après la documentation des API. Les
   formes réelles des permissions, des restrictions, des groupes, du delta SharePoint (`eTag`, facette `shared`) et des
   courriels masqués sont à vérifier au premier essai (liste dans `pipelines/corpus/README.md`).
-- **L'image du pipeline n'a jamais été construite ni testée** (aucun démon Docker là où elle a été écrite) ; ses 81 paquets
-  verrouillés n'ont pas fait l'objet d'un audit de licences.
+- **L'image du pipeline n'a jamais été construite ni testée** (aucun démon Docker là où elle a été écrite). Hors image, le
+  verrou de ses 81 paquets s'installe avec ses empreintes, `pip check` passe, les imports, la conversion HTML, un pipeline dlt
+  vers Parquet et la suite du pipeline passent sur les versions du verrou, et les licences déclarées ont été relevées
+  (`runtime-images/README.md`). Restent à la CI : la construction, le contrôle de l'utilisateur, de tini, du rootfs en
+  lecture seule et du réseau coupé, Tesseract `fra`+`eng` et les paquets Debian.
 - **Le magasin Ecphoria n'a jamais tourné sur un cluster** ; la liaison d'un job à ce magasin n'est éprouvée que par
   rendu de gabarits. Son adresse est en http clair par défaut ; le TLS optionnel n'est prouvé que par rendu.
 - **Les bancs d'échelle sont synthétiques** : aucun volume réel n'a été traité.

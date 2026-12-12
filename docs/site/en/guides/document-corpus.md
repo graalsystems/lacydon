@@ -153,8 +153,11 @@ stage's summary. For permissions, watch `acl_empty` (documents nobody sees) and 
 - **No real tenant**: Confluence Cloud, Microsoft Graph and Ecphoria are simulated from the APIs' documentation. The real
   shapes of permissions, restrictions, groups, the SharePoint delta (`eTag`, `shared` facet) and hidden emails are to be
   checked on the first real attempt (list in `pipelines/corpus/README.md`).
-- **The pipeline image has never been built or tested** (no Docker daemon where it was written); its 81 locked packages have
-  not had a licence audit.
+- **The pipeline image has never been built or tested** (no Docker daemon where it was written). Outside the image, the
+  lock of its 81 packages installs with its hashes, `pip check` passes, the imports, the HTML conversion, a dlt pipeline to
+  Parquet and the pipeline's test suite pass on the locked versions, and the declared licences have been surveyed
+  (`runtime-images/README.md`). Left to CI: the build, the checks of the user, tini, the read-only root filesystem and the
+  cut network, Tesseract `fra`+`eng`, and the Debian packages.
 - **The Ecphoria store has never run on a cluster**; the binding of a job to that store is proven by template rendering only.
   Its address is plain http by default; the optional TLS is proven by rendering only.
 - **Scale benchmarks are synthetic**: no real volume has been processed.
