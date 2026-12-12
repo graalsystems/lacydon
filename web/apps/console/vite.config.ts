@@ -52,6 +52,7 @@ const liveEnv = (): Plugin => ({
       hostingLabel: 'Poste de développement',
       hostingCountry: 'FR',
       defaultTenant: process.env.GRAAL_DEFAULT_TENANT ?? 'graal-admin',
+      themeUrl: process.env.GRAAL_THEME_URL ?? '',
       // ADR 0089 : le modèle de facturation de la pile visée (graal-api local : self-hosted par défaut).
       billingMode: process.env.GRAAL_BILLING_MODE ?? 'self-hosted',
       mocks: '',

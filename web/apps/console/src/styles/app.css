@@ -1,65 +1,39 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
- * Feuille d'entrée de la console. Aucune couleur ici : tout vient de @graal/tokens.
- * Ordre : Tailwind → animations (tw-animate-css) → variantes shadcn → tokens (remplacent la palette par défaut) → base.
+ * Feuille d'entrée de la console. Aucune couleur ici : tout vient des paquets @graal/*.
+ * Ordre : Tailwind → preset graal (rôles, échelles, variantes et animations shadcn) → noms hérités de
+ * la console (`--color-signal*`) → base → thème `graal-night` (angles droits) et sa direction
+ * « nuit électrique » → feuille des composants @graal/react.
  *
  * DIRECTION « nuit électrique » (2026-10-02, demande de Vincent : « comme pour le site, je veux
- * que l'app ait le style de Temporal ») : la direction du site (web/apps/site/src/styles/global.css)
- * transposée à un outil dense — angles droits, filets teintés violet, bouton principal en dégradé,
- * boutons / onglets / en-têtes de tableau / navigation en Geist Mono, titres en Geist 300. La
- * densité reste celle de la console (13-14 px) : aucune taille marketing n'est reprise.
- *
- * Écart assumé avec le site : il teinte ses filets avec `agent`, qui est dans la console le
- * fuchsia RÉSERVÉ aux agents IA. Ici la teinte vient de `signal`, l'accent indigo-violet unique.
- * Tout est dérivé des tokens par `color-mix()` : les deux modes suivent sans une ligne de plus.
+ * que l'app ait le style de Temporal ») : angles droits, filets teintés violet, bouton principal en
+ * dégradé, boutons / onglets / en-têtes de tableau / navigation en Geist Mono, titres en Geist 300.
+ * Elle vit désormais dans le design system (`@graal/themes/graal-night/direction.css`, partagée avec le
+ * site) ; la teinte vient de `primary` (`--g-night-tint`, par défaut), l'accent indigo-violet unique,
+ * et non de `agent`, le fuchsia RÉSERVÉ aux agents IA. Ne reste ici que ce qui est propre à la console.
  */
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
-@import "@graal/tokens/tokens.css";
-@import "@graal/tokens/base.css";
-
-/*
- * Angles droits partout (boutons, cartes, champs, menus). L'échelle de @graal/tokens est
- * redéfinie pour la console seulement ; `rounded-full` (pastilles, points d'état, interrupteurs)
- * n'est pas concerné.
- */
-@theme {
-  --radius-xs: 0px;
-  --radius-sm: 0px;
-  --radius-md: 0px;
-  --radius-lg: 0px;
-  --radius-xl: 0px;
-  --radius-2xl: 0px;
-  --radius-3xl: 0px;
-  --radius-4xl: 0px;
-  --radius-control: 0px;
-  --radius-card: 0px;
-}
-
-/*
- * Couleurs dérivées. `inline` : la formule est recopiée dans l'utilitaire et se résout là où il
- * s'applique, donc elle suit un `data-mode` imbriqué.
- * - line / line-strong : filets et contours, le gris des bordures tiré vers l'accent ;
- * - panel : une surface à peine teintée.
- */
-@theme inline {
-  --color-line: color-mix(in oklch, var(--color-signal) 26%, var(--color-border));
-  --color-line-strong: color-mix(in oklch, var(--color-signal) 55%, var(--color-border));
-  --color-panel: color-mix(in oklch, var(--color-signal) 4%, var(--color-surface-1));
-}
-
-:root {
-  /* Rayon de base des composants shadcn (calc(var(--radius) - …)) : à zéro lui aussi. */
-  --radius: 0px;
-}
+@import "@graal/tailwind/preset.css";
+@import "@graal/tailwind/compat/lacydon.css";
+@import "@graal/tailwind/base.css";
+@import "@graal/themes/graal-night.css";
+@import "@graal/themes/graal-night/direction.css";
+@import "@graal/react/styles.css";
 
 @layer base {
-  /* Les filets sont violets. La formule, pas var(--color-line) : elle suit un data-mode imbriqué. */
+  /*
+   * Les filets sont violets : le gris des bordures tiré vers la teinte de la direction. La formule,
+   * pas var(--color-line) : elle suit un data-mode imbriqué, et les mêmes trois variables de réglage
+   * que `--color-line` (direction.css).
+   */
   *,
   ::before,
   ::after {
-    border-color: color-mix(in oklch, var(--color-signal) 26%, var(--color-border));
+    border-color: color-mix(
+      in oklch,
+      var(--g-night-tint, var(--g-primary)) var(--g-night-line-mix, 26%),
+      var(--g-border)
+    );
   }
 
   /* Titres : la taille porte la hiérarchie, pas la graisse (page-header.tsx pose font-light). */
@@ -69,174 +43,12 @@
   }
 }
 
-@layer components {
-  /*
-   * Bouton principal : dégradé violet → indigo, comme `.btn-gradient` du site, mais tiré de
-   * `signal` (l'agent fuchsia ne prête qu'une pointe de teinte au départ). Texte blanc
-   * (`signal-foreground`, posé par la variante). Contraste MESURÉ avec src/contrast.ts de
-   * @graal/tokens :
-   *   sombre — repos ≈ 5,1:1 (départ) / 4,9:1 (arrivée), survol ≈ 5,8:1 / 5,6:1 ;
-   *   clair  — repos ≈ 6,4:1 / 6,1:1, survol plus sombre encore.
-   * En sombre les teintes sont mêlées au fond (`--btn-shade` 88 %) : sans cela, le mélange avec
-   * l'agent et l'info, plus clairs que l'indigo, faisait tomber le blanc à 3,9:1.
-   * `background-image` seulement : l'aplat `bg-primary` de la variante reste dessous.
-   */
-  [data-slot="button"][data-variant="default"] {
-    --btn-shade: 88%;
-    background-image: linear-gradient(
-      100deg,
-      color-mix(
-          in oklch,
-          color-mix(in oklch, var(--color-signal) 75%, var(--color-agent)) var(--btn-shade),
-          var(--color-background)
-        )
-        0%,
-      color-mix(
-          in oklch,
-          color-mix(in oklch, var(--color-signal) 65%, var(--color-info)) var(--btn-shade),
-          var(--color-background)
-        )
-        100%
-    );
-  }
-
-  [data-slot="button"][data-variant="default"]:hover {
-    --btn-shade: 80%;
-  }
-
-  /* En clair le fond est blanc : on assombrit vers le texte au survol, jamais vers le fond. */
-  [data-mode="light"] [data-slot="button"][data-variant="default"] {
-    --btn-shade: 100%;
-  }
-
-  [data-mode="light"] [data-slot="button"][data-variant="default"]:hover {
-    background-image: linear-gradient(
-      100deg,
-      color-mix(
-          in oklch,
-          color-mix(in oklch, var(--color-signal) 75%, var(--color-agent)) 88%,
-          var(--color-foreground)
-        )
-        0%,
-      color-mix(
-          in oklch,
-          color-mix(in oklch, var(--color-signal) 65%, var(--color-info)) 88%,
-          var(--color-foreground)
-        )
-        100%
-    );
-  }
-
-  /* Boutons, onglets, bascules : Geist Mono, le registre « console d'opérateur ». */
-  [data-slot="button"],
-  [data-slot="tabs-trigger"],
-  [data-slot="toggle-group-item"],
-  [data-slot="sidebar-menu-button"] {
-    font-family: var(--font-mono);
-  }
-
-  /* En-têtes de tableau et libellés de groupe de la navigation : mono, capitales espacées. */
-  [data-slot="table-head"],
-  [data-slot="sidebar-group-label"] {
-    font-family: var(--font-mono);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-
-  /* Surtitre : Geist Mono, capitales, à l'accent. */
-  .eyebrow {
-    font-family: var(--font-mono);
-    font-size: var(--text-caption);
-    line-height: var(--text-caption--line-height);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--color-signal-text);
-  }
-
-  /*
-   * Liseré « aurore » : filet de 1 px en dégradé indigo → fuchsia → bleu, posé sous la barre
-   * supérieure. Seule trace du héros du site dans le chrome : sobre, il ne gêne pas la lecture.
-   */
-  .rule-aurora {
-    position: relative;
-  }
-
-  .rule-aurora::after {
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: -1px;
-    height: 1px;
-    pointer-events: none;
-    background-image: linear-gradient(
-      90deg,
-      transparent 0%,
-      color-mix(in oklch, var(--color-signal-text) 70%, transparent) 22%,
-      color-mix(in oklch, var(--color-agent) 50%, transparent) 50%,
-      color-mix(in oklch, var(--color-info) 60%, transparent) 78%,
-      transparent 100%
-    );
-  }
-
-  /*
-   * Aurore (page de connexion) : la famille du héros du site — indigo, magenta, turquoise — à
-   * intensité réduite. En clair, 40 % de l'intensité : le texte noir garde son contraste.
-   */
-  .aurora {
-    --aurora-strength: 1;
-    background-color: var(--color-background);
-    background-image:
-      radial-gradient(
-        55% 65% at 92% 4%,
-        color-mix(in oklch, var(--color-ansi-magenta) calc(40% * var(--aurora-strength)), transparent),
-        transparent 72%
-      ),
-      radial-gradient(
-        50% 60% at 4% 96%,
-        color-mix(in oklch, var(--color-ansi-cyan) calc(30% * var(--aurora-strength)), transparent),
-        transparent 72%
-      ),
-      radial-gradient(
-        75% 80% at 55% 22%,
-        color-mix(in oklch, var(--color-signal) calc(34% * var(--aurora-strength)), transparent),
-        transparent 78%
-      );
-  }
-
-  [data-mode="light"] .aurora {
-    --aurora-strength: 0.4;
-  }
-
-  /* Grain : bruit fractal en SVG (aucune couleur : la matrice ne garde que la luminance). */
-  .grain {
-    position: relative;
-    isolation: isolate;
-  }
-
-  .grain::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
-    mix-blend-mode: overlay;
-    opacity: 0.18;
-  }
-
-  /* Carte posée sur l'aurore : ombre portée décalée et nette, à l'accent. */
-  .card-offset {
-    box-shadow: 6px 6px 0 0 color-mix(in oklch, var(--color-signal) 45%, transparent);
-  }
-}
-
 /*
  * Entrée active de la navigation : aplat d'accent léger et filet d'accent, en plus du liseré de
  * 2 px posé par app-sidebar.tsx. HORS calque : la variante shadcn pose `data-active:bg-sidebar-accent`
  * dans le calque des utilitaires, qu'une règle de composant ne battrait pas.
  */
 [data-slot="sidebar-menu-button"][data-active="true"] {
-  background-color: color-mix(in oklch, var(--color-signal) 14%, var(--color-sidebar));
-  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--color-signal) 34%, transparent);
+  background-color: color-mix(in oklch, var(--g-primary) 14%, var(--g-sidebar));
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--g-primary) 34%, transparent);
 }

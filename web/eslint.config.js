@@ -95,9 +95,4 @@ export default tseslint.config(
     files: ['**/*.test.{ts,tsx}', 'apps/*/e2e/**', 'apps/*/*.config.ts'],
     rules: { 'no-restricted-syntax': ['error', ...colorRules] },
   },
-  {
-    // packages/tokens est la SEULE source de couleurs du dépôt (y compris ses tests de contraste).
-    files: ['packages/tokens/**/*.{ts,tsx,js,mjs}'],
-    rules: { 'no-restricted-syntax': 'off' },
-  },
 );

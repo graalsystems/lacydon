@@ -3,14 +3,21 @@
 Un thème Keycloak **de couleurs seulement** : il étend `keycloak.v2` (PatternFly 5, Keycloak 26) et
 ne redéfinit ni gabarit `.ftl` ni classe `kc*`. Direction **« nuit électrique »** (2026-10-02), sombre, la même
 que la page de connexion de la console : aurore granuleuse, angles droits, carte à ombre décalée, bouton
-principal en dégradé indigo en Geist Mono. Les couleurs sont **générées** depuis `web/packages/tokens`
-(`node web/tools/keycloak-theme/gen-colors.mjs` réécrit le bloc `<graal-tokens>` de `graal.css` ;
-`sync-to-chart.sh --check`, donc `deploy/check-charts.sh`, échoue s'il diverge). Le logo affiché,
-`graal-logo-graphite.svg` (wordmark clair, anneaux du sigle en lime), est **généré** par le même
-script depuis `packages/tokens/src/logo-paths.ts`. Geist et Geist Mono (woff2 latins, OFL-1.1) sont **livrées**
-dans `login/resources/fonts/` : aucune police ni script distant (souveraineté : rien ne sort du
-poste pendant la connexion). Remonter les polices : recopier les deux `*-latin-wght-normal.woff2`
-depuis `web/packages/tokens/node_modules/@fontsource-variable/{geist,geist-mono}/files/`.
+principal en dégradé indigo en Geist Mono.
+
+Le thème est **généré** par `graal-outputs keycloak` (`@graal/outputs`, devDependency de `web/package.json`) :
+`node web/tools/keycloak-theme/gen.mjs` le réécrit à partir du thème `graal-night` (`graal.css`, dont le bloc
+`<graal-tokens>`, `theme.properties`, les deux logos, Geist et Geist Mono en woff2 latins OFL-1.1) et y
+recopie les messages `graal/login/messages` (`fr`, `en`), seul fichier à éditer à la main. `gen.mjs --check`
+n'écrit rien et échoue si `graal/` diverge ; `sync-to-chart.sh --check`, donc `deploy/check-charts.sh`, l'appelle.
+Le binaire est celui de `web/node_modules/.bin` (`pnpm -C web install` d'abord) ; `GRAAL_OUTPUTS_BIN` en désigne
+un autre. Les commentaires de `graal.css` et de `theme.properties` sont ceux du gabarit du paquet (en anglais) :
+ne pas les retoucher ici. Geist et Geist Mono sont **livrées** dans `login/resources/fonts/` : aucune police ni
+script distant (souveraineté : rien ne sort du poste pendant la connexion).
+
+Après toute modification : `node web/tools/keycloak-theme/gen.mjs && web/tools/keycloak-theme/sync-to-chart.sh`
+(ce dernier recopie le thème dans le chart et met à jour l'empreinte `graal.systems/theme-sha` de
+`deploy/keycloak/values.yaml`).
 
 | Où                                 | Comment le thème arrive                                                                                                              |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |

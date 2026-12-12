@@ -8,7 +8,7 @@
  * s'ajoutent. Une valeur inconnue (repère `#1a2b3c` de l'ancienne console) se rend en neutre et
  * n'est réécrite que si l'on choisit une autre couleur.
  *
- * Chaque pastille est un TOKEN existant (`packages/tokens`), aucune valeur écrite. Exclus :
+ * Chaque pastille est un TOKEN existant (`@graal/tokens`), aucune valeur écrite. Exclus :
  *   - `agent` (fuchsia), réservé aux agents IA ;
  *   - `chart-4` (orange de dataviz), sous 3:1 sur le bloc Projet en clair (2,75:1) ;
  *   - `chart-2`, un second bleu trop proche d'`info` (et 3,12:1 seulement en clair) ;

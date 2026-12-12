@@ -14,6 +14,7 @@ import { signOut, useSession } from '@/auth/auth-store';
 import { usePlatformAdmin } from '@/auth/use-platform-admin';
 import { runtimeEnv } from '@/lib/env';
 import { useBranding } from '@/features/branding/use-branding';
+import { useDeploymentBrand } from '@/features/branding/use-deployment-brand';
 import {
   projectHref,
   recallProject,
@@ -148,11 +149,16 @@ export function ConsoleShell({
 
   // F9.11 : la marque blanche du locataire (nom, logo, couleur principale) ; sans elle, graal.
   const branding = useBranding(tenantId);
+  // Derrière elle, la marque du thème de déploiement (`GRAAL_THEME_URL`), sinon celle de graal.
+  const deployed = useDeploymentBrand();
 
   return (
     <PermissionsProvider tenantId={tenantId}>
       <AppShell
-        brand={{ name: branding.brandName, logoUrl: branding.logoUrl }}
+        brand={{
+          name: branding.brandName ?? deployed?.brandName,
+          logoUrl: branding.logoUrl ?? deployed?.logoUrl,
+        }}
         crumbs={crumbs}
         tenants={known.length > 0 ? known : [current]}
         tenant={current}

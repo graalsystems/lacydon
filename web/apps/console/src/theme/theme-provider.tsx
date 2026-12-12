@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { applyTheme, DEFAULT_MODE, DEFAULT_THEME, isThemeId, type Mode, type ThemeId } from '@graal/tokens';
-import faviconGraal from '@graal/tokens/logos/favicon-graal.svg?url';
+import faviconGraal from '@graal/brand/logos/favicon-graal.svg?url';
+import { applyTheme } from '@graal/theme/dom';
 import {
   createContext,
   useContext,
@@ -10,6 +10,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
+import { deploymentTheme } from '@/features/branding/deployment-theme';
 import {
   isModePreference,
   resolveMode,
@@ -17,10 +18,11 @@ import {
   systemMode,
   type ModePreference,
 } from './mode-preference';
+import { DEFAULT_MODE, DEFAULT_THEME, isThemeId, type Mode, type ThemeId } from './themes';
 
 const STORAGE_KEY = 'graal.theme';
-/** Un favicon par thème : un seul aujourd'hui (Graphite), l'entrée d'une marque blanche demain. */
-const FAVICONS: Record<ThemeId, string> = { graal: faviconGraal };
+/** Un favicon par thème : un seul aujourd'hui (graal-night), l'entrée d'une marque blanche demain. */
+const FAVICONS: Record<ThemeId, string> = { 'graal-night': faviconGraal };
 
 /** Ce qui est mémorisé : le thème et la PRÉFÉRENCE de mode (`system` compris). */
 type Stored = { theme: ThemeId; mode: ModePreference };
@@ -33,17 +35,24 @@ type ThemeContextValue = ThemeState & {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
+/** Le thème posé sur <html> : celui du déploiement s'il y en a un (`deployment-theme.ts`), sinon le choix mémorisé. */
+const appliedThemeId = (theme: ThemeId): string => deploymentTheme()?.id ?? theme;
+
+/** Le mode quand rien n'est mémorisé : celui du thème de déploiement, sinon DEFAULT_MODE. */
+const defaultMode = (): Mode => deploymentTheme()?.defaultMode ?? DEFAULT_MODE;
+
 function readStored(): Stored {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Record<string, unknown>;
     return {
       // Un identifiant inconnu — `or`, `ultraviolet`, `signal`, les trois directions de J2 retirées
-      // le 2026-09-28 — retombe sur le défaut, sans erreur : il est encore dans des navigateurs.
+      // le 2026-09-28, et `graal`, le thème Graphite remplacé par `graal-night` à l'adoption du design
+      // system — retombe sur le défaut, sans erreur : il est encore dans des navigateurs.
       theme: isThemeId(raw['theme']) ? raw['theme'] : DEFAULT_THEME,
-      mode: isModePreference(raw['mode']) ? raw['mode'] : DEFAULT_MODE,
+      mode: isModePreference(raw['mode']) ? raw['mode'] : defaultMode(),
     };
   } catch {
-    return { theme: DEFAULT_THEME, mode: DEFAULT_MODE };
+    return { theme: DEFAULT_THEME, mode: defaultMode() };
   }
 }
 
@@ -56,6 +65,13 @@ function setFavicon(theme: ThemeId) {
   }
   // Le logo d'une marque (`applyBrandIcon`) prime sur l'icône du thème.
   if (link.hasAttribute('data-brand-icon')) return;
+  // Le favicon d'un thème de déploiement remplace celui de graal-night.
+  const deployed = deploymentTheme()?.favicon;
+  if (deployed) {
+    link.removeAttribute('type');
+    link.href = deployed;
+    return;
+  }
   link.type = 'image/svg+xml';
   link.href = FAVICONS[theme];
 }
@@ -63,18 +79,18 @@ function setFavicon(theme: ThemeId) {
 /**
  * Applique le thème mémorisé (ou DEFAULT_THEME / DEFAULT_MODE) AVANT le premier rendu.
  * Appelé une fois depuis main.tsx : `index.html` ne fige aucun thème, et le thème par défaut
- * reste un seul changement dans `packages/tokens/src/themes.ts`.
+ * reste un seul changement dans `src/theme/themes.ts`.
  */
 export function applyStoredTheme(): ThemeState {
   const stored = readStored();
   const mode = resolveMode(stored.mode);
-  applyTheme(stored.theme, mode);
+  applyTheme(appliedThemeId(stored.theme), mode);
   setFavicon(stored.theme);
   return { theme: stored.theme, mode, preference: stored.mode };
 }
 
 /**
- * Thème (Graphite) × sombre / clair / système, appliqué sur <html data-theme data-mode> et
+ * Thème (graal-night) × sombre / clair / système, appliqué sur <html data-theme data-mode> et
  * persisté (localStorage). La direction visuelle n'est plus un choix de l'utilisateur.
  */
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -83,7 +99,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const mode: Mode = stored.mode === 'system' ? system : stored.mode;
 
   useEffect(() => {
-    applyTheme(stored.theme, mode);
+    applyTheme(appliedThemeId(stored.theme), mode);
     setFavicon(stored.theme);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
@@ -114,4 +130,11 @@ export function useTheme(): ThemeContextValue {
   const ctx = useContext(ThemeContext);
   if (!ctx) throw new Error('useTheme doit être utilisé sous <ThemeProvider>.');
   return ctx;
+}
+
+/** Le mode résolu, sans exiger le ThemeProvider (une coquille rendue seule, un test) : sombre sans lui. */
+// Même exception que `useTheme` : le hook vit avec le contexte qu'il lit.
+// eslint-disable-next-line react-refresh/only-export-components
+export function useThemeMode(): Mode {
+  return useContext(ThemeContext)?.mode ?? DEFAULT_MODE;
 }

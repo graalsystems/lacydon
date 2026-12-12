@@ -1,17 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import { cn } from '@/lib/utils';
-import { Loader2Icon } from 'lucide-react';
-
-function Spinner({ className, ...props }: React.ComponentProps<'svg'>) {
-  return (
-    <Loader2Icon
-      data-slot="spinner"
-      role="status"
-      aria-label="Loading"
-      className={cn('size-4 animate-spin', className)}
-      {...props}
-    />
-  );
-}
-
-export { Spinner };
+// Réexport fin : le composant vit dans le design system (@graal/react), source unique. Les imports
+// de la console (`@/components/ui/spinner`) ne changent pas.
+export * from '@graal/react/spinner';

@@ -1309,6 +1309,20 @@ console:
     # appelle l'endpoint token en fetch). Ne mettre une valeur ici que pour
     # AJOUTER une origine, jamais pour retirer celle de Keycloak.
     cspConnectSrc: ""
+    # Thème de déploiement : l'URL (MÊME origine que la console, CSP oblige) du dossier de
+    # `graal-theme folder` (`theme.resolved.json`, un thème RÉSOLU de @graal/theme, et `theme.css`). Vide = `/theme` quand
+    # `console.theme.configMap` est posé, sinon rien : la console garde son thème d'origine et ne
+    # fait aucune requête. Injecté dans /env.js (GRAAL_THEME_URL), comme les autres valeurs d'`env`.
+    themeUrl: ""
+  # Dossier de thème fourni par l'exploitant, monté en lecture seule sur
+  # /usr/share/nginx/html/theme (donc servi sur `/theme/…`). Vide = aucun volume, aucun changement :
+  # le comportement par défaut est celui d'avant. Le ConfigMap — créé par l'exploitant, jamais par ce
+  # chart (aucun objet hors du lot, règle 3 de CONTRIBUTING) — est le dossier construit par
+  # `graal-theme folder <theme.json> --out <dossier>`, monté tel quel : `theme.resolved.json`, `theme.css` et,
+  # à plat, les fichiers qu'ils citent (logos, favicon, polices ; la console les lit sous `/theme/<fichier>`).
+  # Aucun renommage, aucune option `--asset-base`.
+  theme:
+    configMap: ""
   resources:
     requests: { cpu: 25m, memory: 32Mi }
     limits: { cpu: 200m, memory: 128Mi }
