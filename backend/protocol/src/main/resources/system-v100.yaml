@@ -19713,7 +19713,7 @@ paths:
       tags:
       - datastore
       summary: Update a managed data store
-      description: 'ADR 0120. Requires /datastore/edit on the data store (and /project/edit on a project it is attached to). Name, description, project_id, labels and replication change; engine, infrastructure_id, instance_type, storage_size, storage_class and the edition do not (400 DATASTORE_INVALID). A new replication.replicas is a scale: up in place (the difference passes the resource quotas), down 501 datastore.scale-down until it is proven per engine. replication.copies is the default replication factor of new collections or indexes.'
+      description: 'ADR 0120. Requires /datastore/edit on the data store (and /project/edit on a project it is attached to). Name, description, project_id, labels and replication change; engine, infrastructure_id, instance_type, storage_size, storage_class and the edition do not (400 DATASTORE_INVALID). A new replication.replicas is a scale: up in place (the difference passes the resource quotas), down 501 datastore.scale-down until it is proven per engine. replication.copies is the default replication factor of new collections or indexes. Ecphoria: options.client_keys and options.external_clients change (the keys Secret and the NetworkPolicy of the store are re-rendered and its pods restart, once; an identical patch restarts nothing); options.embedding and options.lexical_profile do not (400 DATASTORE_OPTIONS_IMMUTABLE, the vector index depends on them).'
       operationId: updateDataStore
       parameters:
       - in: header
@@ -21547,7 +21547,8 @@ components:
             Data connections of the project bound to this job (ADR 0109): each run receives the
             elements of the connection as environment variables <prefix><sep><SUFFIX> of its main
             container, secret values from the run Secret only, and only if the identity of the
-            job may read them. See merged.yaml for the full list of variables.
+            job may read them (an ecphoria data store: BASE_URL, API_KEY, TENANT and, over https,
+            SSLROOTCERT). See merged.yaml for the full list of variables.
         instance_type:
           type: string
         gpu:
@@ -24606,6 +24607,11 @@ components:
           enum:
           - source
           - destination
+          description: >-
+            Also the access mode: a destination writes (an s3 bucket needs /bucket/edit for the identity of the
+            job; an ecphoria data store gets its write key and needs /datastore/edit), a source only reads (the
+            read-only key of an ecphoria data store, /datastore/read). The administration key of a data store
+            is never bound to a job.
         prefix:
           type: string
           pattern: "^[A-Z][A-Z0-9_]{0,47}$"

@@ -754,6 +754,34 @@ class DataStoreManagerTest {
     }
 
     @Test
+    @DisplayName("ecphoria : la liaison d'un run reçoit la clé de LECTURE sous /datastore/read, celle d'ÉCRITURE sous /datastore/edit ; la clé d'ADMINISTRATION n'est jamais ouverte")
+    void ecphoriaRunAccountNeverOpensTheAdminKey() {
+        DataStoreManager m = withEngines(new EcphoriaEngine(ECPHORIA_IMAGE));
+        DataStore d = runnable("ecphoria", null);
+        d.setAdminSecretId("admin-1");
+        d.setEndpoints(new java.util.ArrayList<>(List.of(
+                new graal.systems.system.DataStoreEndpoint("rest", "http", "ds-x.ns.svc", 8432, "http://ds-x.ns.svc:8432"))));
+        Secret admin = new Secret();
+        admin.setData(Base64.getEncoder().encodeToString("cleAdminFactice".getBytes()));
+        Mockito.when(this.secrets.internalOpenHeldSecret(any(), eq("admin-1"))).thenReturn(Mono.just(admin));
+        identityMay(CommonActions.DATASTORE_READ, true);
+        identityMay(CommonActions.DATASTORE_EDIT, false);
+        StepVerifier.create(m.internalRunAccount(this.tenant, "ds-1", "identite", false))
+                .assertNext(a -> {
+                    assertThat(a.engine()).isEqualTo("ecphoria");
+                    assertThat(a.baseUrl()).isEqualTo("http://ds-x.ns.svc:8432");
+                    assertThat(a.password()).isEqualTo("motLectureFactice");
+                })
+                .verifyComplete();
+        refused(m.internalRunAccount(this.tenant, "ds-1", "identite", true), "JOB_INVALID", "/datastore/edit");
+        identityMay(CommonActions.DATASTORE_EDIT, true);
+        StepVerifier.create(m.internalRunAccount(this.tenant, "ds-1", "identite", true))
+                .assertNext(a -> assertThat(a.password()).isEqualTo("motEcritureFactice"))
+                .verifyComplete();
+        Mockito.verify(this.secrets, Mockito.never()).internalOpenHeldSecret(any(), eq("admin-1"));
+    }
+
+    @Test
     @DisplayName("Neo4j Community, un seul compte : une liaison de LECTURE exige aussi /datastore/edit (ADR 0120 §5) ; adresse HTTPS (Query API)")
     void neo4jCommunityReadNeedsEdit() {
         DataStoreManager m = withEngines(new graal.systems.system.scheduler.k8s.Neo4jEngine(
@@ -864,6 +892,139 @@ class DataStoreManagerTest {
         d.setName("connaissance");
         d.setOptions(options);
         return d;
+    }
+
+    /** Un magasin Ecphoria déployé, avec ses trois secrets tenus et ses options à la création. */
+    private DataStore storedEcphoria(EcphoriaDataStoreOptions options) {
+        options.validate();
+        DataStore d = ecphoria(1, options);
+        d.setId("ds-1");
+        d.setLabels(Map.of("graal.systems/project", "projet-1"));
+        d.setReadSecretId("read-1");
+        d.setWriteSecretId("held-1");
+        d.setAdminSecretId("admin-1");
+        for (String id : List.of("read-1", "held-1", "admin-1")) {
+            Secret key = new Secret();
+            key.setData(Base64.getEncoder().encodeToString(("cle-" + id).getBytes()));
+            Mockito.when(this.secrets.internalOpenHeldSecret(any(), eq(id))).thenReturn(Mono.just(key));
+        }
+        Mockito.when(this.scheduler.updateAccess(any(), any(), any())).thenReturn(Mono.empty());
+        return d;
+    }
+
+    private static DataStore nextOf(DataStore current, EcphoriaDataStoreOptions options) {
+        DataStore next = new DataStore();
+        org.springframework.beans.BeanUtils.copyProperties(current, next);
+        next.setOptions(options);
+        return next;
+    }
+
+    private static EcphoriaDataStoreOptions ecphoriaOptions(List<EcphoriaDataStoreOptions.ClientKey> keys,
+                                                           List<EcphoriaDataStoreOptions.ExternalClient> clients) {
+        EcphoriaDataStoreOptions o = new EcphoriaDataStoreOptions();
+        o.setClientKeys(keys);
+        o.setExternalClients(clients);
+        return o;
+    }
+
+    @Test
+    @DisplayName("ecphoria, PATCH des clés et des clients (ADR 0126) : ajout puis retrait d'une clé, ajout d'un client externe — le cluster re-rend avec les trois clés relues du coffre, puis la ligne porte les nouvelles options")
+    void ecphoriaKeysAndClientsAreUpdatable() {
+        DataStore current = storedEcphoria(ecphoriaOptions(List.of(EcphoriaDataStoreOptionsTest.key("client", "service", EcphoriaDataStoreOptionsTest.SHA)), null));
+        EcphoriaDataStoreOptions added = ecphoriaOptions(List.of(EcphoriaDataStoreOptionsTest.key("client", "service", EcphoriaDataStoreOptionsTest.SHA),
+                EcphoriaDataStoreOptionsTest.key("backfill", "Writer", "b".repeat(64))),
+                List.of(EcphoriaDataStoreOptionsTest.external("client", Map.of("app", "client-api"))));
+        StepVerifier.create(asUser(this.manager.updateDataStore(this.tenant, current, nextOf(current, added))))
+                .assertNext(d -> {
+                    EcphoriaDataStoreOptions o = (EcphoriaDataStoreOptions) d.getOptions();
+                    assertThat(o.getClientKeys()).extracting(EcphoriaDataStoreOptions.ClientKey::getName).containsExactly("client", "backfill");
+                    assertThat(o.getClientKeys().get(1).getRole()).as("normalisé").isEqualTo("writer");
+                    assertThat(o.getExternalClients()).singleElement().satisfies(c -> assertThat(c.getNamespace()).isEqualTo("client"));
+                })
+                .verifyComplete();
+        org.mockito.ArgumentCaptor<DataStore> updated = org.mockito.ArgumentCaptor.forClass(DataStore.class);
+        org.mockito.ArgumentCaptor<graal.systems.system.DataStoreCredentials> keys = org.mockito.ArgumentCaptor.forClass(graal.systems.system.DataStoreCredentials.class);
+        InOrder order = Mockito.inOrder(this.scheduler, this.repository);
+        order.verify(this.scheduler).updateAccess(any(), updated.capture(), keys.capture());
+        order.verify(this.repository).updateDataStore(any(), any());
+        assertThat(((EcphoriaDataStoreOptions) updated.getValue().getOptions()).getClientKeys()).hasSize(2);
+        assertThat(keys.getValue().read()).isEqualTo("cle-read-1");
+        assertThat(keys.getValue().write()).isEqualTo("cle-held-1");
+        assertThat(keys.getValue().admin()).isEqualTo("cle-admin-1");
+
+        // Retrait de la clé « backfill » et du client externe.
+        DataStore afterAdd = storedEcphoria(added);
+        EcphoriaDataStoreOptions removed = ecphoriaOptions(List.of(EcphoriaDataStoreOptionsTest.key("client", "service", EcphoriaDataStoreOptionsTest.SHA)), null);
+        StepVerifier.create(asUser(this.manager.updateDataStore(this.tenant, afterAdd, nextOf(afterAdd, removed))))
+                .assertNext(d -> {
+                    assertThat(((EcphoriaDataStoreOptions) d.getOptions()).getClientKeys()).hasSize(1);
+                    assertThat(((EcphoriaDataStoreOptions) d.getOptions()).externalClientsOrEmpty()).isEmpty();
+                })
+                .verifyComplete();
+        Mockito.verify(this.scheduler, Mockito.times(2)).updateAccess(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("ecphoria, PATCH identique (ou clés dans un autre ordre) : aucun geste vers le cluster, donc aucun redémarrage")
+    void ecphoriaIdenticalPatchTouchesNothing() {
+        List<EcphoriaDataStoreOptions.ClientKey> keys = List.of(EcphoriaDataStoreOptionsTest.key("a", "service", EcphoriaDataStoreOptionsTest.SHA),
+                EcphoriaDataStoreOptionsTest.key("b", "reader", "b".repeat(64)));
+        DataStore current = storedEcphoria(ecphoriaOptions(keys, null));
+        StepVerifier.create(asUser(this.manager.updateDataStore(this.tenant, current, nextOf(current, ecphoriaOptions(keys, null))))).expectNextCount(1).verifyComplete();
+        StepVerifier.create(asUser(this.manager.updateDataStore(this.tenant, current, nextOf(current, ecphoriaOptions(List.of(keys.get(1), keys.get(0)), null)))))
+                .expectNextCount(1).verifyComplete();
+        Mockito.verify(this.scheduler, Mockito.never()).updateAccess(any(), any(), any());
+        Mockito.verify(this.secrets, Mockito.never()).internalOpenHeldSecret(any(), anyString());
+    }
+
+    @Test
+    @DisplayName("ecphoria, PATCH de l'embedding ou du profil lexical : 400 DATASTORE_OPTIONS_IMMUTABLE qui dit pourquoi (l'index serait invalide) ; ni cluster ni ligne")
+    void ecphoriaIndexSettingsAreImmutable() {
+        EcphoriaDataStoreOptions created = ecphoriaOptions(null, null);
+        EcphoriaDataStoreOptions.Embedding e = new EcphoriaDataStoreOptions.Embedding();
+        e.setProvider("ollama");
+        e.setModel("nomic-embed-text");
+        e.setDimension(768);
+        created.setEmbedding(e);
+        DataStore current = storedEcphoria(created);
+
+        EcphoriaDataStoreOptions otherModel = ecphoriaOptions(null, null);
+        EcphoriaDataStoreOptions.Embedding e2 = new EcphoriaDataStoreOptions.Embedding();
+        e2.setProvider("ollama");
+        e2.setModel("autre-modele");
+        e2.setDimension(768);
+        otherModel.setEmbedding(e2);
+        refused(this.manager.updateDataStore(this.tenant, current, nextOf(current, otherModel)), "DATASTORE_OPTIONS_IMMUTABLE", "index would be invalid");
+
+        EcphoriaDataStoreOptions noEmbedding = ecphoriaOptions(null, null);
+        refused(this.manager.updateDataStore(this.tenant, current, nextOf(current, noEmbedding)), "DATASTORE_OPTIONS_IMMUTABLE", "options.embedding");
+
+        EcphoriaDataStoreOptions multilingual = ecphoriaOptions(null, null);
+        multilingual.setEmbedding(e);
+        multilingual.setLexicalProfile("multilingual");
+        refused(this.manager.updateDataStore(this.tenant, current, nextOf(current, multilingual)), "DATASTORE_OPTIONS_IMMUTABLE", "lexical_profile");
+
+        // Même changement d'embedding MÊLÉ à un ajout de clé : refusé en entier, la clé n'est pas posée.
+        EcphoriaDataStoreOptions mixed = ecphoriaOptions(List.of(EcphoriaDataStoreOptionsTest.key("k", "reader", EcphoriaDataStoreOptionsTest.SHA)), null);
+        mixed.setEmbedding(e2);
+        refused(this.manager.updateDataStore(this.tenant, current, nextOf(current, mixed)), "DATASTORE_OPTIONS_IMMUTABLE", "fixed at creation");
+        Mockito.verify(this.scheduler, Mockito.never()).updateAccess(any(), any(), any());
+        Mockito.verify(this.repository, Mockito.never()).updateDataStore(any(), any());
+    }
+
+    @Test
+    @DisplayName("ecphoria, PATCH d'une clé mal formée : 400 DATASTORE_INVALID qui nomme le champ ; si le cluster refuse, la ligne garde ses anciennes options")
+    void ecphoriaBadKeyAndClusterFailure() {
+        DataStore current = storedEcphoria(ecphoriaOptions(null, null));
+        refused(this.manager.updateDataStore(this.tenant, current, nextOf(current,
+                ecphoriaOptions(List.of(EcphoriaDataStoreOptionsTest.key("k", "root", EcphoriaDataStoreOptionsTest.SHA)), null))),
+                "DATASTORE_INVALID", "options.client_keys[0].role");
+        Mockito.when(this.scheduler.updateAccess(any(), any(), any())).thenReturn(Mono.error(new IllegalStateException("apiserver")));
+        StepVerifier.create(asUser(this.manager.updateDataStore(this.tenant, current, nextOf(current,
+                ecphoriaOptions(List.of(EcphoriaDataStoreOptionsTest.key("k", "reader", EcphoriaDataStoreOptionsTest.SHA)), null)))))
+                .expectError(IllegalStateException.class).verify();
+        assertThat(((EcphoriaDataStoreOptions) current.getOptions()).clientKeysOrEmpty()).isEmpty();
+        Mockito.verify(this.repository, Mockito.never()).updateDataStore(any(), any());
     }
 
     @Test

@@ -49,6 +49,10 @@ spec:
       app: ${name}
   template:
     metadata:
+<#if keysChecksum??>
+      annotations:
+        graal.systems/keys-checksum: "${keysChecksum?json_string}"
+</#if>
       labels:
         tenant_id: "${tenant.id?json_string}"
         datastore_id: ${dataStore.id}

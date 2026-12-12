@@ -35,7 +35,9 @@ import java.util.regex.Pattern;
  *       sur le port client par la NetworkPolicy du magasin.</li>
  * </ul>
  *
- * <p>Ces options se posent à la CRÉATION du magasin ; {@link #validate()} refuse, en 400 {@code DATASTORE_INVALID} qui
+ * <p>Ces options se posent à la création du magasin ; après elle, seuls {@code client_keys} et {@code external_clients} se
+ * modifient (PATCH : {@link #accessSettings()}), {@code embedding} et {@code lexical_profile} jamais
+ * ({@link #indexSettings()}, 400 {@code DATASTORE_OPTIONS_IMMUTABLE}). {@link #validate()} refuse, en 400 {@code DATASTORE_INVALID} qui
  * nomme le champ, tout ce qui sortirait de ces formes (rôle inconnu, empreinte qui n'est pas 64 chiffres hexadécimaux
  * minuscules, noms en double, namespace qui n'est pas une étiquette DNS, {@code pod_labels} vide : un sélecteur de pods
  * vide ouvrirait tout un namespace).</p>
@@ -258,6 +260,38 @@ public class EcphoriaDataStoreOptions extends DataStoreOptions {
 
     private static graal.systems.core.InternalException invalid(String message) {
         return StandardErrorCodes.DATASTORE_INVALID.wrapAsException(message);
+    }
+
+    /**
+     * Ce qui fixe l'index du magasin : fournisseur, modèle, dimension et adresse des vecteurs, profil lexical. Les changer
+     * rendrait les vecteurs et les jetons déjà écrits incohérents avec les requêtes : cette valeur canonique ne change
+     * jamais après la création. À comparer après {@link #validate()} (normalisation).
+     */
+    public String indexSettings() {
+        Embedding e = embedding;
+        return String.join("|", effectiveProvider(),
+                e == null || e.getModel() == null || e.getModel().isBlank() ? "" : e.getModel().strip(),
+                e == null || e.getDimension() == null ? "" : String.valueOf(e.getDimension()),
+                e == null || e.getUrl() == null || e.getUrl().isBlank() ? "" : e.getUrl().strip(),
+                effectiveLexicalProfile());
+    }
+
+    /**
+     * Ce qui se modifie après la création : les clés clientes (nom, rôle, empreinte) et les clients externes (namespace,
+     * labels), indépendamment de l'ordre de déclaration. Deux options de même valeur canonique ne demandent aucun geste.
+     */
+    public String accessSettings() {
+        List<String> keys = new ArrayList<>();
+        for (ClientKey k : clientKeysOrEmpty()) {
+            keys.add(k.getName() + ":" + k.getRole() + ":" + k.getSha256());
+        }
+        java.util.Collections.sort(keys);
+        List<String> clients = new ArrayList<>();
+        for (ExternalClient c : externalClientsOrEmpty()) {
+            clients.add(c.getNamespace() + ":" + new java.util.TreeMap<>(c.getPodLabels() == null ? Map.<String, String>of() : c.getPodLabels()));
+        }
+        java.util.Collections.sort(clients);
+        return keys + "/" + clients;
     }
 
     /** Les clés déclarées (jamais {@code null}). */

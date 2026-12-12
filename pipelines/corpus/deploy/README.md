@@ -22,11 +22,25 @@ Liaisons (préfixes à respecter, ou à changer par `CORPUS_PREFIX_*`) :
 | load, verify | `STORE`, `ECPHORIA` (magasin Ecphoria) |
 | acl-refresh | `CONFLUENCE` et/ou `GRAPH`, `STORE`, `ECPHORIA` |
 
-Supprimez les liaisons des sources que vous n'utilisez pas. La liaison `ECPHORIA` doit fournir
-`ECPHORIA_BASE_URL`, `ECPHORIA_API_KEY` (clé rédacteur), `ECPHORIA_TENANT` et, si besoin,
-`ECPHORIA_SSLROOTCERT` ; elle suppose que la plateforme sache lier un job à un magasin de type
-`ecphoria` (capacité livrée à part). Sans elle, une liaison `http` portant `ECPHORIA_BASE_URL` et
-`ECPHORIA_API_KEY` convient.
+Supprimez les liaisons des sources que vous n'utilisez pas.
+
+La liaison `ECPHORIA` désigne la connexion de type `ecphoria` que la plateforme crée dans le projet pour
+un magasin géré de moteur `ecphoria` (ADR 0109 étendue ; l'`id` de cette connexion remplace
+`<ID_CONNEXION_DU_MAGASIN_ECPHORIA>`). Elle fournit `ECPHORIA_BASE_URL`, `ECPHORIA_API_KEY`,
+`ECPHORIA_TENANT` (`default`) et, seulement si l'adresse du magasin est en https, `ECPHORIA_SSLROOTCERT`
+(le magasin sert du http clair aujourd'hui : la variable est alors absente). Le **rôle** de la liaison
+est le mode d'accès :
+
+| Étape | Rôle | Clé remise | Droit exigé de l'identité du job |
+|---|---|---|---|
+| load, acl-refresh | `destination` | clé d'écriture (`write-api-key`) | `/datastore/edit` sur le magasin |
+| verify | `source` | clé de lecture seule (`read-only-api-key`) | `/datastore/read` sur le magasin |
+
+La clé d'administration n'est jamais liable à un job. La clé arrive par le Secret du run, jamais en
+clair dans le Job. La NetworkPolicy du magasin admet déjà les pods des runs du locataire. Le magasin
+doit être du même projet que le job (une connexion d'un autre projet est refusée), déployé, et son
+image épinglée par l'exploitant (sans image, sa création répond 501). Rien de cela n'a tourné sur un
+cluster : le câblage est éprouvé par des tests unitaires et le rendu des gabarits seulement.
 
 Le jeton OAuth d'une liaison n'est pas renouvelé pendant un run : `extract` s'arrête de lui-même
 (`CORPUS_MAX_RUNTIME_MINUTES`, ou l'expiration du jeton) et reprend au run suivant. Le délai du job

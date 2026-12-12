@@ -23,6 +23,7 @@ import graal.systems.security.rbac.RbacService;
 import graal.systems.system.DataStore;
 import graal.systems.system.DataStoreCredentials;
 import graal.systems.system.DataStoreEngines;
+import graal.systems.system.EcphoriaDataStoreOptions;
 import graal.systems.system.DataStoreInspection;
 import graal.systems.system.DataStoreReplication;
 import graal.systems.system.HeldSecrets;
@@ -503,17 +504,64 @@ public class DataStoreManager implements DataStoreManagerInputPort {
                             ? StringUtils.trimToNull(next.getProjectId())
                             : DataResourceRights.project(next.getLabels());
                     Map<String, String> newLabels = withProject(next.getLabels(), wanted);
+                    EcphoriaDataStoreOptions access = ecphoriaAccessChange(current, next);
                     return DataResourceRights.doIfCanAttach(this.rbacService, tenant, newLabels, current.getLabels(),
-                            Mono.defer(() -> rescaleAndSave(tenant, current, next, () -> {
+                            Mono.defer(() -> rescaleAndSave(tenant, current, next, () -> applyAccess(tenant, current, access).then(Mono.defer(() -> {
                                 current.setName(next.getName().strip());
                                 current.setDescription(next.getDescription());
                                 current.setProjectId(wanted);
                                 current.setLabels(newLabels);
+                                if (access != null) {
+                                    current.setOptions(access);
+                                }
                                 current.setUpdated(this.instantFactory.now());
                                 return this.repository.updateDataStore(tenant, current);
-                            })));
+                            })))));
                 }))
                 .flatMap(d -> withStatus(tenant, d));
+    }
+
+    /**
+     * ADR 0126 : après la création d'un magasin Ecphoria, {@code client_keys} et {@code external_clients} se modifient ;
+     * {@code embedding} et {@code lexical_profile} jamais (les changer invaliderait l'index) : 400
+     * {@code DATASTORE_OPTIONS_IMMUTABLE} qui dit pourquoi. Renvoie les options normalisées à poser, ou {@code null} quand
+     * rien ne change côté accès (autre moteur, options absentes, mêmes clés et mêmes clients : aucun geste, aucun redémarrage).
+     */
+    static EcphoriaDataStoreOptions ecphoriaAccessChange(DataStore current, DataStore next) {
+        if (!(current.getOptions() instanceof EcphoriaDataStoreOptions before) || !(next.getOptions() instanceof EcphoriaDataStoreOptions after)) {
+            return null;
+        }
+        after.validate();
+        if (!Objects.equals(before.indexSettings(), after.indexSettings())) {
+            throw StandardErrorCodes.DATASTORE_OPTIONS_IMMUTABLE.wrapAsException(
+                    "options.embedding and options.lexical_profile are fixed at creation: the vectors and tokens already written would no longer match"
+                            + " the queries, so the index would be invalid. Create a new data store with the other settings and re-import the documents");
+        }
+        return Objects.equals(before.accessSettings(), after.accessSettings()) ? null : after;
+    }
+
+    /**
+     * Les clés clientes et les clients externes d'un magasin Ecphoria déjà créé : relit les trois clés générées (coffre, en
+     * interne), puis demande au cluster de re-rendre le Secret des empreintes et la NetworkPolicy. 501 sans scheduler ou sans
+     * ce geste pour le moteur ; 400 si le magasin n'est pas encore déployé. Vide quand {@code access} est {@code null}.
+     */
+    private Mono<Void> applyAccess(Tenant tenant, DataStore current, EcphoriaDataStoreOptions access) {
+        if (access == null) {
+            return Mono.empty();
+        }
+        if (this.scheduler == null) {
+            return Mono.error(new FeatureDisabledException("datastore." + current.getEngine()));
+        }
+        if (StringUtils.isAnyBlank(current.getReadSecretId(), current.getWriteSecretId(), current.getAdminSecretId())) {
+            return Mono.error(DataStorePolicies.invalid("the data store is not deployed yet: its keys can be changed once it is"));
+        }
+        DataStore updated = new DataStore();
+        org.springframework.beans.BeanUtils.copyProperties(current, updated);
+        updated.setOptions(access);
+        return Mono.zip(openHeld(tenant, current.getReadSecretId()), openHeld(tenant, current.getWriteSecretId()), openHeld(tenant, current.getAdminSecretId()))
+                .switchIfEmpty(Mono.error(() -> DataStorePolicies.invalid("a generated key of the data store is missing")))
+                .flatMap(keys -> this.scheduler.updateAccess(tenant, updated,
+                        new graal.systems.system.DataStoreCredentials(keys.getT2(), keys.getT1(), keys.getT3())));
     }
 
     private static void immutable(String field, String before, String after) {

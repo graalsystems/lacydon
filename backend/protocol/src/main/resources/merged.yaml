@@ -40297,7 +40297,7 @@ paths:
       tags:
       - datastore
       summary: Update a managed data store
-      description: 'ADR 0120. Requires /datastore/edit on the data store (and /project/edit on a project it is attached to). Name, description, project_id, labels and replication change; engine, infrastructure_id, instance_type, storage_size, storage_class and the edition do not (400 DATASTORE_INVALID). A new replication.replicas is a scale: up in place (the difference passes the resource quotas), down 501 datastore.scale-down until it is proven per engine. replication.copies is the default replication factor of new collections or indexes.'
+      description: 'ADR 0120. Requires /datastore/edit on the data store (and /project/edit on a project it is attached to). Name, description, project_id, labels and replication change; engine, infrastructure_id, instance_type, storage_size, storage_class and the edition do not (400 DATASTORE_INVALID). A new replication.replicas is a scale: up in place (the difference passes the resource quotas), down 501 datastore.scale-down until it is proven per engine. replication.copies is the default replication factor of new collections or indexes. Ecphoria: options.client_keys and options.external_clients change (the keys Secret and the NetworkPolicy of the store are re-rendered and its pods restart, once; an identical patch restarts nothing); options.embedding and options.lexical_profile do not (400 DATASTORE_OPTIONS_IMMUTABLE, the vector index depends on them).'
       operationId: updateDataStore
       parameters:
       - in: header
@@ -44380,10 +44380,14 @@ components:
             PASSWORD, URL and CREDENTIALS (the DSN, password included), JDBC_URL, and SSLROOTCERT
             (path of the mounted certificate of a managed data warehouse, sslmode verify-full);
             http: BASE_URL, TOKEN or USER and PASSWORD, AUTH_HEADER_NAME, AUTH_HEADER; s3:
-            ENDPOINT_URL, BUCKET, REGION, PATH, URL, ACCESS_KEY_ID, SECRET_ACCESS_KEY. Every secret
+            ENDPOINT_URL, BUCKET, REGION, PATH, URL, ACCESS_KEY_ID, SECRET_ACCESS_KEY; ecphoria
+            (a managed data store): TYPE, ROLE, BASE_URL, API_KEY, TENANT and, only when BASE_URL is
+            https, SSLROOTCERT. Every secret
             value comes from the run Secret (secretKeyRef), never in clear in the Job, and only if
             the IDENTITY of the job may read it (/secret/read on the secret, bound to the project
-            and to the destination; /bucket/read, plus /bucket/edit for a destination bucket).
+            and to the destination; /bucket/read, plus /bucket/edit for a destination bucket;
+            /datastore/read for the read-only key of an ecphoria data store, /datastore/edit for its
+            write key, bound by a destination binding).
             A bound connection also opens its network egress, as if cited in connections. Refused
             in 400 JOB_INVALID at write (connection of another project, unreadable, unsupported
             type, invalid or duplicate prefix, variable already set by env), in 400
@@ -52740,7 +52744,11 @@ components:
           enum:
           - source
           - destination
-          description: A destination s3 bucket also requires /bucket/edit for the identity of the job.
+          description: >-
+            Also the access mode: a destination writes (an s3 bucket needs /bucket/edit for the identity of the
+            job; an ecphoria data store gets its write key and needs /datastore/edit), a source only reads (the
+            read-only key of an ecphoria data store, /datastore/read). The administration key of a data store
+            is never bound to a job.
         prefix:
           type: string
           pattern: '^[A-Z][A-Z0-9_]{0,47}$'

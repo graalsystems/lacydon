@@ -60,12 +60,22 @@ public final class ConnectionBindingRules {
     public static final List<String> S3_SUFFIXES = List.of("TYPE", "ROLE", "ENDPOINT_URL", "BUCKET", "REGION", "PATH", "URL",
             "ACCESS_KEY_ID", "SECRET_ACCESS_KEY");
 
+    /**
+     * Un magasin {@code ecphoria} (ADR 0109 étendue, ADR 0126) : l'adresse REST, la clé de LA liaison (jamais celle d'administration),
+     * le locataire fixe du magasin et, seulement si l'adresse est en https, le certificat racine à épingler.
+     */
+    public static final List<String> ECPHORIA_SUFFIXES = List.of("TYPE", "ROLE", "BASE_URL", "API_KEY", "TENANT", "SSLROOTCERT");
+
     private ConnectionBindingRules() {
     }
 
-    /** Les types qu'une liaison sait remettre à un run : les bases, {@code http}, {@code s3}. */
+    /**
+     * Les types qu'une liaison sait remettre à un run : les bases, {@code http}, {@code s3} et {@code ecphoria}. Les autres
+     * magasins gérés (neo4j, milvus, qdrant, opensearch) ne se lient qu'implicitement, par un DAG low-code.
+     */
     public static boolean supports(String type) {
-        return type != null && (DataConnection.DATABASES.contains(type) || DataConnection.HTTP.equals(type) || DataConnection.S3.equals(type));
+        return type != null && (DataConnection.DATABASES.contains(type) || DataConnection.HTTP.equals(type) || DataConnection.S3.equals(type)
+                || DataConnection.ECPHORIA.equals(type));
     }
 
     public static String separator(String prefix) {
@@ -80,6 +90,7 @@ public final class ConnectionBindingRules {
     public static List<String> names(String type, String prefix) {
         List<String> suffixes = DataConnection.HTTP.equals(type) ? HTTP_SUFFIXES
                 : DataConnection.S3.equals(type) ? S3_SUFFIXES
+                : DataConnection.ECPHORIA.equals(type) ? ECPHORIA_SUFFIXES
                 : DataConnection.DATABASES.contains(type) ? DATABASE_SUFFIXES : List.of();
         List<String> names = new ArrayList<>(suffixes.size());
         suffixes.forEach(s -> names.add(name(prefix, s)));
@@ -156,7 +167,10 @@ public final class ConnectionBindingRules {
         String at = "connection_bindings[" + index + "]";
         if (!supports(c.getType())) {
             throw invalid(at + ": connection " + c.getId() + " is of type " + c.getType()
-                    + ", a run receives the connections of type " + DataConnection.DATABASES + ", http or s3 only (cite it in options.connections to open its network egress)");
+                    + ", a run receives the connections of type " + DataConnection.DATABASES + ", http, s3 or ecphoria only (cite it in options.connections to open its network egress)");
+        }
+        if (DataConnection.ECPHORIA.equals(c.getType()) && (c.getDataStoreId() == null || c.getDataStoreId().isBlank())) {
+            throw invalid(at + ": connection " + c.getId() + " is an ecphoria connection that designates no managed data store (data_store_id)");
         }
         if (DataConnection.HTTP.equals(c.getType()) && (c.getBaseUrl() == null || c.getBaseUrl().isBlank())) {
             throw invalid(at + ": connection " + c.getId() + " has no base_url");

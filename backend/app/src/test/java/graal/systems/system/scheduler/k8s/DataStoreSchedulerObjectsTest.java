@@ -259,6 +259,91 @@ class DataStoreSchedulerObjectsTest {
         });
     }
 
+    private static graal.systems.system.EcphoriaDataStoreOptions ecphoriaOptions(java.util.List<graal.systems.system.EcphoriaDataStoreOptions.ClientKey> keys,
+                                                                                  java.util.List<graal.systems.system.EcphoriaDataStoreOptions.ExternalClient> clients) {
+        graal.systems.system.EcphoriaDataStoreOptions o = new graal.systems.system.EcphoriaDataStoreOptions();
+        o.setClientKeys(keys);
+        o.setExternalClients(clients);
+        o.validate();
+        return o;
+    }
+
+    private String gatewayKeys(String name) {
+        Secret auth = this.client.secrets().inNamespace(NS).withName(KubernetesDataStoreSchedulerAdapter.secretName(name)).get();
+        return new String(Base64.getDecoder().decode(auth.getData().get("gateway-api-keys")), StandardCharsets.UTF_8);
+    }
+
+    private String keysChecksum(String id) {
+        return this.client.apps().statefulSets().inNamespace(NS).withName(KubernetesDataStoreSchedulerAdapter.resourceName(id)).get()
+                .getSpec().getTemplate().getMetadata().getAnnotations().get(KubernetesDataStoreSchedulerAdapter.KEYS_CHECKSUM_ANNOTATION);
+    }
+
+    @Test
+    @DisplayName("Ecphoria, clés et clients après la création (ADR 0126) : ajout et retrait d'une clé re-rendent le Secret et relancent les pods ; un client externe re-rend la NetworkPolicy sans relancer ; le même appel ne touche à rien")
+    void ecphoriaAccessChangesAfterCreation() throws InterruptedException {
+        String other = "b".repeat(64);
+        DataStore d = DataStoreEnginesComplianceTest.store("ecphoria", 1, 1);
+        d.setOptions(ecphoriaOptions(java.util.List.of(graal.systems.system.EcphoriaDataStoreOptionsTest.key("client", "service",
+                graal.systems.system.EcphoriaDataStoreOptionsTest.SHA)), null));
+        StepVerifier.create(this.adapter.prepare(TemplateModels.tenant(), d)).verifyComplete();
+        DataStoreCredentials credentials = new DataStoreCredentials(String.join("", "Ecriture", "Factice", "42"),
+                String.join("", "Lecture", "Factice", "42"), String.join("", "Admin", "Factice", "42"));
+        StepVerifier.create(this.adapter.create(TemplateModels.tenant(), d, credentials)).expectNextCount(1).verifyComplete();
+        String name = KubernetesDataStoreSchedulerAdapter.resourceName(d.getId());
+        String created = keysChecksum(d.getId());
+        assertThat(created).as("l'empreinte des clés est posée dès la création").isNotBlank();
+        writes();
+
+        // 1. Une clé de plus : le Secret porte sa nouvelle empreinte, le gabarit de pod change (les pods relisent).
+        d.setOptions(ecphoriaOptions(java.util.List.of(graal.systems.system.EcphoriaDataStoreOptionsTest.key("client", "service",
+                graal.systems.system.EcphoriaDataStoreOptionsTest.SHA),
+                graal.systems.system.EcphoriaDataStoreOptionsTest.key("backfill", "writer", other)), null));
+        StepVerifier.create(this.adapter.updateAccess(TemplateModels.tenant(), d, credentials)).verifyComplete();
+        assertThat(gatewayKeys(d.getId())).contains("sha256:" + other + "@default:writer")
+                .contains("sha256:" + graal.systems.system.EcphoriaDataStoreOptionsTest.SHA + "@default:service")
+                .doesNotContain(credentials.admin()).doesNotContain(credentials.write());
+        String afterAdd = keysChecksum(d.getId());
+        assertThat(afterAdd).isNotEqualTo(created);
+        assertThat(writes()).anyMatch(w -> w.startsWith("PATCH statefulsets/" + name));
+
+        // 2. Idempotence : le même appel n'écrit rien (ni Secret, ni NetworkPolicy, ni StatefulSet).
+        StepVerifier.create(this.adapter.updateAccess(TemplateModels.tenant(), d, credentials)).verifyComplete();
+        assertThat(writes()).isEmpty();
+        assertThat(keysChecksum(d.getId())).isEqualTo(afterAdd);
+
+        // 3. Un client externe : la NetworkPolicy change, les pods ne redémarrent pas.
+        d.setOptions(ecphoriaOptions(((graal.systems.system.EcphoriaDataStoreOptions) d.getOptions()).getClientKeys(),
+                java.util.List.of(graal.systems.system.EcphoriaDataStoreOptionsTest.external("client", Map.of("app", "client-api")))));
+        StepVerifier.create(this.adapter.updateAccess(TemplateModels.tenant(), d, credentials)).verifyComplete();
+        io.fabric8.kubernetes.api.model.networking.v1.NetworkPolicy policy =
+                this.client.network().v1().networkPolicies().inNamespace(NS).withName(name).get();
+        assertThat(policy.getSpec().getIngress().get(0).getFrom()).filteredOn(f -> f.getNamespaceSelector() != null)
+                .anySatisfy(f -> assertThat(f.getNamespaceSelector().getMatchLabels()).containsEntry("kubernetes.io/metadata.name", "client"));
+        assertThat(keysChecksum(d.getId())).isEqualTo(afterAdd);
+        assertThat(writes()).noneMatch(w -> w.startsWith("PATCH statefulsets/")).anyMatch(w -> w.contains("networkpolicies/" + name));
+
+        // 4. Retrait de la clé « backfill » et du client externe : empreinte retirée, client retiré, pods relancés.
+        d.setOptions(ecphoriaOptions(java.util.List.of(graal.systems.system.EcphoriaDataStoreOptionsTest.key("client", "service",
+                graal.systems.system.EcphoriaDataStoreOptionsTest.SHA)), null));
+        StepVerifier.create(this.adapter.updateAccess(TemplateModels.tenant(), d, credentials)).verifyComplete();
+        assertThat(gatewayKeys(d.getId())).doesNotContain(other);
+        assertThat(keysChecksum(d.getId())).as("même jeu de clés qu'à la création, même empreinte").isEqualTo(created);
+        assertThat(this.client.network().v1().networkPolicies().inNamespace(NS).withName(name).get().getSpec().getIngress().get(0).getFrom())
+                .noneMatch(f -> f.getNamespaceSelector() != null
+                        && "client".equals(f.getNamespaceSelector().getMatchLabels().get("kubernetes.io/metadata.name")));
+    }
+
+    @Test
+    @DisplayName("updateAccess : un magasin d'un autre moteur (501 update-access), des clés absentes ou un magasin jamais créé sont refusés")
+    void updateAccessRefusals() {
+        DataStore qdrant = prepared(1);
+        DataStoreCredentials three = new DataStoreCredentials(CREDENTIALS.write(), CREDENTIALS.read(), "adminFactice");
+        StepVerifier.create(this.adapter.updateAccess(TemplateModels.tenant(), qdrant, three)).expectError(FeatureDisabledException.class).verify();
+        DataStore d = DataStoreEnginesComplianceTest.store("ecphoria", 1, 1);
+        StepVerifier.create(this.adapter.prepare(TemplateModels.tenant(), d)).verifyComplete();
+        StepVerifier.create(this.adapter.updateAccess(TemplateModels.tenant(), d, CREDENTIALS)).expectErrorSatisfies(e -> assertThat(e).hasMessageContaining("credentials")).verify();
+    }
+
     @Test
     @DisplayName("descente (lot 9) : le pod retiré parti, son volume data-<sts>-<ordinal> est supprimé, les autres restent")
     void retireDeletesTheVolumeOfTheRemovedOrdinal() {

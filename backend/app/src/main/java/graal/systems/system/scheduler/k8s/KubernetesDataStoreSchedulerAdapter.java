@@ -59,6 +59,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -393,6 +394,10 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
     void deploy(KubernetesClient client, String namespace, Tenant tenant, DataStore dataStore, DataStoreEngine engine, InstanceType type,
                 DataStoreCredentials credentials, SelfSignedCertificate certificate) {
         Map<String, Object> root = model(tenant, dataStore, engine, type, namespace, 0);
+        String keysChecksum = keysChecksum(engine.secretData(dataStore, credentials));
+        if (keysChecksum != null) {
+            root.put("keysChecksum", keysChecksum);
+        }
         try {
             StatefulSet toCreate = client.apps().statefulSets().inNamespace(namespace)
                     .load(this.freemarkerRenderer.renderFromTemplate(engine.statefulSetTemplate(), root)).item();
@@ -470,6 +475,115 @@ public class KubernetesDataStoreSchedulerAdapter implements DataStoreSchedulerAd
             for (PersistentVolumeClaim pvc : client.persistentVolumeClaims().inNamespace(namespace).withLabels(labels).list().getItems()) {
                 client.persistentVolumeClaims().inNamespace(namespace).withName(pvc.getMetadata().getName()).delete();
             }
+        }
+    }
+
+    /**
+     * L'annotation du gabarit de pod qui porte l'empreinte des clés ({@code gateway-api-keys}) lues au démarrage : une clé
+     * ajoutée ou retirée la change, et le StatefulSet relance ses pods (variable d'environnement lue au démarrage seulement).
+     */
+    static final String KEYS_CHECKSUM_ANNOTATION = "graal.systems/keys-checksum";
+
+    static String keysChecksum(Map<String, String> secretData) {
+        String keys = secretData.get(EcphoriaEngine.GATEWAY_KEYS);
+        return keys == null ? null : EcphoriaEngine.sha256(keys);
+    }
+
+    /**
+     * Les clés clientes et les clients externes d'un magasin existant (ADR 0126) : le Secret des empreintes et la
+     * NetworkPolicy sont re-rendus depuis les nouvelles options ; le StatefulSet ne change (et les pods ne redémarrent)
+     * que si les empreintes ont changé. Rejoué à l'identique, il ne touche à rien. Seul Ecphoria porte des clés clientes.
+     */
+    @Override
+    public Mono<Void> updateAccess(Tenant tenant, DataStore dataStore, DataStoreCredentials credentials) {
+        if (credentials == null || StringUtils.isAnyBlank(credentials.write(), credentials.read(), credentials.admin())) {
+            return Mono.error(StandardErrorCodes.MISSING_PARAMETER.wrapAsException("credentials"));
+        }
+        DataStoreEngine engine;
+        try {
+            engine = require(dataStore);
+        } catch (RuntimeException e) {
+            return Mono.error(e);
+        }
+        if (!(engine instanceof EcphoriaEngine)) {
+            return Mono.error(new FeatureDisabledException("datastore." + dataStore.getEngine() + ".update-access"));
+        }
+        return Mono.zip(deployableTarget(tenant, dataStore),
+                        this.instanceTypeManagerInputPort.findInstanceTypes(tenant).collectMap(InstanceType::getId))
+                .flatMap(t2 -> {
+                    InstanceType type = t2.getT2().get(dataStore.getInstanceType());
+                    if (type == null) {
+                        return Mono.error(SharedErrorCodes.WRONG_TYPE_PARAMETER.wrapAsException("instance_type", "a known instance type",
+                                dataStore.getInstanceType()));
+                    }
+                    return this.kubernetesClientFactory.usingKubeClient(t2.getT1(), client -> {
+                        reconfigure(client, NamespaceUtils.targetNamespace(t2.getT1()), tenant, dataStore, engine, type, credentials);
+                        return Boolean.TRUE;
+                    }).subscribeOn(Schedulers.boundedElastic());
+                })
+                .then();
+    }
+
+    /** Le geste de {@link #updateAccess}, sur un client donné (les tests le jouent contre un apiserver simulé). */
+    void reconfigure(KubernetesClient client, String namespace, Tenant tenant, DataStore dataStore, DataStoreEngine engine, InstanceType type,
+                     DataStoreCredentials credentials) {
+        String name = resourceName(dataStore.getId());
+        StatefulSet statefulSet = client.apps().statefulSets().inNamespace(namespace).withName(name).get();
+        if (statefulSet == null) {
+            throw StandardErrorCodes.DATASTORE_NOT_FOUND.wrapAsException(dataStore.getId());
+        }
+        OwnerReference owner = KubernetesManagedDatabaseSchedulerAdapter.ownerOf(statefulSet);
+        Map<String, Object> root = model(tenant, dataStore, engine, type, namespace, dataStore.wantedReplicas());
+
+        // 1. La NetworkPolicy : re-rendue, possédée par le StatefulSet comme à la création. Créée si elle manquait.
+        NetworkPolicy policy = Serialization.unmarshal(
+                this.freemarkerRenderer.renderFromTemplateAsString("datastore.network-policy.yaml.ftl", root), NetworkPolicy.class);
+        policy.getMetadata().setOwnerReferences(List.of(owner));
+        NetworkPolicy existingPolicy = client.network().v1().networkPolicies().inNamespace(namespace).withName(name).get();
+        if (existingPolicy == null) {
+            client.network().v1().networkPolicies().inNamespace(namespace).resource(policy).create();
+        } else if (!Objects.equals(existingPolicy.getSpec(), policy.getSpec())) {
+            client.network().v1().networkPolicies().inNamespace(namespace).withName(name).edit(p -> {
+                p.setSpec(policy.getSpec());
+                return p;
+            });
+        }
+
+        // 2. Le Secret des empreintes (seule la valeur qui change est réécrite).
+        Map<String, String> wanted = new LinkedHashMap<>();
+        engine.secretData(dataStore, credentials).forEach((k, v) -> wanted.put(k, Base64.getEncoder().encodeToString(v.getBytes(StandardCharsets.UTF_8))));
+        Secret existingSecret = client.secrets().inNamespace(namespace).withName(secretName(dataStore.getId())).get();
+        if (existingSecret == null) {
+            throw StandardErrorCodes.DATASTORE_INVALID.wrapAsException("the key Secret of the data store is missing, its keys can not be changed");
+        }
+        String keysKey = EcphoriaEngine.GATEWAY_KEYS;
+        boolean keysChanged = !Objects.equals(wanted.get(keysKey),
+                existingSecret.getData() == null ? null : existingSecret.getData().get(keysKey));
+        if (keysChanged) {
+            client.secrets().inNamespace(namespace).withName(secretName(dataStore.getId())).edit(secret -> {
+                Map<String, String> data = secret.getData() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(secret.getData());
+                data.put(keysKey, wanted.get(keysKey));
+                secret.setData(data);
+                return secret;
+            });
+        }
+
+        // 3. Les pods relisent les clés au démarrage : l'annotation du gabarit change avec les empreintes, le StatefulSet les
+        // relance (RollingUpdate). Absente sur un magasin d'avant cette annotation : posée seulement si les clés ont changé.
+        String checksum = keysChecksum(engine.secretData(dataStore, credentials));
+        String current = statefulSet.getSpec().getTemplate().getMetadata() == null
+                || statefulSet.getSpec().getTemplate().getMetadata().getAnnotations() == null ? null
+                : statefulSet.getSpec().getTemplate().getMetadata().getAnnotations().get(KEYS_CHECKSUM_ANNOTATION);
+        boolean roll = checksum != null && !checksum.equals(current) && (keysChanged || current != null);
+        if (roll) {
+            KubernetesManagedDatabaseSchedulerAdapter.editWithRetry(client.apps().statefulSets().inNamespace(namespace).withName(name), set -> {
+                io.fabric8.kubernetes.api.model.ObjectMeta meta = set.getSpec().getTemplate().getMetadata();
+                Map<String, String> annotations = meta.getAnnotations() == null ? new LinkedHashMap<>() : new LinkedHashMap<>(meta.getAnnotations());
+                annotations.put(KEYS_CHECKSUM_ANNOTATION, checksum);
+                meta.setAnnotations(annotations);
+                return set;
+            });
+            log.info("Magasin {} : clés clientes modifiées, ses pods redémarrent pour les relire", dataStore.getId());
         }
     }
 

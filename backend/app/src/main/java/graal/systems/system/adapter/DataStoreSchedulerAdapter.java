@@ -35,6 +35,16 @@ public interface DataStoreSchedulerAdapter {
      */
     Mono<DataStore> create(Tenant tenant, DataStore dataStore, DataStoreCredentials credentials);
 
+    /**
+     * Les clés clientes et les clients externes d'un magasin existant (ADR 0126, Ecphoria) : re-rend le Secret des clés
+     * (empreintes) et la NetworkPolicy depuis {@code dataStore} (qui porte les NOUVELLES options) et {@code credentials}
+     * (les trois clés générées, relues du coffre), et ne redémarre les pods que si les clés ont changé. Idempotent : le
+     * même appel une seconde fois ne change rien. Par défaut : 501.
+     */
+    default Mono<Void> updateAccess(Tenant tenant, DataStore dataStore, DataStoreCredentials credentials) {
+        return Mono.error(new graal.systems.core.FeatureDisabledException("datastore." + dataStore.getEngine() + ".update-access"));
+    }
+
     /** Change le nombre de réplicas d'un magasin en marche (montée en place). */
     Mono<Void> scale(Tenant tenant, DataStore dataStore, int replicas);
 

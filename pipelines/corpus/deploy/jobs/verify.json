@@ -32,7 +32,7 @@
       },
       {
         "connection_id": "<ID_CONNEXION_DU_MAGASIN_ECPHORIA>",
-        "role": "destination",
+        "role": "source",
         "prefix": "ECPHORIA"
       }
     ]

@@ -219,5 +219,7 @@ Les tests tournent sur des simulations écrites d'après la documentation des AP
 - La remise des paramètres de tâche par `GRAAL_WORKFLOW_PARAMETERS` ou par arguments est supposée
   (les deux sont lus).
 - L'image `runtime-images/corpus` n'a été ni construite ni testée (pas de démon Docker).
-- La liaison d'un job à un magasin de type `ecphoria` dépend d'une capacité de la plateforme livrée à
-  part ; en attendant, la liaison `http` équivalente fournit les mêmes variables.
+- La liaison d'un job à un magasin géré de type `ecphoria` (rôle `destination` : clé d'écriture, rôle
+  `source` : clé de lecture seule) est livrée par la plateforme (ADR 0109 étendue) mais n'a jamais tourné
+  sur un cluster ; une liaison `http` portant `ECPHORIA_BASE_URL` et `ECPHORIA_API_KEY` reste possible
+  pour un Ecphoria hors plateforme.
