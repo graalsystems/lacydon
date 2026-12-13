@@ -156,13 +156,14 @@ clés ne l'ajoute pas.
 ## Essai sur un cluster (2026-12-13)
 
 Sur un Kubernetes de développement, avec l'image publiée, un magasin d'une réplique puis de trois (trois nœuds distincts) :
-prêt en 16 à 28 s ; écriture par un job lié en `destination` ; lecture par un job lié en `source` (documents sans
+prêt en 16 à 36 s ; écriture par un job lié en `destination` ; lecture par un job lié en `source` (documents sans
 restriction seulement, écriture refusée en 403) ; un client externe à clé de service déclarée par empreinte, où chaque
 personne ne voit que ses documents ; port client fermé à un pod étranger ; clé retirée par PATCH, donc redémarrage et 401 ;
 documents toujours là ensuite ; pod fondateur du groupe tué, lecture servie par un survivant en 1 s, écriture acceptée à deux
 nœuds puis relue sur le pod revenu ; suppression avec purge. Le pipeline de l'ADR 0127 y a tourné en job `dlt`, sources simulées.
 
-Cet essai a trouvé un défaut d'Ecphoria 0.3.0, corrigé en 0.3.1 : la recherche répondait 403 à une clé de lecture.
+Un premier passage a trouvé un défaut d'Ecphoria 0.3.0, corrigé en 0.3.1 : la recherche répondait 403 à une clé de lecture.
+Rejoué avec la 0.3.1 : tous les contrôles passent, 12 sur 12 à une réplique et 14 sur 14 à trois.
 
 ## Non vérifié
 
