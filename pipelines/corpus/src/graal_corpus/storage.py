@@ -151,15 +151,21 @@ class Store:
                 return False
             self.write(key, data)
             return True
-        try:
-            self.fs.pipe_file(path, data, IfMatch=token)
-        except Exception as err:
-            if _lost_the_race(err) or isinstance(err, FileNotFoundError):
-                return False
-            if _unsupported(err):
-                raise ConditionalWriteUnsupported(str(err)) from err
-            raise
-        return True
+        # Ceph RGW (constaté sur 19.2.0) ne compare que l'ETag SANS guillemets et refuse la forme normalisée en 412.
+        # On retente donc sans eux : les deux essais portent la même condition, l'exclusivité reste exacte.
+        for etag in dict.fromkeys((token, token.strip('"'))):
+            try:
+                self.fs.pipe_file(path, data, IfMatch=etag)
+                return True
+            except Exception as err:
+                if isinstance(err, FileNotFoundError):
+                    return False
+                if _lost_the_race(err):
+                    continue
+                if _unsupported(err):
+                    raise ConditionalWriteUnsupported(str(err)) from err
+                raise
+        return False
 
     def _link_create(self, path: str, data: bytes) -> bool:
         self.fs.makedirs(path.rsplit("/", 1)[0], exist_ok=True)

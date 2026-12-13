@@ -43,6 +43,11 @@ echo "$langs" | grep -qx fra || die "langue fra absente"
 echo "$langs" | grep -qx eng || die "langue eng absente"
 ok "tesseract + fra + eng"
 
+step "OCR réel (PNG et TIFF, fra+eng) en rootfs lecture seule, sans réseau"
+out=$("${RO[@]}" "$IMG" python - < "$HERE/smoke_ocr.py") || die "OCR"
+echo "$out" | grep -q '^ocr ok$' || die "sortie : $out"
+ok "texte relu à l'identique"
+
 step "pipeline dlt réel vers un système de fichiers local (Parquet), rootfs en lecture seule"
 out=$("${RO[@]}" "$IMG" python - < "$HERE/smoke_pipeline.py") || die "pipeline dlt"
 echo "$out" | grep -q '^rows 50$' || die "lignes chargées : $out"

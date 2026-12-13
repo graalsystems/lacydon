@@ -238,6 +238,25 @@ def test_object_storage_takeover_loses_when_the_etag_moved(env: Env) -> None:
     assert fs.objects[path][0] == b'{"run_id": "rival"}'
 
 
+def test_takeover_works_on_a_server_that_compares_the_bare_etag(env: Env) -> None:
+    """Ceph RGW 19.2.0 refuse en 412 l'ETag entre guillemets et n'accepte que la valeur nue."""
+
+    class BareEtagFs(FakeObjectFs):
+        def pipe_file(
+            self, path: str, data: bytes, mode: str = "overwrite", **kw: Any
+        ) -> None:
+            if "IfMatch" in kw:
+                given = kw["IfMatch"]
+                kw["IfMatch"] = "refusé" if given.startswith('"') else f'"{given}"'
+            super().pipe_file(path, data, mode, **kw)
+
+    fs = BareEtagFs()
+    rt = object_runtime(env, fs)
+    fs.objects["bucket/corpus/" + LOCK_KEY] = (b"{}", '"v1"')
+    assert rt.store.replace_if_unchanged(LOCK_KEY, b"x", '"v0"') is False
+    assert rt.store.replace_if_unchanged(LOCK_KEY, b"x", '"v1"') is True
+
+
 def test_s3fs_errors_are_classified_as_the_real_client_raises_them() -> None:
     fs = FakeObjectFs()
     store = Store("memory://corpus-lock-test")
