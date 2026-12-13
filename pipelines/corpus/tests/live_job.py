@@ -4,7 +4,8 @@
 Seules les sources (Confluence, Graph) sont simulées : le clone, l'image, la liaison du magasin et les cinq
 étapes sont ceux d'un run réel. Le magasin vient de la liaison du job (préfixe `ECPHORIA`, rôle
 `destination`) ; `CORPUS_LIVE_ECPHORIA_SERVICE_KEY` active les assertions de recherche. À lancer sur un
-magasin d'essai. Job : `project_dir: pipelines/corpus`, `python_path: src`, `file: tests/live_job.py`.
+magasin d'essai. Job : `project_dir: pipelines/corpus`, `python_path: pipelines/corpus/src`,
+`file: tests/live_job.py`.
 """
 
 from __future__ import annotations

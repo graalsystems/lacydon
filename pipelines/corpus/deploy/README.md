@@ -6,11 +6,13 @@ applicable tel quel ; tous les identifiants et secrets sont des marqueurs `<...>
 ## Jobs (`jobs/*.json`)
 
 Type `dlt`, un job par étape (`extract`, `clean`, `load`, `acl-refresh`, `verify`), module
-`graal_corpus.<étape>`, `project_dir` `pipelines/corpus`, `python_path` `src`. À remplacer :
+`graal_corpus.<étape>`, `project_dir` `pipelines/corpus`, `python_path` `pipelines/corpus/src` (les deux
+se lisent depuis la racine du dépôt, pas l'un depuis l'autre). À remplacer :
 
 - `repository` : URL, révision et identifiants du dépôt cloné par l'init-container ;
-- `docker_image` : l'image `runtime-images/corpus`, par son empreinte ou l'étiquette de la CI
-  (l'image n'a pas été construite ni testée, voir son README) ;
+- `connections` : l'`id` d'une connexion `http` du projet vers l'hôte du dépôt git (`base_url`
+  `https://<hôte>`) : c'est elle qui ouvre la sortie réseau du clone ;
+- `docker_image` : l'image `runtime-images/corpus`, par son empreinte ou l'étiquette de la CI ;
 - les `connection_id` des liaisons.
 
 Liaisons (préfixes à respecter, ou à changer par `CORPUS_PREFIX_*`) :
