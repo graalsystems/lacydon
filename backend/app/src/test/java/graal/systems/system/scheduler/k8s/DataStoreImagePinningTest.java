@@ -107,11 +107,16 @@ class DataStoreImagePinningTest {
         }
         assertThat(count).isEqualTo(6);
         assertThat(values).containsPattern("\n  datastoreEcphoria:\n    tls: false\n");
-        String configmap = Files.readString(chart.resolve("templates/api-configmap.yaml"));
-        assertThat(configmap).contains("\"ecphoria\" \"ECPHORIA\"").contains("GRAAL_DATASTORE_{{ $nom }}_IMAGE")
-                .contains("GRAAL_DATASTORE_ECPHORIA_TLS: \"true\"").contains("if and .Values.api.datastoreEcphoria .Values.api.datastoreEcphoria.tls");
         String yml = Files.readString(Path.of(System.getProperty("basedir", ".")).resolve("src/main/resources/application.yml"));
         assertThat(yml).contains("tls: ${GRAAL_DATASTORE_ECPHORIA_TLS:false}");
+        // Le build de l'image sur main clone le dépôt EN PARTIE (backend, values.yaml, api-deployment.yaml : liste du
+        // pipeline de l'exploitant) : le gabarit du ConfigMap n'y est pas. Ce qui précède y est vérifié quand même ; le
+        // rendu de la clé se relit là où le chart entier est présent (vérification de PR, poste de travail).
+        Path configmapFile = chart.resolve("templates/api-configmap.yaml");
+        assumeTrue(Files.exists(configmapFile), "pas de " + configmapFile + " (clone partiel)");
+        String configmap = Files.readString(configmapFile);
+        assertThat(configmap).contains("\"ecphoria\" \"ECPHORIA\"").contains("GRAAL_DATASTORE_{{ $nom }}_IMAGE")
+                .contains("GRAAL_DATASTORE_ECPHORIA_TLS: \"true\"").contains("if and .Values.api.datastoreEcphoria .Values.api.datastoreEcphoria.tls");
     }
 
     @Test

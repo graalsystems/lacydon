@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -196,6 +197,31 @@ class RunStorageCredentialsTest {
         sts.now = sts.now.plusSeconds(31);
         sts.failure = null;
         assertThat(broker.credentials("t1", scope("after"), Duration.ofMinutes(1)).block()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("un appel abouti n'est plus « en vol » quand son résultat est remis : la demande suivante ne s'y joint pas")
+    void aFinishedCallIsNoLongerInFlightWhenItsResultIsDelivered() throws InterruptedException {
+        FakeSts sts = new FakeSts();
+        RunStorageCredentials broker = new RunStorageCredentials(settings(4, 1000, Duration.ofSeconds(1), 0, 5), sts, null, clock(sts));
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<TemporaryCredentials> second = new AtomicReference<>();
+        // La seconde demande part DANS la remise du premier résultat, six minutes plus tard à l'horloge : les 20 min
+        // émises n'en couvrent plus 15. Avant le correctif, le premier vol était encore dans la table (retiré après
+        // la remise) et la seconde demande recevait son résultat : cacheCoversTheRun rougissait ainsi sous charge.
+        broker.credentials("t1", scope("a"), Duration.ofMinutes(10))
+                .flatMap(first -> {
+                    sts.now = sts.now.plus(Duration.ofMinutes(6));
+                    return broker.credentials("t1", scope("a"), Duration.ofMinutes(10));
+                })
+                .subscribe(c -> {
+                    second.set(c);
+                    done.countDown();
+                }, e -> done.countDown());
+        assertThat(done.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(sts.calls.get()).as("14 min restantes < 15 : un nouvel appel, pas le vol déjà abouti").isEqualTo(2);
+        assertThat(second.get()).isNotNull();
+        assertThat(second.get().expiration()).isEqualTo(sts.now.plus(Duration.ofMinutes(20)));
     }
 
     @Test
