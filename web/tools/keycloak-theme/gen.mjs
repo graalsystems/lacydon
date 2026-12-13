@@ -28,11 +28,16 @@ if (!existsSync(bin)) {
 const check = process.argv.includes('--check');
 const args = [
   'keycloak',
-  '--theme', 'graal-night',
-  '--name', 'graal',
-  '--messages', 'graal/login/messages',
-  '--locales', 'fr,en',
-  '--out', '.',
+  '--theme',
+  'graal-night',
+  '--name',
+  'graal',
+  '--messages',
+  'graal/login/messages',
+  '--locales',
+  'fr,en',
+  '--out',
+  '.',
   ...(check ? ['--check'] : []),
 ];
 const r = spawnSync(bin, args, { cwd: ici, stdio: 'inherit' });
