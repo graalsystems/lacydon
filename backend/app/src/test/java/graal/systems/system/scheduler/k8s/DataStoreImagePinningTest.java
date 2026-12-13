@@ -41,12 +41,7 @@ class DataStoreImagePinningTest {
         images.put("neo4j", DataStoreTestImages.NEO4J);
         images.put("neo4jEnterprise", DataStoreTestImages.NEO4J_ENTERPRISE);
         images.put("milvus", DataStoreTestImages.MILVUS);
-        // Ecphoria N'EST PAS ICI, exprès : le chart a bien la clé `api.datastoreImages.ecphoria` (vide, ADR 0126), mais
-        // l'opérateur ne l'a épinglée dans aucune valeur de déploiement, et aucune version publiée connue de ce dépôt ne
-        // porte l'API documentaire (ACL, /documents/batch, /documents/search…) que cette plateforme et le pipeline de
-        // corpus appellent. Un digest écrit ici sans image qui le porte serait inventé. Le moteur reste donc INDISPONIBLE
-        // (image vide = 501 datastore.ecphoria) ; voir ecphoriaIsNotPinnedYet, qui échouera le jour où une valeur de
-        // déploiement l'épingle : il faudra alors ranger l'image ci-dessus, avec son digest réel.
+        images.put("ecphoria", DataStoreTestImages.ECPHORIA);
         return images;
     }
 
@@ -73,19 +68,6 @@ class DataStoreImagePinningTest {
         assertThat(new MilvusEngine(null).unavailable()).contains("is empty");
         assertThat(new EcphoriaEngine("").unavailable()).contains("is empty");
         assertThat(new EcphoriaEngine(null).unavailable()).contains("graal.datastore.ecphoria.image");
-    }
-
-    @Test
-    @DisplayName("Ecphoria n'est épinglé dans aucune valeur de déploiement : aucun digest inventé, le moteur reste indisponible (501)")
-    void ecphoriaIsNotPinnedYet() throws IOException {
-        for (String env : List.of("dev", "prod")) {
-            Path fichier = exploitantDir().resolve("deploy/graal/values-" + env + ".yaml");
-            assumeTrue(Files.exists(fichier), "pas de " + fichier + " (GRAAL_EXPLOITANT_DIR)");
-            String values = Files.readString(fichier);
-            Matcher m = Pattern.compile("\\n\\s+ecphoria: \"([^\"]*)\"").matcher(values.substring(values.indexOf("datastoreImages:")));
-            // Une image présente doit être épinglée par digest, comme les autres : alors elle rejoint chartKeys().
-            assertThat(!m.find() || m.group(1).isEmpty()).as(env + " : api.datastoreImages.ecphoria est épinglé ; l'ajouter à chartKeys()").isTrue();
-        }
     }
 
     @Test
@@ -119,6 +101,10 @@ class DataStoreImagePinningTest {
                 .contains("GRAAL_DATASTORE_ECPHORIA_TLS: \"true\"").contains("if and .Values.api.datastoreEcphoria .Values.api.datastoreEcphoria.tls");
     }
 
+    private static String withoutRegistry(String image) {
+        return image.substring(image.indexOf('/') + 1);
+    }
+
     @Test
     @DisplayName("les valeurs de dev et de prod portent les images épinglées des tests, identiques entre elles")
     void devAndProdValuesArePinned() throws IOException {
@@ -132,7 +118,10 @@ class DataStoreImagePinningTest {
                 assertThat(image).as(key).matches(PINNED);
                 Matcher m = Pattern.compile("\\n\\s+" + key + ": \"([^\"]*)\"").matcher(values.substring(values.indexOf("datastoreImages:")));
                 assertThat(m.find()).as(env + " : api.datastoreImages." + key).isTrue();
-                assertThat(m.group(1)).as(env + " : " + key).isEqualTo(image);
+                // Le registre des tests est neutre (registry.example.com) : l'exploitant a le sien. Tout le reste, dépôt,
+                // étiquette et digest, doit être le même.
+                assertThat(m.group(1)).as(env + " : " + key).matches(PINNED);
+                assertThat(withoutRegistry(m.group(1))).as(env + " : " + key).isEqualTo(withoutRegistry(image));
             });
         }
     }
@@ -150,9 +139,8 @@ class DataStoreImagePinningTest {
         assertThat(Neo4jEngine.version(DataStoreTestImages.NEO4J_ENTERPRISE)).isEqualTo("5.26");
         assertThat(new MilvusEngine(DataStoreTestImages.MILVUS).unavailable()).isNull();
         assertThat(new MilvusEngine(DataStoreTestImages.MILVUS).version()).isEqualTo("v2.5.18");
-        // Ecphoria : une étiquette de test (rien n'est épinglé), la règle d'image est la même.
-        assertThat(new EcphoriaEngine(DataStoreEnginesComplianceTest.ECPHORIA_IMAGE).unavailable()).isNull();
-        assertThat(new EcphoriaEngine(DataStoreEnginesComplianceTest.ECPHORIA_IMAGE).version()).isEqualTo("0.0.0-test");
+        assertThat(new EcphoriaEngine(DataStoreTestImages.ECPHORIA).unavailable()).isNull();
+        assertThat(new EcphoriaEngine(DataStoreTestImages.ECPHORIA).version()).isEqualTo("0.3.1-memory");
 
         String digest = DataStoreTestImages.OPENSEARCH.substring(DataStoreTestImages.OPENSEARCH.indexOf('@'));
         OpenSearchEngine outside = new OpenSearchEngine("docker.io/opensearchproject/opensearch:2.19.3" + digest);
