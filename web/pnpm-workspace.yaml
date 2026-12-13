@@ -14,10 +14,10 @@ savePrefix: ''
 # À remonter à 1440 si l'on accepte de n'épingler que des versions de la veille.
 minimumReleaseAge: 60
 
-# Les paquets @graal/* sont ceux du design system de la maison (graalsystems/design-system) : une version
+# Les paquets @graalsystems/* sont ceux du design system de la maison (graalsystems/design-system) : une version
 # publiée le jour même doit pouvoir être épinglée, comme `savePrefix` l'impose (versions exactes).
 minimumReleaseAgeExclude:
-  - '@graal/*'
+  - '@graalsystems/*'
 
 # pnpm 12 remplace `onlyBuiltDependencies` / `ignoredBuiltDependencies` par `allowBuilds`, et
 # **échoue** (ERR_PNPM_IGNORED_BUILDS, là où pnpm 10 se contentait d'un avertissement) tant qu'un

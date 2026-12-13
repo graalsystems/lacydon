@@ -1,24 +1,24 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /*
- * Feuille d'entrée de la console. Aucune couleur ici : tout vient des paquets @graal/*.
+ * Feuille d'entrée de la console. Aucune couleur ici : tout vient des paquets @graalsystems/*.
  * Ordre : Tailwind → preset graal (rôles, échelles, variantes et animations shadcn) → noms hérités de
  * la console (`--color-signal*`) → base → thème `graal-night` (angles droits) et sa direction
- * « nuit électrique » → feuille des composants @graal/react.
+ * « nuit électrique » → feuille des composants @graalsystems/react.
  *
  * DIRECTION « nuit électrique » (2026-10-02, demande de Vincent : « comme pour le site, je veux
  * que l'app ait le style de Temporal ») : angles droits, filets teintés violet, bouton principal en
  * dégradé, boutons / onglets / en-têtes de tableau / navigation en Geist Mono, titres en Geist 300.
- * Elle vit désormais dans le design system (`@graal/themes/graal-night/direction.css`, partagée avec le
+ * Elle vit désormais dans le design system (`@graalsystems/themes/graal-night/direction.css`, partagée avec le
  * site) ; la teinte vient de `primary` (`--g-night-tint`, par défaut), l'accent indigo-violet unique,
  * et non de `agent`, le fuchsia RÉSERVÉ aux agents IA. Ne reste ici que ce qui est propre à la console.
  */
 @import "tailwindcss";
-@import "@graal/tailwind/preset.css";
-@import "@graal/tailwind/compat/lacydon.css";
-@import "@graal/tailwind/base.css";
-@import "@graal/themes/graal-night.css";
-@import "@graal/themes/graal-night/direction.css";
-@import "@graal/react/styles.css";
+@import "@graalsystems/tailwind/preset.css";
+@import "@graalsystems/tailwind/compat/lacydon.css";
+@import "@graalsystems/tailwind/base.css";
+@import "@graalsystems/themes/graal-night.css";
+@import "@graalsystems/themes/graal-night/direction.css";
+@import "@graalsystems/react/styles.css";
 
 @layer base {
   /*

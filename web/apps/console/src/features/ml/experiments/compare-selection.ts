@@ -7,7 +7,7 @@
  * (`--color-chart-1..3`), une forme de marqueur (rond, carré, losange) et un motif de trait (plein,
  * tirets, pointillés). Depuis DA-6, la palette est propre aux graphiques et reste distincte sous
  * deutéranopie, protanopie et tritanopie (ΔE OKLab × 100 ≥ 10 entre toutes les paires, tenu par
- * `@graal/tokens`, voir CONTRAST.md) ; au-delà de trois courbes, un graphique devient illisible
+ * `@graalsystems/tokens`, voir CONTRAST.md) ; au-delà de trois courbes, un graphique devient illisible
  * bien avant que la palette s'épuise. La couleur reste doublée : forme, trait, libellé direct et
  * légende portent l'identité (WCAG 1.4.1).
  *

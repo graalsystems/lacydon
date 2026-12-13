@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { DEFAULT_MODE, MODES, type Mode } from '@graal/tokens';
+import { DEFAULT_MODE, MODES, type Mode } from '@graalsystems/tokens';
 
 /**
- * Les thèmes de la console (aucune couleur ici : les valeurs vivent dans @graal/tokens et
- * @graal/themes). Le thème s'applique via <html data-theme="…" data-mode="…">.
+ * Les thèmes de la console (aucune couleur ici : les valeurs vivent dans @graalsystems/tokens et
+ * @graalsystems/themes). Le thème s'applique via <html data-theme="…" data-mode="…">.
  *
  * Un seul thème : `graal-night`, la direction « nuit électrique » du design system (angles droits,
  * filets teintés). Un identifiant mémorisé qui n'est plus dans cette liste — dont `graal`, le thème

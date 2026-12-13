@@ -27,7 +27,7 @@ import { useTheme } from '@/theme/theme-provider';
  *
  * L'aperçu SOMBRE n'existe que si la console est en sombre : c'était vrai des anciens tokens, dont les
  * valeurs sombres étaient les défauts de `:root` sans sélecteur propre (un sous-arbre `data-mode="dark"`
- * dans une page claire restait clair). `@graal/tokens` les redéclare désormais sous `[data-mode="dark"]` :
+ * dans une page claire restait clair). `@graalsystems/tokens` les redéclare désormais sous `[data-mode="dark"]` :
  * l'aperçu sombre serait possible partout, mais la page garde son comportement (migration sans écart).
  * L'aperçu clair, lui, se pose partout.
  */

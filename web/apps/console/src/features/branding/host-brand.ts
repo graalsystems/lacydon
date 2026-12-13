@@ -5,11 +5,11 @@ import { deploymentTheme } from './deployment-theme';
 /**
  * Le token surchargé par la marque blanche : l'aplat d'accent (`--g-primary`, le rôle `primary` du
  * design system), dont dérivent `--g-primary-subtle`/`-line`/`-hover`, les noms hérités de la console
- * (`--color-signal*`, `--color-primary*`, par `@graal/tailwind/compat/lacydon.css`), `bg-primary`, le
+ * (`--color-signal*`, `--color-primary*`, par `@graalsystems/tailwind/compat/lacydon.css`), `bg-primary`, le
  * bouton principal et le sigle. C'est une VALEUR de token posée à l'exécution sur `<html>` (style en
  * ligne, plus fort que `[data-mode="light"]`), pas une couleur écrite dans le code : la règle « tokens
  * uniquement » tient. Le texte des boutons reste `--g-primary-foreground` ; `primary-text` (liens,
- * focus) n'est pas touché : son contraste sur le fond est garanti par le budget de @graal/theme, une
+ * focus) n'est pas touché : son contraste sur le fond est garanti par le budget de @graalsystems/theme, une
  * couleur de locataire ne l'est pas. Un thème de déploiement (`deployment-theme.ts`) est posé AVANT :
  * la couleur du locataire s'applique par-dessus.
  */

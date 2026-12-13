@@ -5,7 +5,7 @@ ne redéfinit ni gabarit `.ftl` ni classe `kc*`. Direction **« nuit électrique
 que la page de connexion de la console : aurore granuleuse, angles droits, carte à ombre décalée, bouton
 principal en dégradé indigo en Geist Mono.
 
-Le thème est **généré** par `graal-outputs keycloak` (`@graal/outputs`, devDependency de `web/package.json`) :
+Le thème est **généré** par `graal-outputs keycloak` (`@graalsystems/outputs`, devDependency de `web/package.json`) :
 `node web/tools/keycloak-theme/gen.mjs` le réécrit à partir du thème `graal-night` (`graal.css`, dont le bloc
 `<graal-tokens>`, `theme.properties`, les deux logos, Geist et Geist Mono en woff2 latins OFL-1.1) et y
 recopie les messages `graal/login/messages` (`fr`, `en`), seul fichier à éditer à la main. `gen.mjs --check`

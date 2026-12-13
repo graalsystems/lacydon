@@ -1323,7 +1323,7 @@ console:
     # AJOUTER une origine, jamais pour retirer celle de Keycloak.
     cspConnectSrc: ""
     # Thème de déploiement : l'URL (MÊME origine que la console, CSP oblige) du dossier de
-    # `graal-theme folder` (`theme.resolved.json`, un thème RÉSOLU de @graal/theme, et `theme.css`). Vide = `/theme` quand
+    # `graal-theme folder` (`theme.resolved.json`, un thème RÉSOLU de @graalsystems/theme, et `theme.css`). Vide = `/theme` quand
     # `console.theme.configMap` est posé, sinon rien : la console garde son thème d'origine et ne
     # fait aucune requête. Injecté dans /env.js (GRAAL_THEME_URL), comme les autres valeurs d'`env`.
     themeUrl: ""

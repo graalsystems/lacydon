@@ -1,4 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-// Réexport fin : le composant vit dans le design system (@graal/react), source unique. Les imports
+// Réexport fin : le composant vit dans le design system (@graalsystems/react), source unique. Les imports
 // de la console (`@/components/ui/tooltip`) ne changent pas.
-export * from '@graal/react/tooltip';
+export * from '@graalsystems/react/tooltip';

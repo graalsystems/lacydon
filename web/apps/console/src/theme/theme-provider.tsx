@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import faviconGraal from '@graal/brand/logos/favicon-graal.svg?url';
-import { applyTheme } from '@graal/theme/dom';
+import faviconGraal from '@graalsystems/brand/logos/favicon-graal.svg?url';
+import { applyTheme } from '@graalsystems/theme/dom';
 import {
   createContext,
   useContext,

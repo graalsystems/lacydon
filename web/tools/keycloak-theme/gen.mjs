@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
 /*
- * Génère le thème de connexion Keycloak `graal` avec `graal-outputs keycloak` (@graal/outputs) :
+ * Génère le thème de connexion Keycloak `graal` avec `graal-outputs keycloak` (@graalsystems/outputs) :
  * graal.css (bloc <graal-tokens>), theme.properties, les logos (dont graal-logo-graphite.svg), Geist,
  * puis les messages de ./graal/login/messages. Thème : graal-night (direction « nuit électrique »), mode sombre.
  *
  *   node web/tools/keycloak-theme/gen.mjs          # réécrit ./graal
  *   node web/tools/keycloak-theme/gen.mjs --check  # échoue si ./graal diverge (sync-to-chart.sh --check)
  *
- * Le binaire est celui de `web/node_modules/.bin/graal-outputs` (devDependency `@graal/outputs` de
+ * Le binaire est celui de `web/node_modules/.bin/graal-outputs` (devDependency `@graalsystems/outputs` de
  * web/package.json) ; GRAAL_OUTPUTS_BIN le remplace (poste sans `pnpm install`).
  */
 import { spawnSync } from 'node:child_process';

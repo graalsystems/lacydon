@@ -2,4 +2,4 @@
 // `cn` vit dans le design system : son tailwind-merge connaît les échelles graal (tailles `text-table`,
 // `text-control`, rayons `rounded-card`/`rounded-pill`…), sans quoi `text-table` serait pris pour une
 // couleur et supprimé par `text-muted-foreground`.
-export { cn } from '@graal/react/cn';
+export { cn } from '@graalsystems/react/cn';

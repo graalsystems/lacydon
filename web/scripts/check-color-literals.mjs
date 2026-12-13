@@ -4,7 +4,7 @@
 // MD(X) et **.astro** sous web/apps/**. Les TS/TSX sont couverts par ESLint (no-restricted-syntax,
 // eslint.config.js) — mais ESLint n'a pas d'astro-eslint-parser ici, donc les composants et pages
 // du site marketing n'étaient couverts par AUCUN des deux. C'est ce trou que `.astro` ferme.
-// Les valeurs de couleur vivent dans les paquets @graal/tokens et @graal/themes (node_modules) : aucun
+// Les valeurs de couleur vivent dans les paquets @graalsystems/tokens et @graalsystems/themes (node_modules) : aucun
 // fichier de ce dépôt n'a le droit d'en contenir.
 // Usage : node scripts/check-color-literals.mjs  (code de sortie 1 si une couleur en dur est trouvée)
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -20,7 +20,7 @@ const SKIP_BASENAMES = new Set(['CLAUDE.md']);
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'coverage', 'playwright-report', 'test-results', '.vite']);
 /**
  * Fichiers GÉNÉRÉS et gitignorés : ils n'existent qu'après un `dev`/`build`, et contiennent
- * légitimement une couleur copiée depuis @graal/tokens. Sans cette liste, `pnpm -C web lint`
+ * légitimement une couleur copiée depuis @graalsystems/tokens. Sans cette liste, `pnpm -C web lint`
  * passe sur un dépôt frais et échoue dès qu'un build a tourné — le contrôle n'était plus rejouable.
  */
 const SKIP_FILES = new Set([]);

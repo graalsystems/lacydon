@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Mode, ResolvedTheme } from '@graal/theme';
+import type { Mode, ResolvedTheme } from '@graalsystems/theme';
 import { runtimeEnv } from '@/lib/env';
 
 /**
  * Thème de déploiement : l'opérateur monte tel quel un dossier (`console.theme.configMap` du chart, servi
  * sur `/theme/`) construit par `graal-theme folder` : `theme.resolved.json` — le thème RÉSOLU de
- * @graal/theme —, `theme.css`, sa feuille, et à plat les fichiers qu'ils citent (logos, favicon, polices).
+ * @graalsystems/theme —, `theme.css`, sa feuille, et à plat les fichiers qu'ils citent (logos, favicon, polices).
  * La console le lit avant le premier rendu, comme
  * `prefetchHostBrand` lit la marque d'un domaine personnalisé, et borne l'attente de la même façon :
  * un dossier absent, lent, invalide ou une feuille qui ne charge pas laissent le thème graal d'origine.
@@ -135,7 +135,7 @@ export async function prefetchDeploymentTheme(
     const body: unknown = await response.json();
     // Import dynamique : le validateur (schémas, budget de contraste) n'entre pas dans le bundle d'une
     // console sans thème de déploiement.
-    const { hasErrors, validate } = await import('@graal/theme');
+    const { hasErrors, validate } = await import('@graalsystems/theme');
     // Un thème servi est un thème RÉSOLU ; un refus (schéma, budget de contraste) ne s'applique jamais.
     if (hasErrors(validate(body))) return undefined;
     const theme = body as ResolvedTheme;

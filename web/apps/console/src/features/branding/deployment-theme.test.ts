@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { ResolvedTheme } from '@graal/theme';
+import type { ResolvedTheme } from '@graalsystems/theme';
 // Le thème d'exemple « acme » du design system, tel que `graal-theme folder` écrit `theme.resolved.json`
 // (chemins de fichiers `/<fichier>`).
-import acmeRaw from '@graal/themes/example/folder/theme.resolved.json?raw';
+import acmeRaw from '@graalsystems/themes/example/folder/theme.resolved.json?raw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRuntimeEnv } from '@/lib/env';
 import { applyStoredTheme } from '@/theme/theme-provider';
@@ -98,7 +98,7 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
   it('un chemin de fichier qui n’est pas un simple nom (hôte, sous-dossier, point) est écarté sans refuser le thème', async () => {
     stop = stylesheetOutcome('load');
     const hostile = acme();
-    // Ces trois chemins passent le schéma de @graal/theme : seule la console les arrête.
+    // Ces trois chemins passent le schéma de @graalsystems/theme : seule la console les arrête.
     hostile.logo = '//evil.example/logo.svg';
     hostile.logo_dark = '/api/v1/brand/autre/logo.svg';
     hostile.favicon = '/.';
@@ -169,7 +169,7 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
     it('un thème qui passe le schéma mais casse le budget de contraste est refusé', async () => {
       stop = stylesheetOutcome('load');
       const unreadable = acme();
-      // Texte d'accent noir sur le fond sombre : le budget de @graal/theme le refuse.
+      // Texte d'accent noir sur le fond sombre : le budget de @graalsystems/theme le refuse.
       unreadable.tokens.dark['primary-text'] = BLACK;
       vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(unreadable));
       await expect(prefetchDeploymentTheme()).resolves.toBeUndefined();
