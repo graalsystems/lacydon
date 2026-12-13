@@ -1789,6 +1789,7 @@ export const en: DeepStrings<typeof fr> = {
         qdrant: 'Qdrant',
         milvus: 'Milvus',
         opensearch: 'OpenSearch',
+        ecphoria: 'Ecphoria',
       },
     },
     selectNode: 'Select a node to see its parameters.',

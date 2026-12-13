@@ -93,6 +93,31 @@ public final class DataStoreMixins {
         private Integer replicationFactor;
     }
 
+    /** Ecphoria : les options sont posées à la création ; les clés clientes ne portent que leur empreinte. */
+    @JsonTypeName("ecphoria")
+    public abstract static class EcphoriaOptionsMixin {
+        @JsonProperty("lexical_profile")
+        private String lexicalProfile;
+        @JsonProperty("client_keys")
+        private java.util.List<graal.systems.system.EcphoriaDataStoreOptions.ClientKey> clientKeys;
+        @JsonProperty("external_clients")
+        private java.util.List<graal.systems.system.EcphoriaDataStoreOptions.ExternalClient> externalClients;
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public abstract static class EcphoriaEmbeddingMixin {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public abstract static class EcphoriaClientKeyMixin {
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public abstract static class EcphoriaExternalClientMixin {
+        @JsonProperty("pod_labels")
+        private java.util.Map<String, String> podLabels;
+    }
+
     @JsonTypeName("opensearch")
     public abstract static class OpenSearchOptionsMixin {
     }

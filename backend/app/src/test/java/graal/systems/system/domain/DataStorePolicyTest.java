@@ -112,7 +112,7 @@ class DataStorePolicyTest {
     void defaults() {
         StepVerifier.create(this.manager.findEngines(tenant("energie-demo")).collectList())
                 .assertNext(all -> {
-                    assertThat(all).extracting(DataStoreEnginePolicy::getEngine).containsExactly("neo4j", "milvus", "qdrant", "opensearch");
+                    assertThat(all).extracting(DataStoreEnginePolicy::getEngine).containsExactly("neo4j", "milvus", "qdrant", "opensearch", "ecphoria");
                     DataStoreEnginePolicy qdrant = all.get(2);
                     assertThat(qdrant.getMinReplicas()).isEqualTo(1);
                     assertThat(qdrant.getMaxReplicas()).isEqualTo(5);
@@ -122,6 +122,13 @@ class DataStorePolicyTest {
                     assertThat(qdrant.getFamily()).isEqualTo("vector");
                     assertThat(qdrant.getAvailable()).isTrue();
                     assertThat(all.get(3).getCapability().getForbiddenReplicas()).containsExactly(2);
+                    // Ecphoria : famille search, 1..5 répliques (2 refusé : pas de quorum Raft), une copie.
+                    DataStoreEnginePolicy ecphoria = all.get(4);
+                    assertThat(ecphoria.getFamily()).isEqualTo("search");
+                    assertThat(ecphoria.getMaxReplicas()).isEqualTo(5);
+                    assertThat(ecphoria.getMaxCopies()).isEqualTo(1);
+                    assertThat(ecphoria.getCapability().getForbiddenReplicas()).containsExactly(2);
+                    assertThat(ecphoria.getCapability().isCopies()).isFalse();
                     assertThat(all.get(0).getEditions()).containsExactly("community");
                     assertThat(all.get(0).getMaxReplicas()).isEqualTo(1);
                     assertThat(all.get(1).getMaxReplicas()).isEqualTo(1);
@@ -141,7 +148,7 @@ class DataStorePolicyTest {
         this.manager.setScaleDownEnabled(true);
         StepVerifier.create(this.manager.findEngines(tenant("energie-demo")).collectList())
                 .assertNext(all -> assertThat(all).extracting(p -> p.getEngine() + "=" + p.getCapability().isScaleDown())
-                        .containsExactly("neo4j=true", "milvus=false", "qdrant=true", "opensearch=true"))
+                        .containsExactly("neo4j=true", "milvus=false", "qdrant=true", "opensearch=true", "ecphoria=false"))
                 .verifyComplete();
         assertThat(DataStoreEngines.capability("neo4j", "community").isScaleDown()).isFalse();
         assertThat(DataStoreEngines.capability("neo4j", "enterprise").isScaleDown()).isTrue();

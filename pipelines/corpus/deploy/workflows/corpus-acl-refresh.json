@@ -1,0 +1,41 @@
+{
+  "name": "corpus-acl-refresh",
+  "description": "Chaque heure : relit les permissions de chaque conteneur et révoque vite les droits retirés.",
+  "schedule": {
+    "type": "cron",
+    "cron_expression": "41 * * * *",
+    "timezone": "Europe/Paris",
+    "infrastructure_id": "<ID_INFRASTRUCTURE>"
+  },
+  "max_active_runs": 1,
+  "max_parallel_tasks": 16,
+  "failure_policy": "downstream",
+  "inputs": [
+    {
+      "name": "containers",
+      "type": "json",
+      "required": true,
+      "default": "[\"confluence/ENG\", \"sharepoint/<siteId>/<driveId>\"]",
+      "description": "Conteneurs à traiter, `<source>/<conteneur>` (sortie de `python -m graal_corpus.containers`)."
+    }
+  ],
+  "labels": {
+    "pipeline": "corpus"
+  },
+  "tasks": [
+    {
+      "type": "job",
+      "name": "acl_refresh",
+      "ref": "<ID_JOB_corpus-acl-refresh>",
+      "depends": [],
+      "retries": 1,
+      "retry_delay_seconds": 60,
+      "for_each": "{{ params.containers }}",
+      "max_parallel": 4,
+      "parameters": [
+        "target={{ item }}"
+      ],
+      "timeout_seconds": 3900
+    }
+  ]
+}

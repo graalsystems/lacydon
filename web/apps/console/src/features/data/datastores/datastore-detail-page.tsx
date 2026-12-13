@@ -40,6 +40,15 @@ import {
   type ContractInspectedObject,
 } from './datastore-api';
 import { DataStoreDeleteAction, DataStorePowerActions } from './datastore-actions';
+import {
+  accessSchema,
+  ecphoriaAccessFields,
+  ECPHORIA_SECRETS,
+  FINGERPRINT_COMMAND,
+  formatPodLabels,
+  accessValues,
+  toAccessPayload,
+} from './ecphoria-options';
 import { replicationFields, scaleSchema, scaleValues, toScalePayload } from './datastore-forms';
 import { datastoreFamily, editionOf, replicationBounds, serverDetail, serverField } from './datastore-model';
 import { isDataStoreTab, type DataStoreTab } from './datastore-tabs';
@@ -97,6 +106,17 @@ export function DataStoreDetailPage({
       label: t('datastores.detail.tabs.access'),
       content: () => <AccessTab store={data} />,
     },
+    ...(data?.engine === 'ecphoria'
+      ? [
+          {
+            id: 'clients',
+            label: t('datastores.detail.tabs.clients'),
+            permission: '/datastore/edit',
+            resource,
+            content: () => <ClientsTab store={data} onPatch={(operations) => save.mutateAsync(operations)} />,
+          } satisfies DetailTab,
+        ]
+      : []),
     {
       id: 'scale',
       label: t('datastores.detail.tabs.scale'),
@@ -275,6 +295,7 @@ function SummaryTab({
         <DefinitionRow label={t('datastores.form.fields.storageClass')}>
           <span className="font-mono text-xs">{store?.storage_class ?? '—'}</span>
         </DefinitionRow>
+        {store?.engine === 'ecphoria' && <EcphoriaSummaryRows store={store} />}
         {store?.options?.replication_factor !== undefined && (
           <DefinitionRow label={t('datastores.detail.replicationFactor')}>
             <span className="tabular-nums">{store.options.replication_factor}</span>
@@ -302,6 +323,150 @@ function SummaryTab({
             ? 'datastores.detail.credentialsNoteCommunity'
             : 'datastores.detail.credentialsNote',
         )}
+      </p>
+    </div>
+  );
+}
+
+function EcphoriaSummaryRows({ store }: { store: ContractDataStore }) {
+  const { t } = useTranslation();
+  const embedding = store.options?.embedding;
+  const provider = embedding?.provider ?? 'none';
+  return (
+    <>
+      <DefinitionRow label={t('datastores.ecphoria.fields.provider')}>
+        <span data-testid="datastore-ecphoria-provider">
+          {t(`datastores.ecphoria.providers.${provider}`)}
+          {embedding?.model ? ` · ${embedding.model}` : ''}
+          {embedding?.dimension ? ` · ${embedding.dimension}` : ''}
+        </span>
+      </DefinitionRow>
+      <DefinitionRow label={t('datastores.ecphoria.fields.lexical')}>
+        {t(`datastores.ecphoria.lexicalProfiles.${store.options?.lexical_profile ?? 'default'}`)}
+      </DefinitionRow>
+    </>
+  );
+}
+
+/**
+ * Les secrets d'un magasin Ecphoria, par leur NOM seulement (jamais leur valeur) : ce qu'un job peut lier
+ * (clé en lecture seule : rôle « source » ; clé d'écriture : rôle « destination ») et ce qui reste à la
+ * plateforme (administration). Puis les clés et clients externes DÉCLARÉS, en lecture seule ici.
+ */
+function EcphoriaSecrets({ store }: { store: ContractDataStore }) {
+  const { t } = useTranslation();
+  const keys = store.options?.client_keys ?? [];
+  const clients = store.options?.external_clients ?? [];
+  return (
+    <section className="space-y-3" aria-labelledby="datastore-secrets-title" data-testid="datastore-secrets">
+      <h3 id="datastore-secrets-title" className="text-caption text-muted-foreground uppercase">
+        {t('datastores.ecphoria.secrets.title')}
+      </h3>
+      <p className="max-w-2xl text-2xs text-muted-foreground">{t('datastores.ecphoria.secrets.help')}</p>
+      <ul className="space-y-1 text-control">
+        {ECPHORIA_SECRETS.map((secret) => (
+          <li
+            key={secret.name}
+            className="flex flex-wrap items-baseline gap-x-3"
+            data-testid={`datastore-secret-${secret.name}`}
+          >
+            <span className="font-mono text-xs">{secret.name}</span>
+            <span className="text-2xs text-muted-foreground">
+              {t(`datastores.ecphoria.secrets.${secret.mode}`)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <h3 className="text-caption text-muted-foreground uppercase">
+        {t('datastores.ecphoria.fields.clientKeys')}
+      </h3>
+      {keys.length === 0 ? (
+        <p className="text-2xs text-muted-foreground">{t('datastores.ecphoria.noKeys')}</p>
+      ) : (
+        <ul className="space-y-1 text-control" data-testid="datastore-declared-keys">
+          {keys.map((key) => (
+            <li key={key.name} className="flex flex-wrap items-baseline gap-x-3">
+              <span className="font-mono text-xs">{key.name}</span>
+              <span className="text-2xs text-muted-foreground">
+                {t(`datastores.ecphoria.roles.${key.role}`)}
+              </span>
+              <span className="font-mono text-2xs text-muted-foreground">{key.sha256.slice(0, 12)}…</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <h3 className="text-caption text-muted-foreground uppercase">
+        {t('datastores.ecphoria.fields.externalClients')}
+      </h3>
+      {clients.length === 0 ? (
+        <p className="text-2xs text-muted-foreground">{t('datastores.ecphoria.noClients')}</p>
+      ) : (
+        <ul className="space-y-1 text-control" data-testid="datastore-declared-clients">
+          {clients.map((client) => (
+            <li
+              key={`${client.namespace}/${formatPodLabels(client.pod_labels)}`}
+              className="flex flex-wrap items-baseline gap-x-3"
+            >
+              <span className="font-mono text-xs">{client.namespace}</span>
+              <span className="font-mono text-2xs text-muted-foreground">
+                {formatPodLabels(client.pod_labels)}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Clés et clients externes d'un magasin Ecphoria : `PATCH` de `/options/client_keys` et
+ * `/options/external_clients` (JSON Patch). Le serveur re-rend le Secret des clés et la NetworkPolicy et
+ * redémarre les pods (une fois) ; un `PATCH` identique ne redémarre rien. L'index (fournisseur de vecteurs,
+ * profil lexical) ne se change pas : 400 `DATASTORE_OPTIONS_IMMUTABLE`, dit ici avec sa raison.
+ */
+function ClientsTab({
+  store,
+  onPatch,
+}: {
+  store: ContractDataStore;
+  onPatch: (operations: Parameters<typeof patchDataStore>[1]) => Promise<unknown>;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="max-w-3xl space-y-3">
+      <ResourceForm
+        key={store.updated ?? ''}
+        mode="edit"
+        original={store}
+        schema={accessSchema(t)}
+        fields={ecphoriaAccessFields(t)}
+        initialValues={accessValues(store)}
+        toPayload={(values) => toAccessPayload(store, values)}
+        onPatch={onPatch}
+        submitLabel={t('datastores.ecphoria.save')}
+        mapServerError={(error: ApiError) => {
+          const field = serverField(error, 'replicas');
+          return {
+            ...(field ? { fields: { [field]: t('datastores.form.errors.server') } } : {}),
+            message:
+              error.code === 'DATASTORE_OPTIONS_IMMUTABLE'
+                ? `${t('datastores.ecphoria.immutable')} ${serverDetail(error)}`
+                : serverDetail(error),
+          };
+        }}
+        testId="datastore-clients"
+      />
+      <p
+        className="flex items-start gap-2 text-2xs text-muted-foreground"
+        data-testid="datastore-clients-note"
+      >
+        <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        {t('datastores.ecphoria.restartNote')}
+      </p>
+      <p className="flex items-start gap-2 text-2xs text-muted-foreground">
+        <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        {t('datastores.ecphoria.fingerprintHelp', { command: FINGERPRINT_COMMAND })}
       </p>
     </div>
   );
@@ -354,6 +519,7 @@ function AccessTab({ store }: { store: ContractDataStore | undefined }) {
         }}
         testId="datastore-endpoints"
       />
+      {store?.engine === 'ecphoria' && <EcphoriaSecrets store={store} />}
       <section className="space-y-2" aria-labelledby="datastore-certificate-title">
         <h3 id="datastore-certificate-title" className="text-caption text-muted-foreground uppercase">
           {t('datastores.certificate.title')}

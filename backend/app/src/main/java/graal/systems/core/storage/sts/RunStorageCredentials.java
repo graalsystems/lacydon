@@ -156,8 +156,12 @@ public class RunStorageCredentials {
         boolean[] created = {false};
         Mono<TemporaryCredentials> flight = this.inFlight.computeIfAbsent(flightKey, k -> {
             created[0] = true;
+            // Retiré AVANT la remise du résultat (doOnSuccess et doOnError passent avant l'aval), pas après
+            // (doFinally) : sinon une demande faite dès la remise retrouvait ce vol déjà abouti et s'y joignait, au
+            // lieu de relire le cache et, s'il ne la couvre pas, d'émettre.
             return Blocking.call(() -> issue(tenantId, key, policy, requested))
-                    .doFinally(signal -> this.inFlight.remove(k))
+                    .doOnSuccess(issued -> this.inFlight.remove(k))
+                    .doOnError(failed -> this.inFlight.remove(k))
                     .cache();
         });
         if (!created[0]) {

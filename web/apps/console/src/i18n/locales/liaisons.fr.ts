@@ -5,7 +5,7 @@
  */
 export const connectionBindingsFr = {
   field: 'Connexions liées',
-  help: 'Chaque run reçoit les éléments de la connexion en variables, sous le préfixe choisi : <PRÉFIXE>_HOST, <PRÉFIXE>_PASSWORD… Un préfixe qui contient « __ » donne <PRÉFIXE>__CREDENTIALS, le DSN que lit dlt. Les valeurs secrètes passent par le Secret du run, si l’identité du job peut lire le secret de la connexion.',
+  help: 'Chaque run reçoit les éléments de la connexion en variables, sous le préfixe choisi : <PRÉFIXE>_HOST, <PRÉFIXE>_PASSWORD… Un préfixe qui contient « __ » donne <PRÉFIXE>__CREDENTIALS, le DSN que lit dlt. Les valeurs secrètes passent par le Secret du run, si l’identité du job peut lire le secret de la connexion. Pour un magasin Ecphoria, le rôle est le mode d’accès : Source reçoit la clé en lecture seule (droit /datastore/read), Destination la clé d’écriture (droit /datastore/edit) ; la clé d’administration ne se lie jamais.',
   continuousHelp:
     'Un job continu ne reçoit pas ses connexions liées : son lancement est refusé tant qu’il en porte.',
   columns: {
@@ -31,9 +31,9 @@ export const connectionBindingsFr = {
       'Liaison {{row}} : ce préfixe et {{detail}} se prolongent l’un l’autre, leurs variables se confondraient.',
     connectionUnknown: 'Liaison {{row}} : cette connexion n’est pas une connexion du projet.',
     connectionUnsupported:
-      'Liaison {{row}} : une connexion {{detail}} ne se lie pas (bases, http et s3 seulement).',
+      'Liaison {{row}} : une connexion {{detail}} ne se lie pas (bases, http, s3 et magasin Ecphoria seulement).',
     connectionIncomplete:
-      'Liaison {{row}} : la connexion n’a pas de destination (hôte, URL de base ou bucket).',
+      'Liaison {{row}} : la connexion n’a pas de destination (hôte, URL de base, bucket ou magasin).',
     envCollision:
       'Liaison {{row}} : la variable {{detail}} est déjà posée par les variables d’environnement du job.',
   },

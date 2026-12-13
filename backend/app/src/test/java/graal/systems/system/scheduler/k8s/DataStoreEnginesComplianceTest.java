@@ -50,6 +50,8 @@ class DataStoreEnginesComplianceTest {
     static final String NEO4J_IMAGE = "registry.example.com/dockerhub-proxy/library/neo4j:5.26-community";
     static final String NEO4J_EE_IMAGE = "registry.example.com/dockerhub-proxy/library/neo4j:5.26-enterprise";
     static final String MILVUS_IMAGE = "registry.example.com/dockerhub-proxy/milvusdb/milvus:v2.5.18";
+    /** Une étiquette de test : aucune version publiée d'Ecphoria ne porte encore l'API documentaire (rien n'est épinglé). */
+    static final String ECPHORIA_IMAGE = "registry.example.com/dockerhub-proxy/ecphoria/ecphoria:0.0.0-test";
 
     private final FreemarkerRenderer renderer = new FreemarkerRenderer(Optional.empty());
 
@@ -59,6 +61,7 @@ class DataStoreEnginesComplianceTest {
         engines.add(new OpenSearchEngine(OPENSEARCH_IMAGE));
         engines.add(new Neo4jEngine(NEO4J_IMAGE, NEO4J_EE_IMAGE));
         engines.add(new MilvusEngine(MILVUS_IMAGE));
+        engines.add(new EcphoriaEngine(ECPHORIA_IMAGE));
         return engines;
     }
 
@@ -122,7 +125,10 @@ class DataStoreEnginesComplianceTest {
                 Arguments.of("neo4j:enterprise", 5, 3, NEO4J_EE_IMAGE, 7474),
                 Arguments.of(DataStoreEngines.OPENSEARCH, 1, 1, OPENSEARCH_IMAGE, 1000),
                 Arguments.of(DataStoreEngines.OPENSEARCH, 3, 2, OPENSEARCH_IMAGE, 1000),
-                Arguments.of(DataStoreEngines.OPENSEARCH, 5, 3, OPENSEARCH_IMAGE, 1000));
+                Arguments.of(DataStoreEngines.OPENSEARCH, 5, 3, OPENSEARCH_IMAGE, 1000),
+                Arguments.of(DataStoreEngines.ECPHORIA, 1, 1, ECPHORIA_IMAGE, 1000),
+                Arguments.of(DataStoreEngines.ECPHORIA, 3, 1, ECPHORIA_IMAGE, 1000),
+                Arguments.of(DataStoreEngines.ECPHORIA, 5, 1, ECPHORIA_IMAGE, 1000));
     }
 
     @ParameterizedTest(name = "{0} × {1} : PSA restricted, image Harbor, Retain, aucun jeton, aucun secret en clair")

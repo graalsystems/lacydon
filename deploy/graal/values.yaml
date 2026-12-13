@@ -833,6 +833,19 @@ api:
     neo4j: ""
     neo4jEnterprise: ""
     milvus: ""
+    # Ecphoria (ADR 0126). VIDE : non émise, le moteur répond 501 datastore.ecphoria à la création et
+    # `GET /datastore-engines` le marque `available: false` ; AUCUNE image par défaut, jamais. À renseigner par
+    # l'opérateur : une image d'Ecphoria dont la version porte l'API documentaire (ACL, /documents/batch, /documents/search,
+    # rôle `service`), épinglée par digest comme les autres. Une image plus ancienne démarre mais ne sert pas le pipeline.
+    ecphoria: ""
+  # Ecphoria, REST en TLS (ADR 0126). FAUX par défaut : le REST du magasin reste en HTTP clair (NetworkPolicy et clés
+  # d'API pour seule frontière) et rien n'est émis. Vrai : graal-api reçoit GRAAL_DATASTORE_ECPHORIA_TLS=true, et le
+  # StatefulSet des magasins créés ENSUITE monte le certificat auto-signé du magasin, pose
+  # ECPHORIA_GATEWAY__TLS__CERT_PATH et ECPHORIA_GATEWAY__TLS__KEY_PATH, sonde en https ; l'adresse du magasin devient
+  # https et une liaison de job reçoit <P>_SSLROOTCERT. Ne l'activer qu'avec une image d'Ecphoria qui sert ce TLS : la
+  # position activée n'a été prouvée que par rendu de gabarit, aucune image n'a tourné.
+  datastoreEcphoria:
+    tls: false
   # ADR 0119 : adoption d'un cluster PostgreSQL Zalando existant (standby par l'archive WAL-G, puis promotion).
   # Faux : 501 datawarehouse.adopted-cluster. `operatorNamespace` : namespace de l'opérateur Zalando (vide : défaut du code).
   adoptedCluster:

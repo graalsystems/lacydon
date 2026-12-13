@@ -272,8 +272,12 @@ public class CoreJacksonConfigurer {
         builder.addMixIn(OpenSearchDataStoreOptions.class, DataStoreMixins.OpenSearchOptionsMixin.class);
         builder.addMixIn(Neo4jDataStoreOptions.class, DataStoreMixins.Neo4jOptionsMixin.class);
         builder.addMixIn(MilvusDataStoreOptions.class, DataStoreMixins.MilvusOptionsMixin.class);
+        builder.addMixIn(EcphoriaDataStoreOptions.class, DataStoreMixins.EcphoriaOptionsMixin.class);
+        builder.addMixIn(EcphoriaDataStoreOptions.Embedding.class, DataStoreMixins.EcphoriaEmbeddingMixin.class);
+        builder.addMixIn(EcphoriaDataStoreOptions.ClientKey.class, DataStoreMixins.EcphoriaClientKeyMixin.class);
+        builder.addMixIn(EcphoriaDataStoreOptions.ExternalClient.class, DataStoreMixins.EcphoriaExternalClientMixin.class);
         builder.registerSubtypes(QdrantDataStoreOptions.class, OpenSearchDataStoreOptions.class, Neo4jDataStoreOptions.class,
-                MilvusDataStoreOptions.class);
+                MilvusDataStoreOptions.class, EcphoriaDataStoreOptions.class);
         builder.addMixIn(DataStoreEnginePolicy.class, DataStoreMixins.EnginePolicyMixin.class);
         builder.addMixIn(DataStoreEnginePolicy.Capability.class, DataStoreMixins.CapabilityMixin.class);
         builder.addMixIn(DataStoreInspection.class, DataStoreMixins.InspectionMixin.class);

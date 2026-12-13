@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { denyPlatformAdmin, seedTenantPolicy } from './datastore-handlers';
+import { denyPlatformAdmin, pinEcphoriaImage, seedTenantPolicy } from './datastore-handlers';
 
 /**
  * Cas du test de contrat des magasins GÉRÉS non SQL (ADR 0120, 2026-11-14) : `/datastores` (liste, création,
@@ -23,6 +23,7 @@ export type DatastoreCase = {
 const TENANT = 'graal-admin';
 const QDRANT = 'ds_qdrant_docs';
 const NEO4J = 'ds_neo4j_reseau';
+const ECPHORIA = 'ds_ecphoria_corpus';
 const JSON_MEDIA = 'application/json';
 const PATCH_MEDIA = 'application/json-patch+json';
 
@@ -41,6 +42,14 @@ const qdrant = (
   options: { engine: 'qdrant' },
   ...extra,
 });
+
+/** Une empreinte factice (64 hexadécimaux) : jamais un secret. */
+const FINGERPRINT = 'cd'.repeat(32);
+const ecphoria = (options: Record<string, unknown> = {}) =>
+  qdrant(
+    { replicas: 3, copies: 1 },
+    { name: 'memoire-faq', engine: 'ecphoria', options: { engine: 'ecphoria', ...options } },
+  );
 
 const policy = (extra: Record<string, unknown> = {}) => ({
   enabled: true,
@@ -154,6 +163,95 @@ export function datastoreCases(): DatastoreCase[] {
       body: [{ op: 'replace', path: '/name', value: 'x' }],
       contentType: PATCH_MEDIA,
       status: 404,
+    },
+    {
+      name: 'M créer un Ecphoria (image épinglée) avec clé par empreinte et client externe',
+      method: 'POST',
+      path: '/datastores',
+      body: ecphoria({
+        embedding: {
+          provider: 'ollama',
+          model: 'nomic-embed-text',
+          dimension: 768,
+          url: 'http://ollama.ia.svc:11434',
+        },
+        lexical_profile: 'multilingual',
+        client_keys: [{ name: 'assistant', role: 'reader', sha256: FINGERPRINT }],
+        external_clients: [{ namespace: 'assistant', pod_labels: { app: 'assistant-docs' } }],
+      }),
+      contentType: JSON_MEDIA,
+      tenant: TENANT,
+      setup: pinEcphoriaImage,
+      status: 201,
+    },
+    {
+      name: 'M créer un Ecphoria, image non épinglée → 501 datastore.ecphoria',
+      method: 'POST',
+      path: '/datastores',
+      body: ecphoria(),
+      contentType: JSON_MEDIA,
+      tenant: TENANT,
+      status: 501,
+    },
+    {
+      name: 'M Ecphoria : empreinte qui n’est pas un SHA-256 → 400 DATASTORE_INVALID',
+      method: 'POST',
+      path: '/datastores',
+      body: ecphoria({ client_keys: [{ name: 'assistant', role: 'reader', sha256: 'secret-en-clair' }] }),
+      contentType: JSON_MEDIA,
+      tenant: TENANT,
+      setup: pinEcphoriaImage,
+      status: 400,
+    },
+    {
+      name: 'M Ecphoria : ajouter une clé et un client par PATCH',
+      method: 'PATCH',
+      path: `/datastores/${ECPHORIA}`,
+      body: [
+        {
+          op: 'replace',
+          path: '/options/client_keys',
+          value: [
+            { name: 'assistant-docs', role: 'reader', sha256: 'ab'.repeat(32) },
+            { name: 'ingestion', role: 'writer', sha256: FINGERPRINT },
+          ],
+        },
+        {
+          op: 'replace',
+          path: '/options/external_clients',
+          value: [{ namespace: 'ingestion', pod_labels: { job: 'corpus' } }],
+        },
+      ],
+      contentType: PATCH_MEDIA,
+      tenant: TENANT,
+      status: 200,
+    },
+    {
+      name: 'M Ecphoria : un PATCH identique ne change rien',
+      method: 'PATCH',
+      path: `/datastores/${ECPHORIA}`,
+      body: [{ op: 'replace', path: '/options/lexical_profile', value: 'multilingual' }],
+      contentType: PATCH_MEDIA,
+      tenant: TENANT,
+      status: 200,
+    },
+    {
+      name: 'M Ecphoria : changer le fournisseur de vecteurs → 400 DATASTORE_OPTIONS_IMMUTABLE',
+      method: 'PATCH',
+      path: `/datastores/${ECPHORIA}`,
+      body: [{ op: 'replace', path: '/options/embedding/provider', value: 'none' }],
+      contentType: PATCH_MEDIA,
+      tenant: TENANT,
+      status: 400,
+    },
+    {
+      name: 'M Ecphoria : changer le profil lexical → 400 DATASTORE_OPTIONS_IMMUTABLE',
+      method: 'PATCH',
+      path: `/datastores/${ECPHORIA}`,
+      body: [{ op: 'replace', path: '/options/lexical_profile', value: 'default' }],
+      contentType: PATCH_MEDIA,
+      tenant: TENANT,
+      status: 400,
     },
     { name: 'M démarrer un magasin', method: 'POST', path: `/datastores/${NEO4J}/start`, status: 202 },
     { name: 'M arrêter un magasin', method: 'POST', path: `/datastores/${QDRANT}/stop`, status: 202 },

@@ -58,10 +58,11 @@ test('pare-feu : les flux sortants des connexions, en lecture seule, avec connex
   // Lecture seule : aucune action primaire, aucun geste par ligne.
   await expect(section.getByTestId('resource-list-primary-action')).toHaveCount(0);
 
-  // Six connexions de la graine (projet « Consommation »), les deux connexions gérées des magasins Qdrant et Neo4j
-  // (ADR 0120) et les neuf d'`c360-rafraichissement` (« reseau-incidents »), plus l'en-tête.
+  // Six connexions de la graine (projet « Consommation »), les trois connexions gérées des magasins Qdrant, Neo4j
+  // et Ecphoria (ADR 0120, ADR 0126) et les neuf d'`c360-rafraichissement` (« reseau-incidents »), plus l'en-tête.
   const list = page.getByTestId('egress-flows-list');
-  await expect(list.getByRole('row')).toHaveCount(18);
+  await expect(list.getByRole('row')).toHaveCount(19);
+  await expect(list.getByRole('row', { name: /memoire-corpus/u })).toContainText('ecphoria');
   await expect(page.getByTestId('egress-destinations-cnx_api_odre')).toContainText(
     'odre.opendatasoft.com:443',
   );

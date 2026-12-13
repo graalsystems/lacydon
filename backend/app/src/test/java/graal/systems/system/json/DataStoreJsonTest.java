@@ -79,4 +79,34 @@ class DataStoreJsonTest {
         assertThat(d.getWriteSecretId()).isNull();
         assertThat(d.getAdminSecretId()).isNull();
     }
+    @Test
+    @DisplayName("ecphoria : les options sortent et rentrent en snake_case, discriminées par engine ; la clé cliente ne porte que son empreinte")
+    void ecphoriaOptionsRoundTrip() {
+        String body = "{\"name\":\"kb\",\"engine\":\"ecphoria\",\"options\":{\"engine\":\"ecphoria\","
+                + "\"embedding\":{\"provider\":\"ollama\",\"model\":\"nomic-embed-text\",\"dimension\":768,\"url\":\"http://ollama:11434\"},"
+                + "\"lexical_profile\":\"multilingual\","
+                + "\"client_keys\":[{\"name\":\"client\",\"role\":\"service\",\"sha256\":\"" + "a".repeat(64) + "\"}],"
+                + "\"external_clients\":[{\"namespace\":\"client\",\"pod_labels\":{\"app\":\"api\"}}]}}";
+        DataStore d = mapper().readValue(body, DataStore.class);
+        assertThat(d.getOptions()).isInstanceOf(graal.systems.system.EcphoriaDataStoreOptions.class);
+        graal.systems.system.EcphoriaDataStoreOptions o = (graal.systems.system.EcphoriaDataStoreOptions) d.getOptions();
+        assertThat(o.getEmbedding().getDimension()).isEqualTo(768);
+        assertThat(o.getLexicalProfile()).isEqualTo("multilingual");
+        assertThat(o.getClientKeys()).singleElement().satisfies(k -> {
+            assertThat(k.getName()).isEqualTo("client");
+            assertThat(k.getRole()).isEqualTo("service");
+            assertThat(k.getSha256()).hasSize(64);
+        });
+        assertThat(o.getExternalClients()).singleElement().satisfies(c -> assertThat(c.getPodLabels()).containsEntry("app", "api"));
+        JsonNode out = mapper().readTree(mapper().writeValueAsString(d));
+        assertThat(out.at("/options/engine").asString()).isEqualTo("ecphoria");
+        assertThat(out.at("/options/lexical_profile").asString()).isEqualTo("multilingual");
+        assertThat(out.at("/options/client_keys/0/sha256").asString()).hasSize(64);
+        assertThat(out.at("/options/external_clients/0/pod_labels/app").asString()).isEqualTo("api");
+        assertThat(out.at("/options/embedding/provider").asString()).isEqualTo("ollama");
+        assertThat(keys(out, "", new ArrayList<>())).noneMatch(k -> k.matches(".*[a-z][A-Z].*"));
+        // Des options vides ne portent que le discriminant.
+        DataStore empty = mapper().readValue("{\"name\":\"x\",\"engine\":\"ecphoria\",\"options\":{\"engine\":\"ecphoria\"}}", DataStore.class);
+        assertThat(mapper().readTree(mapper().writeValueAsString(empty)).at("/options").size()).isEqualTo(1);
+    }
 }

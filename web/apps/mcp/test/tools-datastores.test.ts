@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { fake } from '../src/testing/fake-api.ts';
-import { DATASTORE_PLANTED } from '../src/testing/fake-datastores.ts';
+import {
+  DATASTORE_PLANTED,
+  ECPHORIA_PLANTED_FINGERPRINT,
+  pinEcphoriaImage,
+} from '../src/testing/fake-datastores.ts';
 import { DATASTORE_TOOL_NAMES } from '../src/tools/datastores.ts';
 import {
   connect,
@@ -168,6 +172,93 @@ describe('magasins gérés : écritures', () => {
       options: { engine: 'qdrant' },
     });
     expect((post?.body as { owner?: string }).owner).toBeTruthy();
+  });
+
+  it('Ecphoria (ADR 0126) : indisponible tant que l’image n’est pas épinglée ; refus avant le réseau', async () => {
+    const { payload } = await call(harness, 'list_datastore_engines');
+    const ecphoria = payload.engines.find((engine: { engine: string }) => engine.engine === 'ecphoria');
+    expect(ecphoria).toMatchObject({
+      available: false,
+      unavailable_reason: 'graal.datastore.ecphoria.image is empty',
+    });
+    expect(ecphoria.capability.forbidden_replicas).toEqual([2]);
+    const refused = await call(harness, 'create_datastore', {
+      project_id: FAKE_PROJECT,
+      name: 'memoire',
+      engine: 'ecphoria',
+      infrastructure_id: 'inf_entrepots',
+      instance_type: 'Standard_General_G4_v1',
+      storage_class: 'csi-rbd-sc',
+    });
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.payload)).toMatch(/ecphoria can not be created on this installation/u);
+    expect(seen.filter((request) => request.method === 'POST')).toEqual([]);
+  });
+
+  it('create_datastore Ecphoria (image épinglée) : options du contrat, clés par empreinte seulement', async () => {
+    pinEcphoriaImage();
+    const base = {
+      project_id: FAKE_PROJECT,
+      name: 'memoire-faq',
+      engine: 'ecphoria',
+      infrastructure_id: 'inf_entrepots',
+      instance_type: 'Standard_General_G4_v1',
+      storage_class: 'csi-rbd-sc',
+    };
+    // Un secret collé à la place de l'empreinte : refusé par le schéma, rien n'est envoyé.
+    // (la validation du schéma répond en texte brut « MCP error … », que le harnais ne sait pas lire en JSON)
+    await expect(
+      call(harness, 'create_datastore', {
+        ...base,
+        client_keys: [{ name: 'assistant', role: 'reader', sha256: 'le-secret-en-clair' }],
+      }),
+    ).rejects.toThrow();
+    // Les options d'Ecphoria ne vont pas à un autre moteur.
+    const wrongEngine = await call(harness, 'create_datastore', {
+      ...base,
+      engine: 'qdrant',
+      lexical_profile: 'multilingual',
+    });
+    expect(JSON.stringify(wrongEngine.payload)).toMatch(/for ecphoria only/u);
+    expect(seen.filter((request) => request.method === 'POST')).toEqual([]);
+
+    const created = await call(harness, 'create_datastore', {
+      ...base,
+      replicas: 3,
+      lexical_profile: 'multilingual',
+      embedding_provider: 'ollama',
+      embedding_model: 'nomic-embed-text',
+      embedding_url: 'http://ollama.ia.svc:11434',
+      client_keys: [{ name: 'assistant', role: 'reader', sha256: 'ab'.repeat(32) }],
+      external_clients: [{ namespace: 'assistant', pod_labels: { app: 'assistant-docs' } }],
+    });
+    expect(created.isError, JSON.stringify(created.payload)).toBe(false);
+    const post = seen.find((request) => request.method === 'POST' && request.path === '/datastores');
+    expect(post?.body).toMatchObject({
+      engine: 'ecphoria',
+      replication: { replicas: 3, copies: 1 },
+      options: {
+        engine: 'ecphoria',
+        embedding: { provider: 'ollama', model: 'nomic-embed-text', url: 'http://ollama.ia.svc:11434' },
+        lexical_profile: 'multilingual',
+        client_keys: [{ name: 'assistant', role: 'reader', sha256: 'ab'.repeat(32) }],
+        external_clients: [{ namespace: 'assistant', pod_labels: { app: 'assistant-docs' } }],
+      },
+    });
+  });
+
+  it('get_datastore Ecphoria : fournisseur, profil, clients ; les clés par nom et rôle, jamais l’empreinte', async () => {
+    const { payload, isError } = await call(harness, 'get_datastore', { datastore_id: 'ds_ecphoria_corpus' });
+    expect(isError, JSON.stringify(payload)).toBe(false);
+    expect(payload.datastore.options).toEqual({
+      engine: 'ecphoria',
+      embedding: { provider: 'none' },
+      lexical_profile: 'multilingual',
+      external_clients: [{ namespace: 'assistant', pod_labels: { app: 'assistant-docs' } }],
+      client_keys: [{ name: 'assistant-docs', role: 'reader' }],
+    });
+    expect(payload.datastore.endpoints[0]).toMatchObject({ protocol: 'http', port: 8432 });
+    expect(JSON.stringify(payload)).not.toContain(ECPHORIA_PLANTED_FINGERPRINT);
   });
 
   it('scale_datastore : un JSON Patch de la réplication pour MONTER', async () => {

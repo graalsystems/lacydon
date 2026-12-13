@@ -11,6 +11,11 @@ import { expect, test, type Page } from '@playwright/test';
  *     politique effective (OpenSearch : 2 refusé), coût (réplicas × type d'instance) AVANT la création, corps
  *     de `POST /datastores` vérifié ;
  *   - détail : connexion gérée liée, adresses et certificat, mise à l'échelle (JSON Patch), contenu ;
+ *   - Ecphoria (ADR 0126) : image non épinglée par l'opérateur (état par défaut) → grisé avec son motif, création 501 ;
+ *     image épinglée → étape « Options du moteur » (fournisseur de vecteurs, clés saisies par EMPREINTE SHA-256,
+ *     clients externes par espace de noms et étiquettes), corps de `POST /datastores` vérifié ; fiche : secrets
+ *     listés par leur NOM, jamais leur valeur, clés et clients modifiés par JSON Patch (`/options/client_keys`,
+ *     `/options/external_clients`) ;
  *   - politique des moteurs : écran de l'administrateur de la plateforme (attestation Neo4j Enterprise),
  *     absent de la navigation pour un autre utilisateur.
  *
@@ -91,22 +96,24 @@ test.describe('magasins gérés (ADR 0120)', () => {
     await page.getByTestId('datastore-engine-opensearch').click();
     await page.getByTestId('datastore-wizard-next').click();
 
-    // Étape 2 : placement.
+    // Étape 2 : les options sont propres au moteur — OpenSearch n'en a pas.
+    await expect(page.getByTestId('datastore-options-none')).toBeVisible();
+    await page.getByTestId('datastore-wizard-next').click();
+
+    // Étape 3 : placement.
     await page.locator('#field-name').fill('vecteurs-faq');
     await choose(page, 'project', 'meteo-references');
     await choose(page, 'infrastructure', /entrepots-prives/u);
     await shoot(page, 'creation-placement');
     await page.getByTestId('datastore-wizard-next').click();
 
-    // Étape 3 : OpenSearch refuse 2 nœuds (pas de quorum) — la valeur n'est pas proposée.
+    // Étape 4 : OpenSearch refuse 2 nœuds (pas de quorum) — la valeur n'est pas proposée.
     await page.locator('#field-replicas').click();
     await expect(page.getByRole('option', { name: '2 répliques' })).toHaveCount(0);
     await page.keyboard.press('Escape');
-    await page.getByTestId('datastore-wizard-previous').click();
-    await page.getByTestId('datastore-wizard-previous').click();
+    for (let step = 0; step < 3; step += 1) await page.getByTestId('datastore-wizard-previous').click();
     await page.getByTestId('datastore-engine-qdrant').click();
-    await page.getByTestId('datastore-wizard-next').click();
-    await page.getByTestId('datastore-wizard-next').click();
+    for (let step = 0; step < 3; step += 1) await page.getByTestId('datastore-wizard-next').click();
     await choose(page, 'replicas', '3 répliques');
     await choose(page, 'copies', '2 copies');
     const cost = page.getByTestId('datastore-cost');
@@ -166,6 +173,142 @@ test.describe('magasins gérés (ADR 0120)', () => {
 
     await page.getByTestId('tab-inspect').click();
     await expect(page.getByTestId('datastore-inspect')).toContainText('notices');
+    expect(errors).toEqual([]);
+  });
+
+  test('Ecphoria : image non épinglée par l’opérateur — grisé avec son motif, rien à créer', async ({
+    page,
+  }) => {
+    const errors = watchConsole(page);
+    await signIn(page, ADMIN, `/${ADMIN}/datastores/new`);
+    await expect(page.getByTestId('datastore-engine-ecphoria')).toBeDisabled();
+    const reason = page.getByTestId('datastore-engine-ecphoria-reason');
+    await expect(reason).toContainText('501');
+    await expect(reason).toContainText('graal.datastore.<moteur>.image');
+    await expect(reason).toContainText('condensat');
+    await shoot(page, 'ecphoria-non-epingle');
+    expect(errors).toEqual([]);
+  });
+
+  test('créer un Ecphoria (image épinglée) : clé par empreinte, client externe, corps vérifié', async ({
+    page,
+  }) => {
+    const errors = watchConsole(page);
+    await page.addInitScript(() => sessionStorage.setItem('graal.mock.datastores', 'ecphoria'));
+    const posted: unknown[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/datastores'))
+        posted.push(request.postDataJSON());
+    });
+    await signIn(page, ADMIN, `/${ADMIN}/datastores/new`);
+    await page.getByTestId('datastore-engine-ecphoria').click();
+    await page.getByTestId('datastore-wizard-next').click();
+
+    // Étape 2 : l'index se fixe maintenant ; les clés se déclarent par leur empreinte, jamais par le secret.
+    await expect(page.getByTestId('datastore-ecphoria-options')).toContainText('ne se changent plus');
+    await expect(page.getByTestId('ecphoria-fingerprint-help')).toContainText('printf %s "$CLE" | sha256sum');
+    await expect(page.getByTestId('ecphoria-fingerprint-help')).toContainText(
+      'ne détient jamais la clé d’un client externe',
+    );
+    await choose(page, 'ecLexicalProfile', 'Multilingue');
+    await page.getByTestId('rows-ecClientKeys-add').click();
+    await page.getByLabel('Nom de la clé, ligne 1').fill('assistant');
+    await page.getByLabel('Empreinte SHA-256, ligne 1').fill('le-secret-en-clair');
+    await page.getByTestId('datastore-wizard-next').click();
+    // Un secret collé à la place de l'empreinte est refusé avant l'envoi.
+    await expect(page.getByTestId('datastore-ecphoria-options')).toContainText('SHA-256 du secret');
+    await page.getByLabel('Empreinte SHA-256, ligne 1').fill('ab'.repeat(32));
+    await page.getByTestId('rows-ecExternalClients-add').click();
+    await page.getByLabel('Espace de noms, ligne 1').fill('assistant');
+    await page.getByLabel('Étiquettes de pods, ligne 1').fill('app=assistant-docs');
+    await shoot(page, 'ecphoria-options');
+    await page.getByTestId('datastore-wizard-next').click();
+
+    // Étape 3 : placement ; étape 4 : Raft, 2 nœuds refusés, pas de copies à choisir.
+    await page.locator('#field-name').fill('memoire-faq');
+    await choose(page, 'project', 'meteo-references');
+    await choose(page, 'infrastructure', /entrepots-prives/u);
+    await page.getByTestId('datastore-wizard-next').click();
+    await page.locator('#field-replicas').click();
+    await expect(page.getByRole('option', { name: '2 répliques' })).toHaveCount(0);
+    await page.getByRole('option', { name: '3 répliques' }).click();
+    await page.getByTestId('datastore-wizard-next').click();
+    await expect(page.getByTestId('datastore-review')).toContainText('assistant (Lecture)');
+    await page.getByTestId('datastore-wizard-finish').click();
+
+    await atPath(page, /\/datastores\/ds_ecphoria_/u);
+    expect(posted).toEqual([
+      {
+        name: 'memoire-faq',
+        project_id: 'prj_meteo',
+        infrastructure_id: 'inf_entrepots_prives',
+        engine: 'ecphoria',
+        instance_type: 'Standard_Development_D2_v1',
+        storage_size: '10Gi',
+        storage_class: 'csi-rbd-sc',
+        replication: { replicas: 3, copies: 1 },
+        options: {
+          engine: 'ecphoria',
+          embedding: { provider: 'none' },
+          lexical_profile: 'multilingual',
+          client_keys: [{ name: 'assistant', role: 'reader', sha256: 'ab'.repeat(32) }],
+          external_clients: [{ namespace: 'assistant', pod_labels: { app: 'assistant-docs' } }],
+        },
+      },
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  test('Ecphoria, fiche : secrets par leur nom, clés et clients modifiés par JSON Patch', async ({
+    page,
+  }) => {
+    const errors = watchConsole(page);
+    const patched: unknown[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'PATCH') patched.push(request.postDataJSON());
+    });
+    await signIn(page, ADMIN, `/${ADMIN}/datastores/ds_ecphoria_corpus`);
+    await expect(page.getByTestId('datastore-ecphoria-provider')).toContainText(
+      'Ollama · nomic-embed-text · 768',
+    );
+
+    await page.getByTestId('tab-access').click();
+    await expect(page.getByTestId('datastore-endpoints')).toContainText(
+      'ds-3d9a41c7e0b2.graal-entrepots.svc:8432',
+    );
+    const secrets = page.getByTestId('datastore-secrets');
+    await expect(secrets.getByTestId('datastore-secret-read-only-api-key')).toContainText('source');
+    await expect(secrets.getByTestId('datastore-secret-write-api-key')).toContainText('destination');
+    await expect(secrets.getByTestId('datastore-secret-admin-api-key')).toContainText('jamais liable');
+    // Seule l'empreinte (tronquée) d'une clé cliente s'affiche ; aucune valeur de secret n'existe côté console.
+    await expect(page.getByTestId('datastore-declared-keys')).toContainText('assistant-docs');
+    await expect(page.getByTestId('datastore-declared-clients')).toContainText('assistant');
+    await shoot(page, 'ecphoria-acces');
+
+    await page.getByTestId('tab-clients').click();
+    await expect(page.getByTestId('datastore-clients-note')).toContainText('redémarre ses pods une fois');
+    await page.getByTestId('rows-ecClientKeys-add').click();
+    await page.getByLabel('Nom de la clé, ligne 2').fill('ingestion');
+    await page.getByLabel('Rôle de la clé, ligne 2').click();
+    await page.getByRole('option', { name: 'Écriture' }).click();
+    await page.getByLabel('Empreinte SHA-256, ligne 2').fill('cd'.repeat(32));
+    await page.getByTestId('rows-ecExternalClients-0-remove').click();
+    await shoot(page, 'ecphoria-clients');
+    await page.getByTestId('datastore-clients-submit').click();
+    await expect(page.getByText('Magasin enregistré.')).toBeVisible();
+    expect(patched).toEqual([
+      [
+        {
+          op: 'replace',
+          path: '/options/client_keys',
+          value: [
+            { name: 'assistant-docs', role: 'reader', sha256: 'ab'.repeat(32) },
+            { name: 'ingestion', role: 'writer', sha256: 'cd'.repeat(32) },
+          ],
+        },
+        { op: 'remove', path: '/options/external_clients' },
+      ],
+    ]);
     expect(errors).toEqual([]);
   });
 

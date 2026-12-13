@@ -10,9 +10,12 @@ import {
   canStop,
   footprint,
   replicationBounds,
+  FAMILY_OF,
   replicationIssues,
+  serverField,
   unavailability,
 } from './datastore-model';
+import { ApiError } from '@graal/api';
 
 const qdrant: ContractDataStoreEngine = {
   engine: 'qdrant',
@@ -157,5 +160,57 @@ describe('charges utiles', () => {
     expect(toJsonPatch(store, toScalePayload(store, { replicas: '4', copies: '2' }))).toEqual([
       { op: 'replace', path: '/replication/replicas', value: 4 },
     ]);
+  });
+});
+
+describe('Ecphoria (ADR 0126) : un moteur de la famille recherche', () => {
+  const ecphoria: ContractDataStoreEngine = {
+    ...qdrant,
+    engine: 'ecphoria',
+    max_copies: 1,
+    capability: { max_replicas: 5, forbidden_replicas: [2], copies: false, max_copies: 1, scale_down: false },
+  };
+
+  it('famille recherche ; 2 nœuds refusés (pas de quorum), aucune copie à choisir', () => {
+    expect(FAMILY_OF.ecphoria).toBe('search');
+    const bounds = replicationBounds(ecphoria);
+    expect(allowedReplicas(bounds)).toEqual([1, 3, 4, 5]);
+    expect(allowedCopies(bounds, 3)).toEqual([1]);
+  });
+
+  it('image non épinglée par l’opérateur : motif dédié (création 501), distinct d’un moteur non servi', () => {
+    const unpinned = {
+      ...ecphoria,
+      available: false,
+      unavailable_reason: 'graal.datastore.ecphoria.image is empty',
+    };
+    expect(unavailability(unpinned)).toBe('imageNotPinned');
+    expect(
+      unavailability({
+        ...unpinned,
+        unavailable_reason: 'graal.datastore.ecphoria.image is not under harbor.exemple/graal',
+      }),
+    ).toBe('imageNotPinned');
+    expect(unavailability({ ...unpinned, unavailable_reason: 'engine not implemented yet' })).toBe(
+      'notImplemented',
+    );
+    expect(unavailability(ecphoria)).toBeUndefined();
+  });
+
+  it('un refus du serveur nomme le champ des options', () => {
+    const refusal = (reason: string) =>
+      new ApiError(400, { code: 'DATASTORE_INVALID', message: reason, reason });
+    expect(
+      serverField(
+        refusal('options.client_keys[1].sha256 must be exactly 64 lowercase hexadecimal characters'),
+        'x',
+      ),
+    ).toBe('ecClientKeys');
+    expect(
+      serverField(refusal('options.external_clients[0].pod_labels is required: an empty selector'), 'x'),
+    ).toBe('ecExternalClients');
+    expect(serverField(refusal('options.embedding.dimension must be between 1 and 8192'), 'x')).toBe(
+      'ecEmbeddingDimension',
+    );
   });
 });

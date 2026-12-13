@@ -1,0 +1,65 @@
+[project]
+name = "graal-corpus"
+version = "0.1.0"
+description = "Pipeline de gros corpus documentaire : Confluence Cloud et SharePoint vers un magasin Ecphoria, permissions par document comprises."
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+license = "Apache-2.0"
+
+# Dépendances de RUNTIME : celles de l'image runtime-images/corpus (requirements.in), mêmes bornes.
+# Le code de la plateforme (type de job `dlt`, ADR 0110) clone ce dépôt et lance `python -m
+# graal_corpus.<étape>` avec PYTHONPATH = src : rien n'est installé à l'exécution.
+dependencies = [
+    "httpx>=0.28.1,<0.29",
+    "dlt[filesystem,parquet]==1.29.1",
+    "pyarrow>=21,<27",
+    "fsspec",
+    "s3fs",
+    "markitdown[docx,pptx,xlsx,pdf]>=0.1.2,<0.2",
+    "pypdfium2>=4,<6",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1,<10",
+    "ruff>=0.16.8,<0.17",
+    "mypy>=1.13",
+    # Validation des charges utiles de deploy/ contre merged.yaml (tests seulement).
+    "pyyaml>=6",
+    "jsonschema>=4.23,<5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/graal_corpus"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+filterwarnings = [
+    # fork() des conversions isolées : un thread natif de pyarrow/pandas existe, sans verrou Python (voir README).
+    "ignore:This process .* is multi-threaded:DeprecationWarning",
+]
+markers = [
+    "live: nécessite un vrai Ecphoria (CORPUS_LIVE_ECPHORIA_URL et CORPUS_LIVE_ECPHORIA_KEY), jamais par défaut",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "W", "I", "B"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+ignore_missing_imports = true

@@ -41,6 +41,12 @@ class DataStoreImagePinningTest {
         images.put("neo4j", DataStoreTestImages.NEO4J);
         images.put("neo4jEnterprise", DataStoreTestImages.NEO4J_ENTERPRISE);
         images.put("milvus", DataStoreTestImages.MILVUS);
+        // Ecphoria N'EST PAS ICI, exprès : le chart a bien la clé `api.datastoreImages.ecphoria` (vide, ADR 0126), mais
+        // l'opérateur ne l'a épinglée dans aucune valeur de déploiement, et aucune version publiée connue de ce dépôt ne
+        // porte l'API documentaire (ACL, /documents/batch, /documents/search…) que cette plateforme et le pipeline de
+        // corpus appellent. Un digest écrit ici sans image qui le porte serait inventé. Le moteur reste donc INDISPONIBLE
+        // (image vide = 501 datastore.ecphoria) ; voir ecphoriaIsNotPinnedYet, qui échouera le jour où une valeur de
+        // déploiement l'épingle : il faudra alors ranger l'image ci-dessus, avec son digest réel.
         return images;
     }
 
@@ -58,13 +64,59 @@ class DataStoreImagePinningTest {
     @DisplayName("application.yml n'a aucune image par défaut (DP-1) : vide = 501 datastore.<engine>")
     void applicationYmlHasNoDefaultImage() throws IOException {
         String yml = Files.readString(Path.of(System.getProperty("basedir", ".")).resolve("src/main/resources/application.yml"));
-        for (String variable : List.of("QDRANT", "OPENSEARCH", "NEO4J", "NEO4J_ENTERPRISE", "MILVUS")) {
+        for (String variable : List.of("QDRANT", "OPENSEARCH", "NEO4J", "NEO4J_ENTERPRISE", "MILVUS", "ECPHORIA")) {
             Matcher m = Pattern.compile("\\$\\{GRAAL_DATASTORE_" + variable + "_IMAGE:([^}]*)}").matcher(yml);
             assertThat(m.find()).as(variable + " dans application.yml").isTrue();
             assertThat(m.group(1)).as(variable).isEmpty();
         }
         assertThat(new QdrantEngine("", true).unavailable()).contains("is empty");
         assertThat(new MilvusEngine(null).unavailable()).contains("is empty");
+        assertThat(new EcphoriaEngine("").unavailable()).contains("is empty");
+        assertThat(new EcphoriaEngine(null).unavailable()).contains("graal.datastore.ecphoria.image");
+    }
+
+    @Test
+    @DisplayName("Ecphoria n'est épinglé dans aucune valeur de déploiement : aucun digest inventé, le moteur reste indisponible (501)")
+    void ecphoriaIsNotPinnedYet() throws IOException {
+        for (String env : List.of("dev", "prod")) {
+            Path fichier = exploitantDir().resolve("deploy/graal/values-" + env + ".yaml");
+            assumeTrue(Files.exists(fichier), "pas de " + fichier + " (GRAAL_EXPLOITANT_DIR)");
+            String values = Files.readString(fichier);
+            Matcher m = Pattern.compile("\\n\\s+ecphoria: \"([^\"]*)\"").matcher(values.substring(values.indexOf("datastoreImages:")));
+            // Une image présente doit être épinglée par digest, comme les autres : alors elle rejoint chartKeys().
+            assertThat(!m.find() || m.group(1).isEmpty()).as(env + " : api.datastoreImages.ecphoria est épinglé ; l'ajouter à chartKeys()").isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("le chart a la clé api.datastoreImages.ecphoria, VIDE, rendue comme les autres en GRAAL_DATASTORE_ECPHORIA_IMAGE ; le TLS d'Ecphoria est faux par défaut")
+    void chartDeclaresEcphoriaEmptyAndTlsOff() throws IOException {
+        Path chart = Path.of(System.getProperty("basedir", ".")).resolve("../../deploy/graal").toAbsolutePath().normalize();
+        Path valuesFile = chart.resolve("values.yaml");
+        assumeTrue(Files.exists(valuesFile), "pas de chart à " + chart);
+        String values = Files.readString(valuesFile);
+        String images = values.substring(values.indexOf("\n  datastoreImages:"));
+        images = images.substring(0, images.indexOf("\n  # Ecphoria, REST en TLS"));
+        // Chaque moteur du chart est vide par défaut ; Ecphoria en fait partie, sans image.
+        assertThat(images).containsPattern("\\n    ecphoria: \"\"(\\n|$)");
+        Matcher declared = Pattern.compile("\n    ([A-Za-z0-9]+): \"([^\"]*)\"").matcher(images);
+        int count = 0;
+        while (declared.find()) {
+            assertThat(declared.group(2)).as("api.datastoreImages." + declared.group(1)).isEmpty();
+            count++;
+        }
+        assertThat(count).isEqualTo(6);
+        assertThat(values).containsPattern("\n  datastoreEcphoria:\n    tls: false\n");
+        String yml = Files.readString(Path.of(System.getProperty("basedir", ".")).resolve("src/main/resources/application.yml"));
+        assertThat(yml).contains("tls: ${GRAAL_DATASTORE_ECPHORIA_TLS:false}");
+        // Le build de l'image sur main clone le dépôt EN PARTIE (backend, values.yaml, api-deployment.yaml : liste du
+        // pipeline de l'exploitant) : le gabarit du ConfigMap n'y est pas. Ce qui précède y est vérifié quand même ; le
+        // rendu de la clé se relit là où le chart entier est présent (vérification de PR, poste de travail).
+        Path configmapFile = chart.resolve("templates/api-configmap.yaml");
+        assumeTrue(Files.exists(configmapFile), "pas de " + configmapFile + " (clone partiel)");
+        String configmap = Files.readString(configmapFile);
+        assertThat(configmap).contains("\"ecphoria\" \"ECPHORIA\"").contains("GRAAL_DATASTORE_{{ $nom }}_IMAGE")
+                .contains("GRAAL_DATASTORE_ECPHORIA_TLS: \"true\"").contains("if and .Values.api.datastoreEcphoria .Values.api.datastoreEcphoria.tls");
     }
 
     @Test
@@ -98,6 +150,9 @@ class DataStoreImagePinningTest {
         assertThat(Neo4jEngine.version(DataStoreTestImages.NEO4J_ENTERPRISE)).isEqualTo("5.26");
         assertThat(new MilvusEngine(DataStoreTestImages.MILVUS).unavailable()).isNull();
         assertThat(new MilvusEngine(DataStoreTestImages.MILVUS).version()).isEqualTo("v2.5.18");
+        // Ecphoria : une étiquette de test (rien n'est épinglé), la règle d'image est la même.
+        assertThat(new EcphoriaEngine(DataStoreEnginesComplianceTest.ECPHORIA_IMAGE).unavailable()).isNull();
+        assertThat(new EcphoriaEngine(DataStoreEnginesComplianceTest.ECPHORIA_IMAGE).version()).isEqualTo("0.0.0-test");
 
         String digest = DataStoreTestImages.OPENSEARCH.substring(DataStoreTestImages.OPENSEARCH.indexOf('@'));
         OpenSearchEngine outside = new OpenSearchEngine("docker.io/opensearchproject/opensearch:2.19.3" + digest);

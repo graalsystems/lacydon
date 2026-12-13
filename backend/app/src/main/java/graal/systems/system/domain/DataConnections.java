@@ -75,7 +75,7 @@ final class DataConnections {
         }
         c.setType(type);
         if (DataConnection.MANAGED_ONLY_TYPES.contains(type) && !(DataConnection.KAFKA.equals(type) && kerberized(c))) {
-            throw invalid("trino, kafka, pulsar, neo4j, milvus, qdrant and opensearch connections are created by graal for its"
+            throw invalid("trino, kafka, pulsar, neo4j, milvus, qdrant, opensearch and ecphoria connections are created by graal for its"
                     + " managed data warehouses, streams and data stores"
                     + " (a kafka connection is declared only with Kerberos, SASL GSSAPI: kerberos_managed or kerberos_principal;"
                     + " PLAIN and SCRAM brokers are external streams, POST /streams)");

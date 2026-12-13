@@ -7,7 +7,8 @@ import { assertProjectAllowed, defineTool, type ToolContext } from './types.ts';
 import { id, items, notification, NOTIFY_OPERATIONS, pageQuery, pageShape, paged, pick } from './shared.ts';
 
 /**
- * Magasins GÉRÉS non SQL (ADR 0120, lot 5) : graphe (Neo4j), vecteurs (Qdrant, Milvus), recherche (OpenSearch).
+ * Magasins GÉRÉS non SQL (ADR 0120, lot 5) : graphe (Neo4j), vecteurs (Qdrant, Milvus), recherche (OpenSearch,
+ * Ecphoria — ADR 0126 : mémoire d'agents à recherche hybride, REST authentifié par clés).
  * Trois lectures (`list_datastores`, `get_datastore`, `list_datastore_engines`) et quatre écritures
  * (`create_datastore`, `scale_datastore`, `start_datastore`, `stop_datastore`), aucune destructive : arrêter garde
  * les volumes et `start_datastore` le ramène ; supprimer un magasin reste un geste humain (console), comme régler
@@ -25,7 +26,7 @@ import { id, items, notification, NOTIFY_OPERATIONS, pageQuery, pageShape, paged
  * (PVC), elle est refusée ici, nommément, avant toute écriture — geste humain, par la console ou l'API.
  */
 
-const ENGINES = ['neo4j', 'milvus', 'qdrant', 'opensearch'] as const;
+const ENGINES = ['neo4j', 'milvus', 'qdrant', 'opensearch', 'ecphoria'] as const;
 type Engine = (typeof ENGINES)[number];
 
 const DATASTORE_FIELDS = [
@@ -71,7 +72,15 @@ type Store = {
   status?: string;
   project_id?: string;
   replication?: { replicas?: number; copies?: number };
-  options?: { engine?: string; edition?: string; replication_factor?: number };
+  options?: {
+    engine?: string;
+    edition?: string;
+    replication_factor?: number;
+    embedding?: unknown;
+    lexical_profile?: string;
+    client_keys?: { name?: string; role?: string }[];
+    external_clients?: unknown[];
+  };
   endpoints?: unknown[];
   tls_certificate?: string;
 };
@@ -93,6 +102,30 @@ type EnginePolicy = {
     scale_down?: boolean;
   };
 };
+
+/**
+ * Les options rendues : Ecphoria ajoute le fournisseur de vecteurs, le profil lexical, les clients externes et les
+ * clés clientes par leur NOM et leur rôle seulement (leur empreinte SHA-256 ne sert à aucun agent, le secret
+ * n'existe pas côté graal).
+ */
+function optionsView(options: NonNullable<Store['options']>) {
+  return {
+    ...pick(options, [
+      'engine',
+      'edition',
+      'replication_factor',
+      'embedding',
+      'lexical_profile',
+      'external_clients',
+    ]),
+    ...(options.client_keys
+      ? { client_keys: options.client_keys.map((key) => pick(key, ['name', 'role'])) }
+      : {}),
+  };
+}
+
+const EMBEDDING_PROVIDERS = ['none', 'ollama', 'openai_compatible', 'local'] as const;
+const KEY_ROLES = ['reader', 'writer', 'service', 'admin'] as const;
 
 const storePath = (datastoreId: string) => `/datastores/${encodeURIComponent(datastoreId)}`;
 const summary = (store: unknown) => pick(store, DATASTORE_FIELDS);
@@ -156,14 +189,42 @@ function checkReplication(
   if (copies > maxCopies) throw new TypeError(`copies must be at most ${maxCopies} for ${policy.engine}.`);
 }
 
+type EcphoriaArgs = {
+  embedding_provider?: (typeof EMBEDDING_PROVIDERS)[number] | undefined;
+  embedding_model?: string | undefined;
+  embedding_dimension?: number | undefined;
+  embedding_url?: string | undefined;
+  lexical_profile?: 'default' | 'multilingual' | undefined;
+  client_keys?: { name: string; role: string; sha256: string }[] | undefined;
+  external_clients?: { namespace: string; pod_labels: Record<string, string> }[] | undefined;
+};
+
+/** `options` d'un Ecphoria (`EcphoriaDataStoreOptions`) : le serveur reste le juge (400 `DATASTORE_INVALID`). */
+function ecphoriaOptions(args: EcphoriaArgs) {
+  const provider = args.embedding_provider ?? 'none';
+  return {
+    engine: 'ecphoria',
+    embedding: {
+      provider,
+      ...(args.embedding_model ? { model: args.embedding_model } : {}),
+      ...(args.embedding_dimension !== undefined ? { dimension: args.embedding_dimension } : {}),
+      ...(args.embedding_url ? { url: args.embedding_url } : {}),
+    },
+    lexical_profile: args.lexical_profile ?? 'default',
+    ...(args.client_keys?.length ? { client_keys: args.client_keys } : {}),
+    ...(args.external_clients?.length ? { external_clients: args.external_clients } : {}),
+  };
+}
+
 export const listDatastores = defineTool({
   name: 'list_datastores',
   title: 'List managed data stores',
   description:
     'List the managed data stores of the tenant (ADR 0120): graph (neo4j), vector (qdrant, milvus) and search ' +
-    '(opensearch) engines deployed by graal, with their status read from the cluster (running, starting, degraded, ' +
+    '(opensearch, ecphoria) engines deployed by graal, with their status read from the cluster (running, starting, degraded, ' +
     'stopped, failed, unknown), replication (replicas, copies), instance type, project and managed connection ' +
-    '(`connection_id`, the one a low-code job cites). Never an account nor a secret. Paginated.',
+    '(`connection_id`, the one a low-code job cites; an ecphoria store can also be bound to a job by a connection ' +
+    'binding, role source = read-only key, destination = write key). Never an account nor a secret. Paginated.',
   readOnly: true,
   inputShape: { ...pageShape },
   operations: [{ method: 'GET', path: '/datastores', operationId: 'findDataStores' }],
@@ -189,7 +250,8 @@ export const getDatastore = defineTool({
   description:
     'Details of one managed data store: engine and edition, status, version, replication, its addresses inside ' +
     'the cluster (`endpoints`), its PUBLIC self-signed certificate to pin (`tls_certificate`), its project and ' +
-    'managed connection (`connection_id`). With `include_contents`, also its collections (qdrant, milvus), ' +
+    'managed connection (`connection_id`). Ecphoria: also its vector provider, lexical profile, declared client ' +
+    'keys (names and roles only, never a key nor its fingerprint) and external clients. With `include_contents`, also its collections (qdrant, milvus), ' +
     'indexes (opensearch) or labels (neo4j), read with the read-only account (feature unavailable for an engine ' +
     'that can not be inspected yet). Never an account nor a secret.',
   readOnly: true,
@@ -214,7 +276,7 @@ export const getDatastore = defineTool({
     if (store.project_id) assertProjectAllowed(context.tenant, store.project_id);
     const datastore = {
       ...summary(store),
-      ...(store.options ? { options: pick(store.options, ['engine', 'edition', 'replication_factor']) } : {}),
+      ...(store.options ? { options: optionsView(store.options) } : {}),
       endpoints: (store.endpoints ?? []).map((endpoint) =>
         pick(endpoint, ['name', 'protocol', 'host', 'port', 'url']),
       ),
@@ -234,11 +296,12 @@ export const listDatastoreEngines = defineTool({
   name: 'list_datastore_engines',
   title: 'List the engines of managed data stores',
   description:
-    'For each engine (neo4j, milvus, qdrant, opensearch): whether it can be created now (`available`, else ' +
+    'For each engine (neo4j, milvus, qdrant, opensearch, ecphoria): whether it can be created now (`available`, else ' +
     '`unavailable_reason`), the EFFECTIVE replication policy of the tenant set by the platform administrator ' +
     '(`min_replicas`, `default_replicas`, `max_replicas`, `max_copies`, `editions`, `scope`: default or tenant) ' +
     'and what the engine supports (`capability`: max replicas, forbidden values such as 2 for opensearch, copies, ' +
-    'scale down). Read it before `create_datastore` or `scale_datastore`. The policy itself is set in the console, ' +
+    'scale down). ecphoria stays unavailable (`unavailable_reason` naming `graal.datastore.ecphoria.image`, creation ' +
+    '501) until the operator of the installation pins its image. Read it before `create_datastore` or `scale_datastore`. The policy itself is set in the console, ' +
     'never by an agent.',
   readOnly: true,
   inputShape: {},
@@ -262,12 +325,17 @@ export const createDatastore = defineTool({
     '`copies` must stay within the effective policy (`list_datastore_engines`): checked here before the call, ' +
     'and by graal-api. Every replica counts in the run quotas (vCPU, memory of `instance_type`). Neo4j: ' +
     '`edition` community (one instance) or enterprise (only with a licence attested by the platform). ' +
+    'Ecphoria (agent memory, hybrid search): the vector provider and lexical profile are FIXED at creation; client ' +
+    'keys are declared by their SHA-256 fingerprint only (`printf %s "$KEY" | sha256sum`), graal never holds a ' +
+    'client secret; `external_clients` opens the client port to pods of other namespaces (labels required). ' +
     'Asynchronous: follow its status with `get_datastore`.',
   readOnly: false,
   inputShape: {
     project_id: id('Project receiving the managed connection of the data store.'),
     name: z.string().min(1).max(255).describe('Name of the data store.'),
-    engine: z.enum(ENGINES).describe('neo4j (graph), qdrant or milvus (vectors), opensearch (search).'),
+    engine: z
+      .enum(ENGINES)
+      .describe('neo4j (graph), qdrant or milvus (vectors), opensearch or ecphoria (search, agent memory).'),
     infrastructure_id: id(
       'Trusted Kubernetes infrastructure private to the tenant (see `list_infrastructures`).',
     ),
@@ -290,6 +358,50 @@ export const createDatastore = defineTool({
       .optional()
       .describe('Default replication factor of the data (default 1).'),
     edition: z.enum(['community', 'enterprise']).optional().describe('Neo4j only (default community).'),
+    embedding_provider: z
+      .enum(EMBEDDING_PROVIDERS)
+      .optional()
+      .describe(
+        'Ecphoria only, fixed at creation: who computes the vectors (default none: lexical search only).',
+      ),
+    embedding_model: z.string().max(200).optional().describe('Ecphoria only (not with provider none).'),
+    embedding_dimension: z.number().int().min(1).max(8192).optional().describe('Ecphoria only.'),
+    embedding_url: z
+      .string()
+      .max(2048)
+      .regex(/^https?:\/\/\S+$/u)
+      .optional()
+      .describe('Ecphoria only: http(s) address of the provider (ollama, openai_compatible).'),
+    lexical_profile: z
+      .enum(['default', 'multilingual'])
+      .optional()
+      .describe('Ecphoria only, fixed at creation (default `default`).'),
+    client_keys: z
+      .array(
+        z.object({
+          name: z.string().regex(/^[a-z0-9]([a-z0-9_-]{0,61}[a-z0-9])?$/u),
+          role: z.enum(KEY_ROLES),
+          sha256: z
+            .string()
+            .regex(/^[0-9a-f]{64}$/u)
+            .describe('SHA-256 of the key, 64 lowercase hex characters. NEVER the key itself.'),
+        }),
+      )
+      .max(20)
+      .optional()
+      .describe('Ecphoria only: API keys accepted by the store, declared by fingerprint.'),
+    external_clients: z
+      .array(
+        z.object({
+          namespace: z.string().regex(/^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/u),
+          pod_labels: z.record(z.string(), z.string()).refine((labels) => Object.keys(labels).length >= 1, {
+            message: 'pod_labels must not be empty (an empty selector would open the whole namespace)',
+          }),
+        }),
+      )
+      .max(20)
+      .optional()
+      .describe('Ecphoria only: pods of other namespaces admitted on the client port.'),
     description: z.string().max(2000).optional(),
   },
   operations: [
@@ -305,6 +417,21 @@ export const createDatastore = defineTool({
   async run(context, args) {
     assertProjectAllowed(context.tenant, args.project_id);
     if (args.edition && args.engine !== 'neo4j') throw new TypeError('`edition` is for neo4j only.');
+    const ecphoriaOnly = [
+      args.embedding_provider,
+      args.embedding_model,
+      args.embedding_dimension,
+      args.embedding_url,
+      args.lexical_profile,
+      args.client_keys,
+      args.external_clients,
+    ];
+    if (args.engine !== 'ecphoria' && ecphoriaOnly.some((value) => value !== undefined))
+      throw new TypeError(
+        'embedding_*, lexical_profile, client_keys and external_clients are for ecphoria only.',
+      );
+    if ((args.embedding_provider ?? 'none') === 'none' && (args.embedding_model || args.embedding_url))
+      throw new TypeError('embedding_model and embedding_url are meaningless with provider none.');
     const policy = await readPolicy(context, args.engine);
     if (!policy?.available)
       throw new TypeError(
@@ -333,7 +460,12 @@ export const createDatastore = defineTool({
         storage_class: args.storage_class,
         storage_size: args.storage_size ?? '10Gi',
         replication: { replicas, copies },
-        options: edition ? { engine: args.engine, edition } : { engine: args.engine },
+        options:
+          args.engine === 'ecphoria'
+            ? ecphoriaOptions(args)
+            : edition
+              ? { engine: args.engine, edition }
+              : { engine: args.engine },
         ...(args.description ? { description: args.description } : {}),
         ...(owner ? { owner } : {}),
       },
@@ -349,7 +481,7 @@ export const createDatastore = defineTool({
       datastore: summary(data),
       datastore_id: data?.id ?? null,
       ...notification(notified),
-      next: 'get_datastore until status is running; its connection_id is the one a low-code job cites.',
+      next: 'get_datastore until status is running; its connection_id is the one a low-code job cites (or binds, for ecphoria, with a connection binding: source = read-only key, destination = write key).',
     };
   },
 });
