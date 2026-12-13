@@ -230,10 +230,22 @@ CORPUS_LIVE_ECPHORIA_URL=http://<hôte>:8432 CORPUS_LIVE_ECPHORIA_KEY=<clé réd
 Le projet est unique par exécution (`corpus-live-<hex>`) et les documents créés sont expirés à la fin.
 Sans clé `service`, les assertions de recherche sont sautées.
 
+Le stockage S3 a son test, ignoré par défaut lui aussi (le bucket existe déjà, tout est écrit sous un préfixe
+unique puis effacé) :
+
+```sh
+CORPUS_LIVE_S3_ENDPOINT=http://<hôte> CORPUS_LIVE_S3_BUCKET=<bucket> CORPUS_LIVE_S3_KEY=<clé> \
+  CORPUS_LIVE_S3_SECRET=<secret> uv run pytest -q tests/test_live_s3.py
+```
+
+Sur la plateforme, le même scénario se lance comme un job `dlt` : `file` `tests/live_job.py`, magasin d'essai lié
+en `destination` avec le préfixe `ECPHORIA`, clé de service d'essai dans `env`.
+
 ## Ce qui n'est pas prouvé
 
-Les tests tournent sur des simulations écrites d'après la documentation des API ; aucun service réel
-(Confluence, Graph, Ecphoria) n'a été appelé. À vérifier au premier essai réel :
+Les sources sont simulées, d'après la documentation des API : aucun Confluence ni aucun tenant Microsoft 365
+réel n'a été appelé. Ecphoria, lui, est réel dans `tests/test_live.py` et `tests/live_job.py`. À vérifier au
+premier essai réel :
 
 - Confluence : forme de `GET /spaces/{id}/permissions` (v2, opération `read`) ; forme et troncature des
   `expand=restrictions.read.restrictions.user,group` du `/content` v1 en masse ; `include-labels=true`
@@ -254,23 +266,19 @@ Les tests tournent sur des simulations écrites d'après la documentation des AP
   supprimé puis restauré avant le run n'est pas vu comme supprimé.
 - Le passe-partout est recalculé à chaque nettoyage ; un document déjà nettoyé ne change que s'il est
   reconverti.
-- Le verrou de conteneur est exclusif par écriture conditionnelle (voir « Verrou de conteneur »), mais le
-  comportement de `If-None-Match` (création) et d'`If-Match` (remplacement) n'a été vérifié ni sur Ceph RGW ni
-  sur SeaweedFS ni sur un AWS S3 réel : les tests utilisent un faux `fs` qui reproduit les erreurs que s3fs
-  traduit (`FileExistsError`, `PreconditionFailed`, `NotImplemented`). Un serveur qui ignorerait l'en-tête sans
-  le refuser donnerait un verrou non exclusif sans que le repli le signale. À valider au premier essai réel
-  (deux étapes lancées ensemble sur le même conteneur : l'une doit sortir en code 75). Le remplacement d'un
-  verrou expiré n'est exact qu'en S3 ; en local il laisse une fenêtre de quelques microsecondes. Le `fork` des conversions a lieu avec des fils natifs déjà présents (pyarrow, pandas) :
+- Le verrou de conteneur est exclusif par écriture conditionnelle (voir « Verrou de conteneur »). Vérifié par
+  `tests/test_live_s3.py` sur des serveurs réels (Ceph RGW 19.2.0 et 20.2.4, SeaweedFS 4.47) : douze écrivains
+  simultanés, un seul gagnant, à la création comme à la reprise. Pas vérifié sur AWS S3. Un serveur qui ignorerait
+  l'en-tête sans le refuser donnerait un verrou non exclusif sans que le repli le signale : lancer ce test sur tout
+  autre serveur. Le remplacement d'un verrou expiré n'est exact qu'en S3 ; en local il laisse une fenêtre de quelques microsecondes. Le `fork` des conversions a lieu avec des fils natifs déjà présents (pyarrow, pandas) :
   l'avertissement correspondant est ignoré dans les tests.
 - `verify` compare `restricted` (voir « Vérification »), d'après un comportement établi du serveur réel (documents
   distincts, `[]` compté, comptes entiers seulement pour les clés d'écriture, de service et d'administration)
-  mais jamais observé ici : le faux Ecphoria le reproduit. La détection d'une clé de lecture seule est une
-  heuristique. Le gabarit `deploy/jobs/verify.json` lie désormais `ECPHORIA` en `destination` (clé d'écriture, droit
-  `/datastore/edit`) : ce changement de rôle n'a jamais tourné sur un cluster.
+  et observé avec la clé d'écriture d'un magasin réel (2026-12-13). La détection d'une clé de lecture seule est une
+  heuristique.
 - La remise des paramètres de tâche par `GRAAL_WORKFLOW_PARAMETERS` ou par arguments est supposée
   (les deux sont lus).
-- L'image `runtime-images/corpus` n'a été ni construite ni testée (pas de démon Docker).
-- La liaison d'un job à un magasin géré de type `ecphoria` (rôle `destination` : clé d'écriture, rôle
-  `source` : clé de lecture seule) est livrée par la plateforme (ADR 0109 étendue) mais n'a jamais tourné
-  sur un cluster ; une liaison `http` portant `ECPHORIA_BASE_URL` et `ECPHORIA_API_KEY` reste possible
-  pour un Ecphoria hors plateforme.
+- Les cinq jobs séparés, les deux workflows et la liaison `s3` n'ont pas tourné sur un cluster. Le scénario complet
+  y a tourné le 2026-12-13 dans un seul job `dlt` (`tests/live_job.py`), magasin `ecphoria` lié en `destination`,
+  sources simulées et stockage local au pod. Une liaison `http` portant `ECPHORIA_BASE_URL` et
+  `ECPHORIA_API_KEY` reste possible pour un Ecphoria hors plateforme.
