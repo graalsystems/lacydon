@@ -16,7 +16,7 @@
       "password": "<GIT_TOKEN>"
     },
     "project_dir": "pipelines/corpus",
-    "python_path": "src",
+    "python_path": "pipelines/corpus/src",
     "module": "graal_corpus.verify",
     "docker_image": "registry.example.com/graal-runtime/corpus:<SHA_DU_COMMIT_DE_L_IMAGE>",
     "env": {
@@ -24,6 +24,9 @@
       "CORPUS_MAX_RUNTIME_MINUTES": "45",
       "CORPUS_PUBLIC_AS_UNRESTRICTED": "0"
     },
+    "connections": [
+      "<ID_CONNEXION_HTTP_DU_DEPOT_GIT>"
+    ],
     "connection_bindings": [
       {
         "connection_id": "<ID_CONNEXION_S3_DU_CORPUS>",

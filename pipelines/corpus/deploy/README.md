@@ -6,11 +6,13 @@ applicable tel quel ; tous les identifiants et secrets sont des marqueurs `<...>
 ## Jobs (`jobs/*.json`)
 
 Type `dlt`, un job par étape (`extract`, `clean`, `load`, `acl-refresh`, `verify`), module
-`graal_corpus.<étape>`, `project_dir` `pipelines/corpus`, `python_path` `src`. À remplacer :
+`graal_corpus.<étape>`, `project_dir` `pipelines/corpus`, `python_path` `pipelines/corpus/src` (les deux
+se lisent depuis la racine du dépôt, pas l'un depuis l'autre). À remplacer :
 
 - `repository` : URL, révision et identifiants du dépôt cloné par l'init-container ;
-- `docker_image` : l'image `runtime-images/corpus`, par son empreinte ou l'étiquette de la CI
-  (l'image n'a pas été construite ni testée, voir son README) ;
+- `connections` : l'`id` d'une connexion `http` du projet vers l'hôte du dépôt git (`base_url`
+  `https://<hôte>`) : c'est elle qui ouvre la sortie réseau du clone ;
+- `docker_image` : l'image `runtime-images/corpus`, par son empreinte ou l'étiquette de la CI ;
 - les `connection_id` des liaisons.
 
 Liaisons (préfixes à respecter, ou à changer par `CORPUS_PREFIX_*`) :
@@ -43,8 +45,8 @@ qui n'existe pas.
 La clé d'administration n'est jamais liable à un job. La clé arrive par le Secret du run, jamais en
 clair dans le Job. La NetworkPolicy du magasin admet déjà les pods des runs du locataire. Le magasin
 doit être du même projet que le job (une connexion d'un autre projet est refusée), déployé, et son
-image épinglée par l'exploitant (sans image, sa création répond 501). Rien de cela n'a tourné sur un
-cluster : le câblage est éprouvé par des tests unitaires et le rendu des gabarits seulement.
+image épinglée par l'exploitant (sans image, sa création répond 501). Cette liaison a tourné sur un cluster
+le 2026-12-13 ; les gabarits eux-mêmes sont validés contre le contrat, pas encore lancés tels quels.
 
 Le jeton OAuth d'une liaison n'est pas renouvelé pendant un run : `extract` s'arrête de lui-même
 (`CORPUS_MAX_RUNTIME_MINUTES`, ou l'expiration du jeton) et reprend au run suivant. Le délai du job

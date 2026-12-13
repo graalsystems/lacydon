@@ -13,6 +13,7 @@ import yaml
 from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parents[1]
 MERGED = ROOT.parents[1] / "backend/protocol/src/main/resources/merged.yaml"
 DEPLOY = ROOT / "deploy"
 RESERVED = {
@@ -125,7 +126,16 @@ def test_job_payload_respects_the_dlt_and_binding_rules(path: Path) -> None:
 def test_job_module_exists_in_the_package(path: Path) -> None:
     module = load(path)["options"]["module"]
     assert module.startswith("graal_corpus.")
-    assert (ROOT / "src" / (module.replace(".", "/") + ".py")).exists()
+    # `python_path` part de la racine du DÉPÔT (contrat, DltOptions), pas de `project_dir` : un run réel du
+    # 2026-12-13 échouait en ModuleNotFoundError avec `src`.
+    options = load(path)["options"]
+    assert (REPO / options["project_dir"]).samefile(ROOT)
+    assert (REPO / options["python_path"] / (module.replace(".", "/") + ".py")).exists()
+
+
+@pytest.mark.parametrize("path", JOBS, ids=lambda p: p.stem)
+def test_each_job_cites_the_connection_that_opens_its_git_host(path: Path) -> None:
+    assert load(path)["options"]["connections"] == ["<ID_CONNEXION_HTTP_DU_DEPOT_GIT>"]
 
 
 def test_each_job_binds_what_its_stage_needs() -> None:
@@ -143,11 +153,17 @@ def test_each_job_binds_what_its_stage_needs() -> None:
     # les comptes (`documents`, `restricted`) ne sont entiers qu'avec la clé d'écriture (une clé de lecture seule
     # ne voit pas les documents restreints).
     roles = {
-        path.stem: {b["prefix"]: b["role"] for b in load(path)["options"]["connection_bindings"]}["ECPHORIA"]
+        path.stem: {
+            b["prefix"]: b["role"] for b in load(path)["options"]["connection_bindings"]
+        }["ECPHORIA"]
         for path in JOBS
         if path.stem in ("load", "acl-refresh", "verify")
     }
-    assert roles == {"load": "destination", "acl-refresh": "destination", "verify": "destination"}
+    assert roles == {
+        "load": "destination",
+        "acl-refresh": "destination",
+        "verify": "destination",
+    }
     # Les prefixes sont ceux que lisent les réglages par défaut.
     from graal_corpus.settings import Settings
 

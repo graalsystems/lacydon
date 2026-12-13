@@ -99,16 +99,16 @@ supprimés ou rejetés sont expirés. Les révocations passent **avant** les con
 7. **Aucun tenant réel appelé.** Confluence, Microsoft Graph et Ecphoria sont **simulés**, d'après la documentation des API
    (`httpx.MockTransport`) ; les formes réelles des permissions, des restrictions, des groupes et du delta sont à vérifier au
    premier essai réel (liste dans `pipelines/corpus/README.md`).
-8. **L'image `runtime-images/corpus` n'a jamais été construite** (aucun démon Docker là où elle a été écrite). Son verrou a
-   été installé hors image et les étapes Python de son `smoke.sh` y ont tourné (`smoke-local.sh` : imports, conversion,
-   pipeline de 50 lignes), les licences du verrou sont relevées (`licences.py`) ; la construction, l'utilisateur, le rootfs
-   en lecture seule, le réseau coupé, Tesseract et les paquets Debian restent à la CI, dont le Trigger est déclaré dans le
-   dépôt de déploiement et ne s'est jamais déclenché.
-9. **Le magasin Ecphoria n'a jamais tourné sur un cluster** (ADR 0126) ; la liaison `destination`/`source` d'un job à ce
-   magasin n'est éprouvée que par rendu de gabarits. Le pipeline a chargé un moteur Ecphoria réel hors cluster (un
-   processus, sources simulées).
+8. **Image `runtime-images/corpus`** : construite et signée par la CI le 2026-12-13, sans vulnérabilité critique, `smoke.sh`
+   vert (OCR réel compris). tesseract y est compilé sans libarchive, qui tirait une version vulnérable de libxml2.
+9. **Un seul run sur un cluster** (2026-12-13) : les étapes ont tourné dans **un** job `dlt` (`tests/live_job.py`), avec le
+   clone git, l'image de la CI et un magasin Ecphoria de trois nœuds lié en `destination`, mais sur des sources simulées et
+   un stockage local au pod. Ni les cinq jobs séparés, ni les deux workflows, ni la liaison `s3` n'y ont tourné. Ce run a
+   trouvé deux défauts des gabarits, corrigés : `python_path` (lu depuis la racine du dépôt) et la connexion vers l'hôte git.
 10. **Les bancs d'échelle sont synthétiques** : aucun volume réel n'a été traité.
-11. Le verrou de conteneur est au mieux (fichier d'état, durée de vie 3 h), pas un verrou distribué.
+11. Le verrou de conteneur est un objet d'état (durée de vie 3 h), exclusif par écriture conditionnelle : vérifié sur de vrais
+    Ceph RGW (19.2.0, 20.2.4) et SeaweedFS (4.47), pas sur AWS S3. Ce contrôle a trouvé un défaut, corrigé : Ceph 19.2.0
+    refuse l'ETag entre guillemets dans `If-Match`, donc un verrou expiré n'y était jamais repris.
 
 ## Options écartées
 
@@ -125,8 +125,8 @@ supprimés ou rejetés sont expirés. Les révocations passent **avant** les con
   contre le contrat OpenAPI par `tests/test_deploy_payloads.py`. Guide public : « Un corpus documentaire dans un magasin
   Ecphoria ».
 - Prérequis du projet : un magasin `ecphoria` (ADR 0126) **dont l'image est épinglée par l'opérateur**, les identifiants de
-  la source détenus par le projet (liaisons `http`), un magasin d'objets (liaison `s3`) et l'image du pipeline, à construire.
+  la source détenus par le projet (liaisons `http`), un magasin d'objets (liaison `s3`), une connexion `http` vers l'hôte du dépôt git et l'image du pipeline.
 
 ## Non vérifié
 
-Tout appel réel (Confluence, Graph, Ecphoria), l'image, un run sur cluster, la tenue sous volume réel.
+Tout appel réel à Confluence ou à Graph, la liaison `s3` et les workflows sur un cluster, la tenue sous volume réel.
