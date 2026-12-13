@@ -1,0 +1,40 @@
+{
+  "name": "corpus-verify",
+  "description": "Compare les manifestes à GET /documents/stats ; échoue (code 3) en cas de dérive.",
+  "timeout_seconds": 900,
+  "max_retries": 0,
+  "labels": {
+    "pipeline": "corpus"
+  },
+  "options": {
+    "type": "dlt",
+    "repository": {
+      "type": "git",
+      "url": "https://git.example.com/OWNER/lacydon.git",
+      "revision": "main",
+      "username": "<GIT_USER>",
+      "password": "<GIT_TOKEN>"
+    },
+    "project_dir": "pipelines/corpus",
+    "python_path": "src",
+    "module": "graal_corpus.verify",
+    "docker_image": "registry.example.com/graal-runtime/corpus:<SHA_DU_COMMIT_DE_L_IMAGE>",
+    "env": {
+      "CORPUS_ECPHORIA_PROJECT": "kb",
+      "CORPUS_MAX_RUNTIME_MINUTES": "45",
+      "CORPUS_PUBLIC_AS_UNRESTRICTED": "0"
+    },
+    "connection_bindings": [
+      {
+        "connection_id": "<ID_CONNEXION_S3_DU_CORPUS>",
+        "role": "destination",
+        "prefix": "STORE"
+      },
+      {
+        "connection_id": "<ID_CONNEXION_DU_MAGASIN_ECPHORIA>",
+        "role": "destination",
+        "prefix": "ECPHORIA"
+      }
+    ]
+  }
+}

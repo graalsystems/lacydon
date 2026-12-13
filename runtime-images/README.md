@@ -258,6 +258,7 @@ connaître »). « — » = rien à signaler au-delà des paquets de l'OS.
 | `airflow:3.3.2` | `airflow` | `python:3.12-slim-trixie` | 10001:10001 | 610 MB | OK, 7/7 (re-testée) : `airflow db migrate` (SQLite dans `/tmp`) puis `airflow dags test` d'un DAG exemple | text-unidecode Artistic/GPL-2+ ; MPL-2.0 | fait |
 | `hadoop-assess:0.1.0` | `hadoop-assess` (ADR 0105, lot H6) | `python:3.12-slim-trixie` | 10001:10001 | 199 MB | OK, 4/4 le 2026-10-29 : identité, tini, curl 8.14.1 avec SPNEGO, évaluation complète d'un faux cluster (RM, JobHistory, Oozie, WebHDFS, Ranger) DANS le conteneur en `--read-only`, configuration absente → code 2 ; pytest 17/0 hors image | aucune dépendance pip (bibliothèque standard) ; curl MIT | fait (construite localement ; publication par la CI au merge) |
 | `dlt:1.29.1` | `dlt` (ADR 0110) | `python:3.12-slim-trixie` | 10001:10001 | 623 MB | OK, 7/7 le 2026-11-05 : identité, tini, curl et git, code relayé, `git clone` en `--read-only`, pipeline dlt réel vers DuckDB (100 lignes, trace lue) sans réseau, imports psycopg/httpx/cryptography/openpyxl, SIGTERM |
+| `corpus:1.0.0` | `dlt` (pipeline `pipelines/corpus`, gros corpus documentaire) | `python:3.12-slim-trixie` | 10001:10001 | non mesurée | **NON CONSTRUITE NI TESTÉE** (aucun démon Docker là où elle a été écrite). **Établi HORS image le 2026-12-12**, dans un venv Python 3.12.3 jetable (glibc 2.39, x86_64) : le verrou `requirements.lock` (81 paquets) s'installe avec la commande du Dockerfile (`pip install --no-deps --require-hashes --only-binary=:all:`), sans roue refusée pour la plateforme (la plus exigeante demande `manylinux_2_34`, aucune ne demande 2_40 : le verrou est compilé pour `manylinux_2_40` mais la glibc de la machine est 2.39, et tout s'est installé), puis `pip check` : « No broken requirements found » ; `smoke-local.sh` (imports, conversion HTML réelle, pipeline dlt de 50 lignes en Parquet local) passe, avec le code Python de `smoke.sh` (fichiers `smoke_*.py` partagés) ; le paquet `pipelines/corpus` installé dans ce venv (`--no-deps`, pytest et jsonschema ajoutés à part, hors verrou, sans changer une version du verrou) passe sa suite sur les versions du verrou : 194 passés, 1 sauté (`test_live`, sans service réel) ; les licences déclarées des 81 paquets sont relevées (« Licences à connaître »). **Reste à la CI, jamais fait** : la construction ; `smoke.sh` DANS l'image (utilisateur 10001, tini en PID 1, curl et git, rootfs en lecture seule, réseau coupé, capacités retirées) ; Tesseract `fra` et `eng` (absent de la machine du relevé, non installé, donc non contrôlé) ; les paquets Debian épinglés. Son Trigger de CI est déclaré dans le dépôt de déploiement (`graal-runtime-corpus-trigger`) et ne s'est jamais déclenché ; le test de l'image n'a donc jamais eu lieu | MarkItDown 0.1.10 (MIT) ; tesseract-ocr 5.5.0 et ses données fra et eng (Apache-2.0) ; pypdfium2 (Apache-2.0/BSD-3) ; licences des 81 paquets du verrou : relevé du 2026-12-12 (« Licences à connaître ») |
 | `kafka:4.3.1` | `kafka` | `apache/kafka:4.3.1` (Alpine 3.23, JRE 21) | 10001:10001 | 443 MB | OK, 3/3 étapes (re-testée) : nœud KRaft combiné, topic créé, message produit et consommé, rootfs figé | OpenJDK GPL-2.0-CE | fait |
 | `pulsar:4.0.14` | `pulsar` | `apachepulsar/pulsar:4.0.14` (LTS 4.0, depuis le 2026-10-15) | 10001:10001 | 465 MB | OK, 4/4 étapes (re-testée) : standalone, message aller-retour ; `functions localrun` dans un 2ᵉ conteneur (`msg` → `msg!`) | OpenJDK GPL-2.0-CE | fait |
 | `mlserver:1.7.1` | `mlserver` | `python:3.12-slim-trixie` | 10001:10001 | 1.48 GB | OK, 5/5 étapes (uvloop 0.21.0, verrou à empreintes) : racine RO, écoute 127.0.0.1 seulement (8080, 8081, 8082), inférence V2 x=10 → 21.0 | — (runtimes `mlserver-alibi-*` en BSL exclus ; `nvidia-nccl-cu13` : BSD-3, vérifié) | fait |
@@ -276,7 +277,7 @@ connaître »). « — » = rien à signaler au-delà des paquets de l'OS.
 |---|---|---|
 | `alpine@sha256:ce64758a109eb420d874a118f87920e625e12d3634e03b4a5573fd9f6e5d3507` | `3.21` | toolbox, lowcode, kdc |
 | `python@sha256:a36c24f9cbdf4fd0f52d67f0823eeac19c2028c637cecc392d97f980d4fec56b` | `3.11-slim-bookworm` | python, beam-python, flink-beam |
-| `python@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f` | `3.12-slim-trixie` | dask, ray, python-ml, dbt, airflow, mlserver, torchserve, mlflow, hadoop-assess, dlt |
+| `python@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f` | `3.12-slim-trixie` | dask, ray, python-ml, dbt, airflow, mlserver, torchserve, mlflow, hadoop-assess, dlt, corpus |
 | `python@sha256:1d52838af602b4b5a831beb13a0e4d073280665ea7be7f69ce2382f29c5a613f` | `3.8-slim-bookworm` | mxnet |
 | `apache/spark@sha256:f3d6eaa8bab8ec2e38f3c3918a5b2f8b253c95bcb19f9e87ad0e0cdacf9df2d5` | `3.5.9-java17-python3` | spark-py (remplace `3.5.9-python3@sha256:af02a459…`, Java 11) |
 | `debian@sha256:a99cfc517144bc59b1978475ec53b46ecabec7e43635402ee5b77cc54cd1b20a` | `trixie-slim` | unit-guard |
@@ -344,6 +345,22 @@ modifications aux utilisateurs de l'espace.
 - CDDL / EPL : `jaxb-api` (liquibase), `javax.annotation-api` et `junit` 4.13.2
   (beam-java), jersey et jetty (hadoop), jars de la distribution Spark (spark-py, non
   réaudités).
+- **`corpus`** (relevé du 2026-12-12 des métadonnées déclarées des 81 paquets de `requirements.lock`, installés
+  hors image dans un venv jetable ; rejouable par
+  `<venv>/bin/python -I runtime-images/corpus/licences.py` (le venv de `smoke-local.sh`) ; ce sont des déclarations, pas un avis
+  juridique) : **78 permissives** (MIT, BSD, Apache-2.0, PSF, MIT-CMU, Zlib, 0BSD, CC0), **2 copyleft faible**,
+  **1 déclaration ambiguë**, **aucune copyleft forte déclarée**.
+  - `certifi` 2026.11.20 : MPL-2.0 (le fichier `LICENSE` porte l'avis MPL 2.0 du bundle de certificats dérivé de Mozilla, sans le texte complet).
+  - `orjson` 3.13.0 : `MPL-2.0 AND (Apache-2.0 OR MIT)` ; les trois textes sont dans le `.dist-info`.
+  - `python-dateutil` 2.9.0.post0 : métadonnée « Dual License » ; classifieurs BSD et Apache ; le fichier `LICENSE`
+    est le texte Apache-2.0 (la mention BSD y figure aussi). Famille permissive en pratique, non classée par l'outil.
+  - Textes de licence embarqués qui citent du GPL/LGPL sans que la licence déclarée du paquet le soit : `numpy`
+    (`libgfortran` de `libscipy_openblas`, GPL-3.0-or-later avec GCC Runtime Library Exception), `lxml`
+    (iconv LGPL-2.1, cité parmi les bibliothèques liées), `pillow` (xz/liblzma : extraits GPL/LGPL du build,
+    « aucun de ces fichiers ne se retrouve dans les binaires »), `gitdb` (jeux de test de `git`, GPL, non utilisés),
+    `pypdfium2` (dépendances de PDFium listées dans `BUILD_LICENSES`). Même situation que `mxnet` ci-dessus :
+    exception de runtime ou fichiers de test.
+  - Les paquets Debian (dont `tesseract-ocr`, Apache-2.0) ne sont pas dans ce relevé.
 - `text-unidecode` 1.3 (dbt, airflow) : Artistic License **ou** GPL-2+, au choix.
 - PSF-2.0 (permissive) : Python, `typing_extensions`, `aiohappyeyeballs`.
 - La « BSL-1.0 » relevée dans torch est la **Boost** Software License (permissive), pas

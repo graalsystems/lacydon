@@ -59,6 +59,7 @@ const CONNECTION_TYPE_LABELS = [
   'qdrant',
   'milvus',
   'opensearch',
+  'ecphoria',
 ] as const;
 export type ConnectionTypeLabel = (typeof CONNECTION_TYPE_LABELS)[number];
 

@@ -82,6 +82,8 @@ public enum StandardErrorCodes {
     // ADR 0120 (2026-11-14) : magasins gérés non SQL ; le message nomme le champ fautif.
     DATASTORE_NOT_FOUND("DATASTORE_NOT_FOUND", "Data store %s doesn't exist"),
     DATASTORE_INVALID("DATASTORE_INVALID", "Data store invalid: %s"),
+    /** ADR 0126 (2026-12-12) : une option d'un magasin qui fixe son index (embedding, profil lexical) ne se change pas après la création — 400. */
+    DATASTORE_OPTIONS_IMMUTABLE("DATASTORE_OPTIONS_IMMUTABLE", "Data store options can not be changed after creation: %s"),
     DATASTORE_ENGINE_POLICY_NOT_FOUND("DATASTORE_ENGINE_POLICY_NOT_FOUND", "No %s policy of the tenant %s for this data store engine"),
     /** ADR 0120 (2026-11-16) : graal-api ne joint pas le magasin (réseau, délai, TLS) — 502, jamais un 500 anonyme. */
     DATASTORE_UNREACHABLE("DATASTORE_UNREACHABLE", "The data store %s cannot be reached: %s"),

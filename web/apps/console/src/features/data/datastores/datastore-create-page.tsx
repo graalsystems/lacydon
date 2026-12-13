@@ -30,7 +30,9 @@ import {
   DATASTORE_ENGINES,
   datastoreEnginesQuery,
   datastoreKeys,
+  ECPHORIA_EMBEDDING_PROVIDERS,
   isDataStoreEngine,
+  type EcphoriaEmbeddingProvider,
   type ContractDataStoreEngine,
   type DataStoreEngineId,
 } from './datastore-api';
@@ -41,8 +43,10 @@ import {
   editionFields,
   editionValue,
   engineOf,
+  ecphoriaStepFields,
   engineSchema,
   instanceTypeOf,
+  optionsSchema,
   placementFields,
   placementSchema,
   replicationFields,
@@ -52,20 +56,23 @@ import {
   type CreateCatalogs,
 } from './datastore-forms';
 import { FAMILY_OF, footprint, isSelectable, serverField, unavailability } from './datastore-model';
+import { FINGERPRINT_COMMAND, formatPodLabels, toClientKeys, toExternalClients } from './ecphoria-options';
 import { EngineIcon, FootprintPanel } from './datastore-ui';
 
 /**
  * Nouveau magasin géré (ADR 0120) : `POST /datastores` sous `/datastore/create` sur le locataire et
- * `/project/edit` sur son projet. Quatre étapes (`Wizard`) :
+ * `/project/edit` sur son projet. Cinq étapes (`Wizard`) :
  *
  *   1. Moteur — parmi `GET /datastore-engines` : un moteur indisponible (désactivé par la plateforme, pas encore
  *      servi par l'installation) reste VISIBLE, grisé, avec son motif ; Neo4j : l'édition (Enterprise seulement
  *      si la politique du locataire l'autorise, c'est-à-dire avec une licence attestée).
- *   2. Placement — projet, infrastructure fiable et privée (les écartées nommées avec leur raison), type
+ *   2. Options — propres au moteur : Ecphoria (fournisseur de vecteurs, profil lexical, clés clientes par
+ *      empreinte SHA-256, clients externes) ; les autres moteurs n'en ont pas.
+ *   3. Placement — projet, infrastructure fiable et privée (les écartées nommées avec leur raison), type
  *      d'instance, volume et classe de stockage.
- *   3. Réplication — réplicas et copies, bornés par la politique effective (min, max, valeurs interdites, copies
+ *   4. Réplication — réplicas et copies, bornés par la politique effective (min, max, valeurs interdites, copies
  *      ≤ réplicas) ; le COÛT (réplicas × type d'instance) s'affiche avant la création.
- *   4. Récapitulatif.
+ *   5. Récapitulatif.
  *
  * Refus du serveur : `DATASTORE_INVALID` nomme le champ (erreur sur le champ + texte dans le bandeau) ; un 501
  * (`datastore.<engine>`, `datastore.neo4j-enterprise`) reste « fonction indisponible », sans rouge.
@@ -116,6 +123,13 @@ export function DataStoreCreatePage({ tenantId, projectId }: { tenantId: string;
       description: t('datastores.form.steps.engineHelp'),
       schema: engineSchema(t, catalogs),
       render: (form) => <EngineStep form={form} catalogs={catalogs} />,
+    },
+    {
+      id: 'options',
+      label: t('datastores.form.steps.options'),
+      description: t('datastores.form.steps.optionsHelp'),
+      schema: optionsSchema(t),
+      render: (form) => <OptionsStep form={form} />,
     },
     {
       id: 'placement',
@@ -239,6 +253,37 @@ function EngineStep({ form, catalogs }: { form: FormApi; catalogs: CreateCatalog
   );
 }
 
+/**
+ * Les options propres au moteur. Ecphoria : fournisseur de vecteurs et profil lexical (fixés à la création),
+ * clés clientes saisies par leur EMPREINTE SHA-256 (la plateforme ne détient jamais le secret d'un client) et
+ * clients externes (espace de noms + étiquettes de pods). Les autres moteurs n'ont rien à fixer ici.
+ */
+function OptionsStep({ form }: { form: FormApi }) {
+  const { t } = useTranslation();
+  if (form.values['engine'] !== 'ecphoria')
+    return (
+      <p className="text-control text-muted-foreground" data-testid="datastore-options-none">
+        {t('datastores.form.noOptions')}
+      </p>
+    );
+  return (
+    <div className="space-y-4" data-testid="datastore-ecphoria-options">
+      <p className="flex items-start gap-2 text-2xs text-muted-foreground">
+        <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        {t('datastores.ecphoria.immutableNote')}
+      </p>
+      <FormFields fields={ecphoriaStepFields(t)} form={form} />
+      <p
+        className="flex items-start gap-2 text-2xs text-muted-foreground"
+        data-testid="ecphoria-fingerprint-help"
+      >
+        <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+        {t('datastores.ecphoria.fingerprintHelp', { command: FINGERPRINT_COMMAND })}
+      </p>
+    </div>
+  );
+}
+
 function EngineChoice({
   engine,
   policy,
@@ -335,6 +380,35 @@ function Cost({ form, catalogs }: { form: FormApi; catalogs: CreateCatalogs }) {
   );
 }
 
+function ecphoriaReviewRows(t: TFunction, values: Record<string, unknown>): [string, string][] {
+  const provider = (ECPHORIA_EMBEDDING_PROVIDERS as readonly string[]).includes(
+    String(values['ecEmbeddingProvider']),
+  )
+    ? (values['ecEmbeddingProvider'] as EcphoriaEmbeddingProvider)
+    : 'none';
+  const keys = toClientKeys(values);
+  const clients = toExternalClients(values);
+  return [
+    [t('datastores.ecphoria.fields.provider'), t(`datastores.ecphoria.providers.${provider}`)],
+    [
+      t('datastores.ecphoria.fields.lexical'),
+      t(
+        values['ecLexicalProfile'] === 'multilingual'
+          ? 'datastores.ecphoria.lexicalProfiles.multilingual'
+          : 'datastores.ecphoria.lexicalProfiles.default',
+      ),
+    ],
+    [
+      t('datastores.ecphoria.fields.clientKeys'),
+      keys.map((key) => `${key.name} (${t(`datastores.ecphoria.roles.${key.role}`)})`).join(', '),
+    ],
+    [
+      t('datastores.ecphoria.fields.externalClients'),
+      clients.map((client) => `${client.namespace} ${formatPodLabels(client.pod_labels)}`).join(' ; '),
+    ],
+  ];
+}
+
 function Review({ form, catalogs }: { form: FormApi; catalogs: CreateCatalogs }) {
   const { t } = useTranslation();
   const values = form.values;
@@ -358,6 +432,7 @@ function Review({ form, catalogs }: { form: FormApi; catalogs: CreateCatalogs })
     [t('datastores.form.fields.storageClass'), String(values['storageClass'] ?? '')],
     [t('datastores.form.fields.replicas'), String(values['replicas'] ?? '')],
     [t('datastores.form.fields.copies'), String(values['copies'] ?? '')],
+    ...(engine === 'ecphoria' ? ecphoriaReviewRows(t, values) : []),
   ];
   return (
     <div className="space-y-4">

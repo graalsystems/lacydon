@@ -39,8 +39,11 @@ export const RESERVED_BINDING_PREFIXES = [
 ] as const;
 
 const DATABASES = ['postgresql', 'mysql', 'mariadb', 'sqlserver', 'oracle'] as const;
-/** Les types qu'une liaison sait remettre à un run : les bases, `http`, `s3` (`ConnectionBindingRules.supports`). */
-export const BINDABLE_CONNECTION_TYPES = [...DATABASES, 'http', 's3'] as const;
+/**
+ * Les types qu'une liaison sait remettre à un run : les bases, `http`, `s3` et `ecphoria` — la connexion GÉRÉE d'un
+ * magasin Ecphoria (`ConnectionBindingRules.supports`, ADR 0109 étendu). Les autres magasins gérés ne se lient pas.
+ */
+export const BINDABLE_CONNECTION_TYPES = [...DATABASES, 'http', 's3', 'ecphoria'] as const;
 export const isBindableConnectionType = (value: unknown): boolean =>
   typeof value === 'string' && (BINDABLE_CONNECTION_TYPES as readonly string[]).includes(value);
 
@@ -109,6 +112,20 @@ const S3_SUFFIXES: readonly [string, BindingVariableKind][] = [
   ['SECRET_ACCESS_KEY', 'secret'],
 ];
 
+/**
+ * Un magasin Ecphoria : l'URL, la clé (au Secret du run), le locataire (`default`) et, seulement si l'adresse est en
+ * https, le certificat. Le rôle est le MODE D'ACCÈS : `source` reçoit la clé en lecture seule (droit
+ * `/datastore/read`), `destination` la clé d'écriture (droit `/datastore/edit`) ; la clé d'administration ne se lie jamais.
+ */
+const ECPHORIA_SUFFIXES: readonly [string, BindingVariableKind][] = [
+  ['TYPE', 'plain'],
+  ['ROLE', 'plain'],
+  ['BASE_URL', 'plain'],
+  ['API_KEY', 'secret'],
+  ['TENANT', 'plain'],
+  ['SSLROOTCERT', 'file'],
+];
+
 export const bindingSeparator = (prefix: string): string => (prefix.includes('__') ? '__' : '_');
 export const bindingVariable = (prefix: string, suffix: string): string =>
   `${prefix}${bindingSeparator(prefix)}${suffix}`;
@@ -129,9 +146,11 @@ export function bindingVariables(
         : HTTP_SUFFIXES
       : type === 's3'
         ? S3_SUFFIXES
-        : (DATABASES as readonly string[]).includes(type ?? '')
-          ? DATABASE_SUFFIXES
-          : [];
+        : type === 'ecphoria'
+          ? ECPHORIA_SUFFIXES
+          : (DATABASES as readonly string[]).includes(type ?? '')
+            ? DATABASE_SUFFIXES
+            : [];
   return suffixes.map(([suffix, kind]) => ({ name: bindingVariable(prefix, suffix), kind }));
 }
 
@@ -162,7 +181,7 @@ export type BindingProblem =
   | 'connectionUnknown'
   /** `sftp`, `hdfs`, `hive-metastore`, `trino`, `kafka`, `pulsar` : citables dans `connections`, pas liables. */
   | 'connectionUnsupported'
-  /** Base sans hôte, `http` sans `base_url`, `s3` sans `bucket_id`. */
+  /** Base sans hôte, `http` sans `base_url`, `s3` sans `bucket_id`, `ecphoria` sans `data_store_id`. */
   | 'connectionIncomplete'
   /** `options.env` pose déjà une variable de la liaison. */
   | 'envCollision';
@@ -182,6 +201,7 @@ type KnownConnection = {
   base_url?: string;
   auth_type?: string;
   bucket_id?: string;
+  data_store_id?: string;
 };
 
 /**
@@ -250,7 +270,9 @@ export function connectionBindingProblems(
         ? !text(connection.base_url)
         : connection.type === 's3'
           ? !text(connection.bucket_id)
-          : !text(connection.host);
+          : connection.type === 'ecphoria'
+            ? !text(connection.data_store_id)
+            : !text(connection.host);
     if (missing) {
       issues.push({ index, problem: 'connectionIncomplete' });
       return;

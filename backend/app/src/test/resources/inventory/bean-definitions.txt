@@ -222,6 +222,7 @@ DomainConfiguration
 DomainConfiguration
 DriftHandler
 DriftManager
+EcphoriaEngine
 EdgeBrokerAuth <- EdgeConfig#edgeBrokerAuth
 EdgeBrokerHookServer <- EdgeConfig#edgeBrokerHookServer
 EdgeConfig

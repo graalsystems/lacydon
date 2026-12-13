@@ -60,6 +60,23 @@ public interface DataStoreEngine {
     /** Les clés du Secret du namespace du client (valeurs en clair, encodées par l'adaptateur). */
     Map<String, String> secretData(DataStoreCredentials credentials);
 
+    /**
+     * Les clés du Secret quand elles dépendent AUSSI du magasin (Ecphoria : les clés clientes déclarées dans ses options) ;
+     * par défaut, {@link #secretData(DataStoreCredentials)}.
+     */
+    default Map<String, String> secretData(DataStore dataStore, DataStoreCredentials credentials) {
+        return secretData(credentials);
+    }
+
+    /**
+     * Le moteur sait-il recevoir des membres de plus sur un magasin DÉJÀ créé ? Vrai par défaut ; faux (Ecphoria : la
+     * composition de son groupe Raft est posée au premier démarrage) : la montée répond 501
+     * {@code datastore.<engine>.scale-up}.
+     */
+    default boolean scalesUp(DataStore dataStore) {
+        return true;
+    }
+
     /** Le certificat porte-t-il {@code clientAuth} (TLS mutuel entre pairs) ? */
     default boolean mutualTls() {
         return false;

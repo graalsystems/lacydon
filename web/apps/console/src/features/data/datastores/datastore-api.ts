@@ -24,7 +24,7 @@ import { keepPreviousData, queryOptions } from '@tanstack/react-query';
  * le mutator pose `application/json` (et `application/json-patch+json` pour le PATCH).
  */
 
-export const DATASTORE_ENGINES = ['neo4j', 'milvus', 'qdrant', 'opensearch'] as const;
+export const DATASTORE_ENGINES = ['neo4j', 'milvus', 'qdrant', 'opensearch', 'ecphoria'] as const;
 export type DataStoreEngineId = (typeof DATASTORE_ENGINES)[number];
 export const isDataStoreEngine = (value: unknown): value is DataStoreEngineId =>
   typeof value === 'string' && (DATASTORE_ENGINES as readonly string[]).includes(value);
@@ -53,11 +53,37 @@ export type ContractDataStoreEndpoint = {
   url?: string;
 };
 
-/** `DataStoreOptions`, discriminé par `engine` : Qdrant `replication_factor` (serveur), Neo4j `edition`. */
+export const ECPHORIA_EMBEDDING_PROVIDERS = ['none', 'ollama', 'openai_compatible', 'local'] as const;
+export type EcphoriaEmbeddingProvider = (typeof ECPHORIA_EMBEDDING_PROVIDERS)[number];
+export const ECPHORIA_LEXICAL_PROFILES = ['default', 'multilingual'] as const;
+export type EcphoriaLexicalProfile = (typeof ECPHORIA_LEXICAL_PROFILES)[number];
+export const ECPHORIA_KEY_ROLES = ['reader', 'writer', 'service', 'admin'] as const;
+export type EcphoriaKeyRole = (typeof ECPHORIA_KEY_ROLES)[number];
+
+/** `EcphoriaEmbedding` : le fournisseur de vecteurs (jamais de secret). */
+export type EcphoriaEmbedding = {
+  provider?: EcphoriaEmbeddingProvider;
+  model?: string;
+  dimension?: number;
+  url?: string;
+};
+/** `EcphoriaClientKey` : une clé acceptée par le magasin, déclarée par son empreinte SHA-256 seulement. */
+export type EcphoriaClientKey = { name: string; role: EcphoriaKeyRole; sha256: string };
+/** `EcphoriaExternalClient` : des pods d'un autre espace de noms admis sur le port client. */
+export type EcphoriaExternalClient = { namespace: string; pod_labels: Record<string, string> };
+
+/**
+ * `DataStoreOptions`, discriminé par `engine` : Qdrant `replication_factor` (serveur), Neo4j `edition`, Ecphoria
+ * `embedding`, `lexical_profile`, `client_keys`, `external_clients` (les deux derniers seuls sont modifiables).
+ */
 export type ContractDataStoreOptions = {
   engine: string;
   replication_factor?: number;
   edition?: Neo4jEdition;
+  embedding?: EcphoriaEmbedding;
+  lexical_profile?: EcphoriaLexicalProfile;
+  client_keys?: EcphoriaClientKey[];
+  external_clients?: EcphoriaExternalClient[];
 };
 
 export type ContractDataStore = {
@@ -146,7 +172,14 @@ export type DataStoreInput = {
   storage_size?: string;
   storage_class: string;
   replication: { replicas: number; copies: number };
-  options: { engine: DataStoreEngineId; edition?: Neo4jEdition };
+  options: {
+    engine: DataStoreEngineId;
+    edition?: Neo4jEdition;
+    embedding?: EcphoriaEmbedding;
+    lexical_profile?: EcphoriaLexicalProfile;
+    client_keys?: EcphoriaClientKey[];
+    external_clients?: EcphoriaExternalClient[];
+  };
   labels?: Record<string, string>;
 };
 

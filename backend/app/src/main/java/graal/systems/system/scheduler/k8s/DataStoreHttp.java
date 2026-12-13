@@ -50,6 +50,33 @@ public final class DataStoreHttp {
         return send("GET", url, headers, null, pem, timeout);
     }
 
+    /**
+     * {@code GET} en HTTP CLAIR de {@code url} ({@code http://} seulement, jamais {@code https://}) : pour un moteur qui ne
+     * sait pas servir TLS (Ecphoria, REST sur 8432 en clair) et dont l'adresse n'est joignable que dans le cluster, derrière
+     * la NetworkPolicy du magasin. Ni proxy ni redirection, réponse bornée. Rien n'est épinglé : à n'utiliser que pour
+     * un tel moteur.
+     */
+    public static Response getPlain(String url, Map<String, String> headers, Duration timeout) throws IOException {
+        if (StringUtils.isBlank(url) || !url.startsWith("http://")) {
+            throw new IOException("a plain-HTTP data store is reached in http://");
+        }
+        try {
+            HttpClient client = HttpClient.newBuilder()
+                    .connectTimeout(timeout)
+                    .followRedirects(HttpClient.Redirect.NEVER)
+                    .proxy(HttpClient.Builder.NO_PROXY)
+                    .build();
+            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url)).timeout(timeout).header("Accept", "application/json").GET();
+            headers.forEach(request::header);
+            HttpResponse<byte[]> response = client.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+            byte[] body = response.body() == null ? new byte[0] : response.body();
+            return new Response(response.statusCode(), new String(body, 0, Math.min(body.length, MAX_BODY), StandardCharsets.UTF_8));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("interrupted", e);
+        }
+    }
+
     /** L'en-tête {@code Authorization: Basic} d'un compte (OpenSearch, Neo4j) ; jamais journalisé. */
     public static Map<String, String> basic(String user, String password) {
         return Map.of("Authorization", "Basic " + java.util.Base64.getEncoder()

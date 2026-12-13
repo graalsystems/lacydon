@@ -398,6 +398,9 @@ public class ConnectionBindings {
         if (DataConnection.HTTP.equals(c.getType())) {
             return http(tenant, job, index, b, c);
         }
+        if (DataConnection.ECPHORIA.equals(c.getType())) {
+            return ecphoria(tenant, job, index, b, c);
+        }
         if (c.getDataWarehouseId() != null) {
             // Toute connexion qui DÉSIGNE un entrepôt (gérée ou non, avec ou sans secret) : l'identité du job doit pouvoir
             // le lire AVANT que son hôte soit ouvert à l'egress et son certificat monté (revue du 2026-11-05).
@@ -740,6 +743,53 @@ public class ConnectionBindings {
         }
         v.add(new Variable(ConnectionBindingRules.name(p, "ACCESS_KEY_ID"), keys.accessKey(), Kind.SECRET));
         v.add(new Variable(ConnectionBindingRules.name(p, "SECRET_ACCESS_KEY"), keys.secretKey(), Kind.SECRET));
+        return v;
+    }
+
+    // ── Magasin Ecphoria (ADR 0109 étendue) ────────────────────────────────────────────────────
+
+    /**
+     * Un magasin {@code ecphoria} GÉRÉ, lié explicitement. Le rôle de la liaison est le mode d'accès : {@code source} reçoit la
+     * clé de LECTURE SEULE ({@code read-only-api-key}), {@code destination} la clé d'ÉCRITURE ({@code write-api-key}) ; la clé
+     * d'administration n'est jamais remise (le port n'en connaît pas le chemin). Le droit est celui de l'usage du magasin par
+     * le projet, décidé par l'IDENTITÉ du job sur le magasin ({@code /datastore/read}, ou {@code /datastore/edit} pour
+     * l'écriture) dans {@code DataStoreManagerInputPort#internalRunAccount} ; la connexion, elle, est cherchée dans les
+     * connexions du projet du job : celle d'un autre projet n'existe pas ici. La clé va au Secret du run, jamais en clair.
+     */
+    private Mono<Resolved> ecphoria(Tenant tenant, Job job, int index, ConnectionBinding b, DataConnection c) {
+        graal.systems.system.port.DataStoreManagerInputPort stores = this.dataStores == null ? null : this.dataStores.getIfAvailable();
+        if (stores == null) {
+            return Mono.error(refused("connection_bindings[" + index + "]: the data store service is not available, connection "
+                    + c.getId() + " cannot be bound"));
+        }
+        if (StringUtils.isBlank(c.getDataStoreId())) {
+            return Mono.error(refused("connection_bindings[" + index + "]: connection " + c.getId() + " designates no managed data store"));
+        }
+        boolean writes = ConnectionBinding.DESTINATION.equals(b.getRole());
+        return stores.internalRunAccount(tenant, c.getDataStoreId(), job.getIdentityId(), writes)
+                .flatMap(account -> graal.systems.system.DataStoreEngines.ECPHORIA.equals(account.engine())
+                        ? Mono.just(new Resolved(ecphoriaVariables(b, account),
+                                Set.of(account.host().toLowerCase(Locale.ROOT) + ":" + account.port())))
+                        : Mono.<Resolved>error(refused("connection_bindings[" + index + "]: connection " + c.getId()
+                                + " designates a data store of engine " + account.engine() + ", not ecphoria")));
+    }
+
+    /**
+     * Les variables d'une liaison ecphoria : {@code _BASE_URL}, {@code _TENANT} et {@code _TYPE}/{@code _ROLE} en clair ;
+     * {@code _API_KEY} au Secret du run ; {@code _SSLROOTCERT} (fichier monté) SEULEMENT si l'adresse est en https — Ecphoria
+     * sert du HTTP clair aujourd'hui, le certificat du magasin ne sert alors à rien. Statique pour les tests.
+     */
+    static List<Variable> ecphoriaVariables(ConnectionBinding b, graal.systems.system.DataStoreRunAccount account) {
+        String p = b.getPrefix();
+        List<Variable> v = new ArrayList<>();
+        plain(v, p, "TYPE", DataConnection.ECPHORIA);
+        plain(v, p, "ROLE", b.getRole());
+        plain(v, p, "BASE_URL", account.baseUrl());
+        v.add(new Variable(ConnectionBindingRules.name(p, "API_KEY"), account.password(), Kind.SECRET));
+        plain(v, p, "TENANT", EcphoriaEngine.TENANT);
+        if (account.baseUrl() != null && account.baseUrl().toLowerCase(Locale.ROOT).startsWith("https://") && StringUtils.isNotBlank(account.certificate())) {
+            v.add(new Variable(ConnectionBindingRules.name(p, "SSLROOTCERT"), account.certificate(), Kind.FILE));
+        }
         return v;
     }
 
