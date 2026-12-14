@@ -8,10 +8,9 @@ SharePoint) **avec leurs permissions** : une personne ne retrouve que ce qu'elle
 source. Le pipeline `corpus` extrait, nettoie, charge dans un magasin Ecphoria géré, puis tient les permissions
 à jour.
 
-> **État, à lire avant de commencer.** Ce guide décrit du code livré et testé **contre des simulations**
-> de Confluence, de Microsoft Graph et d'Ecphoria. **L'image du pipeline n'a jamais été construite**, le magasin
-> Ecphoria n'a jamais tourné sur un cluster, et **aucun tenant réel n'a été appelé**. La section
-> [Ce qui n'est pas prouvé](#ce-qui-nest-pas-prouvé) dit le reste.
+> **État, à lire avant de commencer.** Le scénario complet a tourné sur un cluster, contre un vrai magasin Ecphoria, avec
+> des sources **simulées**. **Aucun tenant Confluence ou Microsoft 365 réel n'a encore été lu** : commencez par un espace et un
+> site de test. La section [Ce qui n'est pas prouvé](#ce-qui-nest-pas-prouvé) dit le reste.
 
 ## À quoi il sert
 
@@ -34,11 +33,79 @@ SharePoint ─┘        └──────▶ acl_refresh (chaque heure) ─
 - un magasin **`ecphoria`** géré dans le projet, déployé : le moteur n'est disponible que si l'opérateur de la
   plateforme a renseigné son image (sinon, la création répond 501) ; voir
   [Magasins gérés](/docs/data-platform/data-and-sql) ;
-- les **identifiants de la source**, détenus par le projet, sous forme de connexions de type `http`
-  (Confluence : un en-tête d'authentification ; Microsoft Graph : l'obtention OAuth d'une connexion `http`) ;
+- les **accès à la source** : voir [Obtenir les accès à la source](#obtenir-les-accès-à-la-source) ;
 - un **magasin d'objets** pour le travail (une connexion `s3` du projet : octets, Markdown, manifestes) ;
-- l'**image du pipeline** (`runtime-images/corpus`), construite par votre CI : elle ne l'a jamais été ;
+- l'**image du pipeline**, construite depuis `runtime-images/corpus` ;
 - un dépôt git contenant `pipelines/corpus` (le job `dlt` le clone), et une **infrastructure** pour planifier.
+
+## Obtenir les accès à la source
+
+À faire une fois, par un administrateur de chaque outil. Pour un premier essai, limitez-vous à **un espace** Confluence et **un
+site** SharePoint, avec deux personnes aux droits différents pour vérifier le filtrage.
+
+### Confluence Cloud
+
+1. **Créez un compte Atlassian dédié** (par exemple `corpus-lecture@votre-domaine`) et donnez-lui l'accès à Confluence. Il
+   consomme une licence. N'utilisez pas le compte d'une personne.
+2. **Donnez-lui la lecture de l'espace de test** : *Paramètres de l'espace* → *Utilisateurs* → *Ajouter des personnes*, rôle de
+   **lecteur** (*Viewer*). Vérifiez qu'aucun groupe ne lui donne plus.
+3. **Pages restreintes** : une restriction de consultation écarte aussi ce compte. Une page qu'il ne voit pas n'est pas
+   indexée. Ajoutez-le à la restriction des pages à inclure.
+4. **Créez son jeton** : connecté avec ce compte, ouvrez
+   <https://id.atlassian.com/manage-profile/security/api-tokens> → *Create API token* (le jeton **sans** portées), et choisissez une
+   échéance. Le jeton n'est affiché qu'une fois.
+5. **Courriels visibles** : les droits sont rapprochés par courriel. Si le profil d'une personne cache le sien, elle est connue
+   comme `atlassian:<accountId>` et ne retrouve rien avec son seul courriel. Pour l'essai, vérifiez que les deux personnes le
+   montrent à l'organisation.
+
+Contrôle, depuis un poste (`curl` demande le jeton) :
+
+```bash
+curl -s -u 'corpus-lecture@votre-domaine' 'https://<site>.atlassian.net/wiki/api/v2/spaces?limit=5'
+```
+
+La réponse doit citer l'espace de test, et seulement les espaces que ce compte peut lire.
+
+**Variante : compte de service Atlassian** (*Atlassian Administration* → *Directory* → *Service accounts*). Ses jetons ont
+toujours des portées et passent par une autre adresse : connexion vers `https://api.atlassian.com`, et dans `env` des jobs
+`extract` et `acl-refresh`, `CORPUS_CONFLUENCE_SITE_HOST=<site>.atlassian.net` et `CORPUS_CONFLUENCE_CLOUD_ID=<cloudId>` (lu
+sur `https://<site>.atlassian.net/_edge/tenant_info`). Portées : `read:space:confluence`, `read:page:confluence`,
+`read:folder:confluence`, `read:content-details:confluence`, `read:group:confluence`, `read:user:confluence`. Cette variante n'a
+été essayée que sur des simulations : commencez par le compte dédié.
+
+### SharePoint (Microsoft 365)
+
+1. **Enregistrez une application** : <https://entra.microsoft.com> → *App registrations* → *New registration*, locataire
+   unique, sans URI de redirection. Notez l'*Application (client) ID* et le *Directory (tenant) ID*.
+2. **Ajoutez les permissions** : *API permissions* → *Add a permission* → *Microsoft Graph* → **Application permissions**, puis
+   donnez le consentement administrateur.
+
+   | Permission | Pourquoi | Portée |
+   |---|---|---|
+   | `Sites.Selected` | lire les fichiers et leurs droits | aucun site, tant que l'étape 4 n'est pas faite |
+   | `GroupMember.Read.All` | savoir qui est dans un groupe | **tout l'annuaire**, en lecture |
+   | `User.Read.All` | connaître le courriel d'une personne | **tout l'annuaire**, en lecture |
+
+   Les deux dernières ne se limitent pas à un site. Sans elles, les droits donnés par groupe ne se résolvent pas et les
+   documents concernés ne sont visibles de personne.
+3. **Créez un secret** : *Certificates & secrets* → *New client secret*. Copiez sa **valeur** : elle n'est affichée qu'une fois.
+4. **Ouvrez le seul site de test** à l'application. En PowerShell, avec un compte administrateur SharePoint membre du site :
+
+   ```powershell
+   Connect-MgGraph -Scopes "Sites.FullControl.All"
+   $site = Get-MgSite -SiteId "<tenant>.sharepoint.com:/sites/<nom-du-site>"
+   New-MgSitePermission -SiteId $site.Id -BodyParameter @{
+     roles = @("read")
+     grantedToIdentities = @(@{ application = @{ id = "<CLIENT_ID>"; displayName = "corpus-lecture" } })
+   }
+   $site.Id   # le <siteId> des conteneurs
+   ```
+
+5. **Contrôlez les droits lus.** Comparez, pour un fichier partagé avec plusieurs personnes, la réponse de
+   `GET /drives/{driveId}/items/{itemId}/permissions` aux droits affichés dans SharePoint. Microsoft précise qu'un appelant qui
+   n'est pas propriétaire ne reçoit que les droits qui le concernent : le rôle `read` peut donc ne pas suffire, et ce n'est pas
+   encore vérifié. Une liste incomplète **cache** des documents, elle n'en ouvre jamais. Dans ce cas, refaites l'étape 4 avec le
+   rôle `fullcontrol` sur ce seul site : l'application pourrait alors aussi y écrire, même si le pipeline ne fait que lire.
 
 ## 1. Créer le magasin Ecphoria
 
@@ -51,9 +118,15 @@ Relevez l'`id` de la connexion `ecphoria` que la plateforme crée avec le magasi
 
 ## 2. Créer les connexions de la source et du stockage
 
-- `http` Confluence : l'adresse du site (`https://<site>.atlassian.net/wiki`) et l'en-tête d'authentification ;
-- `http` Microsoft Graph, si SharePoint est utilisé ;
-- `s3` : le bucket du corpus.
+L'URL de base d'une connexion `http` n'a **pas de chemin** : ni `/wiki`, ni `/v1.0`. Les jetons et secrets se saisissent dans
+le champ « Valeur du secret » : la plateforme les scelle et ne les réaffiche jamais.
+
+| Connexion | URL de base | Authentification | Autres champs |
+|---|---|---|---|
+| `http` Confluence | `https://<site>.atlassian.net` | Basique | utilisateur : le courriel du compte ; secret : son jeton d'API |
+| `http` Microsoft Graph | `https://graph.microsoft.com` | OAuth 2.0, identifiants client | URL de jeton `https://login.microsoftonline.com/<ID_TENANT>/oauth2/v2.0/token` ; `client_id` ; périmètre `https://graph.microsoft.com/.default` ; secret : le secret client |
+| `http` site SharePoint | `https://<tenant>.sharepoint.com` | Aucune | ouvre le téléchargement des fichiers ; à citer dans `connections` du job `extract` |
+| `s3` | | | le bucket du corpus |
 
 ## 3. Créer les cinq jobs
 
@@ -69,10 +142,11 @@ Les gabarits sont dans `pipelines/corpus/deploy/jobs/` (`extract.json`, `clean.j
     "type": "dlt",
     "repository": { "type": "git", "url": "<URL>", "revision": "main", "username": "<GIT_USER>", "password": "<GIT_TOKEN>" },
     "project_dir": "pipelines/corpus",
-    "python_path": "src",
+    "python_path": "pipelines/corpus/src",
     "module": "graal_corpus.load",
     "docker_image": "<IMAGE_DU_PIPELINE>",
     "env": { "CORPUS_ECPHORIA_PROJECT": "kb", "CORPUS_MAX_RUNTIME_MINUTES": "45", "CORPUS_PUBLIC_AS_UNRESTRICTED": "0" },
+    "connections": ["<ID_CONNEXION_HTTP_DU_DEPOT_GIT>"],
     "connection_bindings": [
       { "connection_id": "<ID_CONNEXION_S3_DU_CORPUS>", "role": "destination", "prefix": "STORE" },
       { "connection_id": "<ID_CONNEXION_DU_MAGASIN_ECPHORIA>", "role": "destination", "prefix": "ECPHORIA" }
@@ -81,7 +155,8 @@ Les gabarits sont dans `pipelines/corpus/deploy/jobs/` (`extract.json`, `clean.j
 }
 ```
 
-Remplacez les marqueurs `<…>` ; supprimez les liaisons des sources que vous n'utilisez pas. Les **rôles** des
+Remplacez les marqueurs `<…>` ; supprimez les liaisons des sources que vous n'utilisez pas. `connections` ouvre la sortie
+réseau vers les hôtes qui ne sont pas des liaisons : le dépôt git et, pour `extract` avec SharePoint, le site SharePoint. Les **rôles** des
 liaisons Ecphoria sont fixés : `load` et `acl-refresh` en `destination` (clé d'écriture), `verify` aussi en `destination`
 (clé d'écriture : une clé de lecture seule ne voit pas les documents restreints, donc ses comptes sont tronqués, et `verify`
 refuse alors de conclure). L'identité du job a besoin de `/datastore/edit` sur le magasin, et le magasin doit être du même
@@ -156,24 +231,18 @@ Les manifestes font foi ; les tables Parquet les reflètent (`CORPUS_TABLES=0` l
 
 ## Ce qui n'est pas prouvé
 
-- **Aucun tenant réel** : Confluence Cloud, Microsoft Graph et Ecphoria sont simulés d'après la documentation des API. Les
+- **Aucun tenant réel** : Confluence Cloud et Microsoft Graph sont simulés d'après la documentation des API. Les
   formes réelles des permissions, des restrictions, des groupes, du delta SharePoint (`eTag`, facette `shared`) et des
   courriels masqués sont à vérifier au premier essai (liste dans `pipelines/corpus/README.md`).
-- **L'image du pipeline n'a jamais été construite ni testée** (aucun démon Docker là où elle a été écrite). Hors image, le
-  verrou de ses 81 paquets s'installe avec ses empreintes, `pip check` passe, les imports, la conversion HTML, un pipeline dlt
-  vers Parquet et la suite du pipeline passent sur les versions du verrou, et les licences déclarées ont été relevées
-  (`runtime-images/README.md`). Restent à la CI : la construction, le contrôle de l'utilisateur, de tini, du rootfs en
-  lecture seule et du réseau coupé, Tesseract `fra`+`eng` et les paquets Debian.
-- **Le magasin Ecphoria n'a jamais tourné sur un cluster** ; la liaison d'un job à ce magasin n'est éprouvée que par
-  rendu de gabarits. Son adresse est en http clair par défaut ; le TLS optionnel est prouvé par rendu et par trois nœuds lancés hors
-  cluster.
+- **Les cinq jobs séparés, les deux workflows et la liaison `s3`** n'ont pas tourné sur un cluster : le scénario y a tourné
+  dans un seul job `dlt`, avec un stockage local.
+- Le TLS optionnel du magasin Ecphoria n'est prouvé que hors cluster ; son adresse est en http clair par défaut.
 - **Les bancs d'échelle sont synthétiques** : aucun volume réel n'a été traité.
 - **Périmètre** : Confluence Cloud seulement ; pièces jointes Confluence hors périmètre ; l'OCR ne connaît que `fra+eng`.
 - Les suppressions SharePoint sont vues par `acl_refresh` dans tous les modes (en `auto` et `never` par le delta de la
   bibliothèque, sans avancer son curseur) ; cela n'est prouvé que sur le faux Graph.
-- Le verrou de conteneur est exclusif par écriture conditionnelle (`If-None-Match`, `If-Match`) ; ce comportement n'a été
-  vérifié ni sur Ceph RGW ni sur SeaweedFS. Si le stockage le refuse, le pipeline revient à un verrou au mieux et le
-  journal l'avertit une fois par run.
+- Le verrou de conteneur est exclusif par écriture conditionnelle (`If-None-Match`, `If-Match`), vérifié sur Ceph RGW et
+  SeaweedFS, pas sur AWS S3. Si le stockage le refuse, le pipeline revient à un verrou au mieux et le journal l'avertit.
 - Les modes `auto` et `never` peuvent sur-partager (voir Permissions).
 
 Les décisions et leurs raisons sont consignées dans les ADR 0126 (le magasin) et 0127 (le pipeline) du dépôt du produit.

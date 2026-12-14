@@ -307,3 +307,37 @@ def test_cli_exit_code_2_on_bad_configuration(
     monkeypatch.setenv("CORPUS_STORAGE_URL", "file:///tmp/graal-corpus-cli")
     assert extract.main([]) == 2  # source absente
     assert "CORPUS_SOURCE" in capsys.readouterr().out
+
+
+def _source_url(source: str, **env: str) -> str:
+    return (
+        Settings.from_env(
+            env={"CORPUS_STORAGE_URL": "file:///tmp/x", "CORPUS_SOURCE": source, **env}
+        )
+        .source_binding()
+        .base_url
+    )
+
+
+def test_graph_version_is_added_to_a_connection_address_without_path() -> None:
+    # La plateforme refuse un chemin dans l'adresse d'une connexion http.
+    root = "https://graph.microsoft.com/v1.0"
+    for given in ("https://graph.microsoft.com", "https://graph.microsoft.com/", root):
+        assert _source_url("sharepoint", GRAPH_BASE_URL=given) == root
+
+
+def test_confluence_scoped_token_goes_through_the_gateway() -> None:
+    site = {"CORPUS_CONFLUENCE_SITE_HOST": "acme.atlassian.net"}
+    gateway = {"CONFLUENCE_BASE_URL": "https://api.atlassian.com"}
+    assert (
+        _source_url("confluence", CORPUS_CONFLUENCE_CLOUD_ID="1f-ab", **site, **gateway)
+        == "https://api.atlassian.com/ex/confluence/1f-ab"
+    )
+    assert (
+        _source_url("confluence", CONFLUENCE_BASE_URL="https://acme.atlassian.net")
+        == "https://acme.atlassian.net"
+    )
+    with pytest.raises(ConfigError, match="SITE_HOST"):
+        _source_url("confluence", CORPUS_CONFLUENCE_CLOUD_ID="1f-ab", **gateway)
+    with pytest.raises(ConfigError, match="CLOUD_ID"):
+        _source_url("confluence", CORPUS_CONFLUENCE_CLOUD_ID="../x", **site, **gateway)

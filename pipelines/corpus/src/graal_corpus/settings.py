@@ -11,13 +11,16 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
+from urllib.parse import urlparse
 
 DEFAULT_EXTENSIONS = (
     "docx,pptx,xlsx,pdf,html,htm,md,markdown,txt,csv,rst,png,jpg,jpeg,tif,tiff"
 )
+GRAPH_VERSION = "/v1.0"
 TRUE = {"1", "true", "yes", "on", "oui"}
 
 
@@ -152,6 +155,7 @@ class Settings:
     public_as_unrestricted: bool
     overrides_path: str | None
     confluence_site_host: str | None
+    confluence_cloud_id: str | None
     confluence_org_groups: frozenset[str]
     file_permissions: str
     permission_probe: int
@@ -226,6 +230,7 @@ class Settings:
             overrides_path=e.get("CORPUS_PRINCIPAL_OVERRIDES", "").strip() or None,
             confluence_site_host=e.get("CORPUS_CONFLUENCE_SITE_HOST", "").strip()
             or None,
+            confluence_cloud_id=e.get("CORPUS_CONFLUENCE_CLOUD_ID", "").strip() or None,
             confluence_org_groups=frozenset(_csv(e, "CORPUS_CONFLUENCE_ORG_GROUPS")),
             file_permissions=e.get("CORPUS_FILE_PERMISSIONS", "always").strip().lower(),
             permission_probe=_int(e, "CORPUS_PERMISSION_PROBE", 2),
@@ -274,7 +279,25 @@ class Settings:
         binding = read_binding(self.env, prefix)
         if binding is None:
             raise ConfigError(f"liaison http absente : {prefix}_BASE_URL")
-        return binding
+        # L'adresse d'une connexion `http` de la plateforme n'a pas de chemin (`https://hôte[:port]`) : la racine de
+        # l'API s'ajoute ici quand il en faut une.
+        return replace(binding, base_url=self._api_root(binding.base_url))
+
+    def _api_root(self, base_url: str) -> str:
+        base = base_url.rstrip("/")
+        if self.source == "sharepoint":
+            return base if urlparse(base).path else f"{base}{GRAPH_VERSION}"
+        if not self.confluence_cloud_id:
+            return base
+        # Jeton à portées (compte de service Atlassian) : la passerelle, jamais l'adresse du site.
+        if not re.fullmatch(r"[0-9A-Za-z-]+", self.confluence_cloud_id):
+            raise ConfigError("CORPUS_CONFLUENCE_CLOUD_ID : identifiant invalide")
+        if not self.confluence_site_host:
+            raise ConfigError(
+                "CORPUS_CONFLUENCE_SITE_HOST (<site>.atlassian.net) est obligatoire avec "
+                "CORPUS_CONFLUENCE_CLOUD_ID : la passerelle ne dit pas l'adresse du site"
+            )
+        return f"{base}/ex/confluence/{self.confluence_cloud_id}"
 
     def ecphoria_binding(self) -> Binding:
         prefix = self.prefixes["ecphoria"]

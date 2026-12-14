@@ -7,10 +7,9 @@ description: "Step-by-step guide: load a customer's Confluence Cloud pages and S
 permissions**: a person only finds what they could already read at the source. The `corpus` pipeline extracts, cleans,
 loads into a managed Ecphoria store, then keeps the permissions up to date.
 
-> **Status, read this first.** This guide describes code that is delivered and tested **against simulations** of
-> Confluence, Microsoft Graph and Ecphoria. **The pipeline image has never been built**, the Ecphoria store has never run
-> on a cluster, and **no real tenant has been called**. The section [What is not proven](#what-is-not-proven) gives
-> the rest.
+> **Status, read this first.** The full scenario has run on a cluster, against a real Ecphoria store, with **simulated**
+> sources. **No real Confluence or Microsoft 365 tenant has been read yet**: start with one test space and one test site. The
+> section [What is not proven](#what-is-not-proven) gives the rest.
 
 ## What it is for
 
@@ -32,11 +31,80 @@ SharePoint ─┘        └──────▶ acl_refresh (hourly) ───
 
 - a **`ecphoria`** managed store in the project, deployed: the engine is available only if the platform operator has set
   its image (otherwise creation answers 501); see [Managed stores](/en/docs/data-platform/data-and-sql);
-- the **source's credentials**, held by the project, as connections of type `http` (Confluence: an authentication header;
-  Microsoft Graph: the OAuth acquisition of an `http` connection);
+- **access to the source**: see [Get access to the source](#get-access-to-the-source);
 - an **object store** for the working files (an `s3` connection of the project: bytes, Markdown, manifests);
-- the **pipeline image** (`runtime-images/corpus`), built by your CI: it never has been;
+- the **pipeline image**, built from `runtime-images/corpus`;
 - a git repository holding `pipelines/corpus` (the `dlt` job clones it), and an **infrastructure** to schedule on.
+
+## Get access to the source
+
+To do once, by an administrator of each tool. For a first attempt, keep to **one** Confluence **space** and **one** SharePoint
+**site**, with two people whose rights differ, to check the filtering.
+
+### Confluence Cloud
+
+1. **Create a dedicated Atlassian account** (for example `corpus-reader@your-domain`) and give it access to Confluence. It uses
+   one licence. Do not use a person's account.
+2. **Let it read the test space**: *Space settings* → *Users* → *Add people*, role **Viewer**. Check that no group gives it
+   more.
+3. **Restricted pages**: a view restriction excludes this account too. A page it cannot see is not indexed. Add it to the
+   restriction of the pages to include.
+4. **Create its token**: signed in with that account, open
+   <https://id.atlassian.com/manage-profile/security/api-tokens> → *Create API token* (the token **without** scopes), and choose an
+   expiry. The token is shown only once.
+5. **Visible emails**: rights are matched by email. If a person's profile hides theirs, they are known as
+   `atlassian:<accountId>` and find nothing with their email alone. For the attempt, check that both people show it to the
+   organization.
+
+Check from a workstation (`curl` asks for the token):
+
+```bash
+curl -s -u 'corpus-reader@your-domain' 'https://<site>.atlassian.net/wiki/api/v2/spaces?limit=5'
+```
+
+The answer must name the test space, and only the spaces this account can read.
+
+**Variant: Atlassian service account** (*Atlassian Administration* → *Directory* → *Service accounts*). Its tokens always have
+scopes and go through another address: a connection to `https://api.atlassian.com`, and in the `env` of the `extract` and
+`acl-refresh` jobs, `CORPUS_CONFLUENCE_SITE_HOST=<site>.atlassian.net` and `CORPUS_CONFLUENCE_CLOUD_ID=<cloudId>` (read at
+`https://<site>.atlassian.net/_edge/tenant_info`). Scopes: `read:space:confluence`, `read:page:confluence`,
+`read:folder:confluence`, `read:content-details:confluence`, `read:group:confluence`, `read:user:confluence`. This variant has
+been tried on simulations only: start with the dedicated account.
+
+### SharePoint (Microsoft 365)
+
+1. **Register an application**: <https://entra.microsoft.com> → *App registrations* → *New registration*, single tenant, no
+   redirect URI. Note the *Application (client) ID* and the *Directory (tenant) ID*.
+2. **Add the permissions**: *API permissions* → *Add a permission* → *Microsoft Graph* → **Application permissions**, then grant
+   admin consent.
+
+   | Permission | Why | Reach |
+   |---|---|---|
+   | `Sites.Selected` | read the files and their permissions | no site until step 4 is done |
+   | `GroupMember.Read.All` | know who is in a group | **the whole directory**, read-only |
+   | `User.Read.All` | know a person's email | **the whole directory**, read-only |
+
+   The last two cannot be limited to one site. Without them, rights given through groups do not resolve and the documents
+   concerned are visible to nobody.
+3. **Create a secret**: *Certificates & secrets* → *New client secret*. Copy its **value**: it is shown only once.
+4. **Open only the test site** to the application. In PowerShell, with a SharePoint administrator account that is a member of
+   the site:
+
+   ```powershell
+   Connect-MgGraph -Scopes "Sites.FullControl.All"
+   $site = Get-MgSite -SiteId "<tenant>.sharepoint.com:/sites/<site-name>"
+   New-MgSitePermission -SiteId $site.Id -BodyParameter @{
+     roles = @("read")
+     grantedToIdentities = @(@{ application = @{ id = "<CLIENT_ID>"; displayName = "corpus-reader" } })
+   }
+   $site.Id   # the <siteId> of the containers
+   ```
+
+5. **Check the permissions that are read.** For a file shared with several people, compare the answer of
+   `GET /drives/{driveId}/items/{itemId}/permissions` with the rights shown in SharePoint. Microsoft states that a caller who is
+   not the owner only receives the permissions that apply to it: the `read` role may therefore not be enough, and this has not
+   been checked yet. An incomplete list **hides** documents, it never opens any. In that case, repeat step 4 with the
+   `fullcontrol` role on that site only: the application could then write to it too, even though the pipeline only reads.
 
 ## 1. Create the Ecphoria store
 
@@ -48,9 +116,15 @@ Note the `id` of the `ecphoria` connection the platform creates with the store: 
 
 ## 2. Create the source and storage connections
 
-- `http` Confluence: the site address (`https://<site>.atlassian.net/wiki`) and the authentication header;
-- `http` Microsoft Graph, if SharePoint is used;
-- `s3`: the corpus bucket.
+The base URL of an `http` connection has **no path**: neither `/wiki` nor `/v1.0`. Tokens and secrets go into the "Secret
+value" field: the platform seals them and never shows them again.
+
+| Connection | Base URL | Authentication | Other fields |
+|---|---|---|---|
+| `http` Confluence | `https://<site>.atlassian.net` | Basic | user: the account's email; secret: its API token |
+| `http` Microsoft Graph | `https://graph.microsoft.com` | OAuth 2.0, client credentials | token URL `https://login.microsoftonline.com/<TENANT_ID>/oauth2/v2.0/token`; `client_id`; scope `https://graph.microsoft.com/.default`; secret: the client secret |
+| `http` SharePoint site | `https://<tenant>.sharepoint.com` | None | opens the file downloads; cite it in the `connections` of the `extract` job |
+| `s3` | | | the corpus bucket |
 
 ## 3. Create the five jobs
 
@@ -66,10 +140,11 @@ The templates are in `pipelines/corpus/deploy/jobs/` (`extract.json`, `clean.jso
     "type": "dlt",
     "repository": { "type": "git", "url": "<URL>", "revision": "main", "username": "<GIT_USER>", "password": "<GIT_TOKEN>" },
     "project_dir": "pipelines/corpus",
-    "python_path": "src",
+    "python_path": "pipelines/corpus/src",
     "module": "graal_corpus.load",
     "docker_image": "<PIPELINE_IMAGE>",
     "env": { "CORPUS_ECPHORIA_PROJECT": "kb", "CORPUS_MAX_RUNTIME_MINUTES": "45", "CORPUS_PUBLIC_AS_UNRESTRICTED": "0" },
+    "connections": ["<GIT_REPOSITORY_HTTP_CONNECTION_ID>"],
     "connection_bindings": [
       { "connection_id": "<CORPUS_S3_CONNECTION_ID>", "role": "destination", "prefix": "STORE" },
       { "connection_id": "<ECPHORIA_STORE_CONNECTION_ID>", "role": "destination", "prefix": "ECPHORIA" }
@@ -78,7 +153,8 @@ The templates are in `pipelines/corpus/deploy/jobs/` (`extract.json`, `clean.jso
 }
 ```
 
-Replace the `<…>` markers; remove the bindings of the sources you do not use. The **roles** of the Ecphoria bindings are
+Replace the `<…>` markers; remove the bindings of the sources you do not use. `connections` opens the network to the hosts
+that are not bindings: the git repository and, for `extract` with SharePoint, the SharePoint site. The **roles** of the Ecphoria bindings are
 fixed: `load` and `acl-refresh` as `destination` (write key), `verify` as `destination` too
 (write key: a read-only key does not see restricted documents, so its counts are truncated, and `verify` then refuses to
 conclude). The job's identity needs `/datastore/edit` on the store, and the store must belong to the same project. The job timeout stays
@@ -150,24 +226,18 @@ stage's summary. For permissions, watch `acl_empty` (documents nobody sees) and 
 
 ## What is not proven
 
-- **No real tenant**: Confluence Cloud, Microsoft Graph and Ecphoria are simulated from the APIs' documentation. The real
+- **No real tenant**: Confluence Cloud and Microsoft Graph are simulated from the APIs' documentation. The real
   shapes of permissions, restrictions, groups, the SharePoint delta (`eTag`, `shared` facet) and hidden emails are to be
   checked on the first real attempt (list in `pipelines/corpus/README.md`).
-- **The pipeline image has never been built or tested** (no Docker daemon where it was written). Outside the image, the
-  lock of its 81 packages installs with its hashes, `pip check` passes, the imports, the HTML conversion, a dlt pipeline to
-  Parquet and the pipeline's test suite pass on the locked versions, and the declared licences have been surveyed
-  (`runtime-images/README.md`). Left to CI: the build, the checks of the user, tini, the read-only root filesystem and the
-  cut network, Tesseract `fra`+`eng`, and the Debian packages.
-- **The Ecphoria store has never run on a cluster**; the binding of a job to that store is proven by template rendering only.
-  Its address is plain http by default; the optional TLS is proven by rendering and by three nodes run outside a
-  cluster.
+- **The five separate jobs, the two workflows and the `s3` binding** have not run on a cluster: the scenario ran there in a
+  single `dlt` job, with local storage.
+- The Ecphoria store's optional TLS is proven outside a cluster only; its address is plain http by default.
 - **Scale benchmarks are synthetic**: no real volume has been processed.
 - **Scope**: Confluence Cloud only; Confluence attachments are out of scope; OCR only knows `fra+eng`.
 - SharePoint deletions are seen by `acl_refresh` in every mode (in `auto` and `never` through the library delta, without
   advancing its cursor); this is proven on the simulated Graph only.
-- The container lock is exclusive through conditional writes (`If-None-Match`, `If-Match`); that behaviour has not been
-  checked on Ceph RGW or SeaweedFS. If the storage refuses it, the pipeline falls back to a best-effort lock and the log
-  warns once per run.
+- The container lock is exclusive through conditional writes (`If-None-Match`, `If-Match`), checked on Ceph RGW and
+  SeaweedFS, not on AWS S3. If the storage refuses it, the pipeline falls back to a best-effort lock and the log warns.
 - The `auto` and `never` modes can over-share (see Permissions).
 
 The decisions and their reasons are recorded in ADR 0126 (the store) and ADR 0127 (the pipeline) in the product repository.

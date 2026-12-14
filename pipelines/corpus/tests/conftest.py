@@ -50,9 +50,9 @@ class Env:
         self.fake_ecphoria = True
         self.base: dict[str, str] = {
             "CORPUS_STORAGE_URL": self.storage,
-            "CONFLUENCE_BASE_URL": "https://acme.atlassian.net/wiki",
+            "CONFLUENCE_BASE_URL": "https://acme.atlassian.net",
             "CONFLUENCE_AUTH_HEADER": "Basic dGVzdDp0ZXN0",
-            "GRAPH_BASE_URL": "https://graph.microsoft.com/v1.0",
+            "GRAPH_BASE_URL": "https://graph.microsoft.com",
             "GRAPH_TOKEN": "graph-token",
             "ECPHORIA_BASE_URL": "http://ecphoria.test:8432",
             "ECPHORIA_API_KEY": "writer-key",

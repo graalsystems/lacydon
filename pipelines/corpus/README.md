@@ -153,6 +153,10 @@ Liaisons de connexions (ADR 0109, 0112), préfixes par défaut : `CONFLUENCE_*` 
 changent par `CORPUS_PREFIX_CONFLUENCE`, `CORPUS_PREFIX_GRAPH`, `CORPUS_PREFIX_ECPHORIA`,
 `CORPUS_PREFIX_STORE`.
 
+L'adresse d'une connexion `http` n'a pas de chemin (la plateforme le refuse) : `https://graph.microsoft.com` (le pipeline
+ajoute `/v1.0`) et `https://<site>.atlassian.net`. Obtenir les accès chez Atlassian et Microsoft : guide public
+`docs/site/fr/guides/document-corpus.md`, « Obtenir les accès à la source ».
+
 Ordre de priorité des réglages : environnement, puis `GRAAL_WORKFLOW_PARAMETERS` (JSON), puis les
 arguments `clé=valeur` (le dernier gagne).
 
@@ -174,7 +178,8 @@ arguments `clé=valeur` (le dernier gagne).
 | `CORPUS_HTTP_TIMEOUT` | 60 | délai d'une requête, en secondes |
 | `CORPUS_EXTENSIONS` | docx,pptx,xlsx,pdf,html,htm,md,markdown,txt,csv,rst,png,jpg,jpeg,tif,tiff | extensions SharePoint retenues |
 | `CORPUS_MAX_RAW_MB` | 50 | taille maximale d'un fichier |
-| `CORPUS_CONFLUENCE_SITE_HOST` | hôte de la liaison | hôte du site dans les chemins |
+| `CORPUS_CONFLUENCE_SITE_HOST` | hôte de la liaison | hôte du site dans les chemins ; obligatoire avec `CORPUS_CONFLUENCE_CLOUD_ID` |
+| `CORPUS_CONFLUENCE_CLOUD_ID` | | cloudId du site : les appels passent par `<liaison>/ex/confluence/<cloudId>` (jeton à portées, compte de service Atlassian ; liaison vers `https://api.atlassian.com`) |
 | `CORPUS_CONFLUENCE_ORG_GROUPS` | | ids de groupes Confluence équivalents à toute l'organisation |
 | `CORPUS_FILE_PERMISSIONS` | `always` | `always` (exact), `auto` ou `never` (moins d'appels, sur-partage possible) |
 | `CORPUS_PERMISSION_PROBE` | 2 | fichiers sondés par dossier, en mode `auto` |
@@ -203,7 +208,7 @@ cd pipelines/corpus
 export UV_PROJECT_ENVIRONMENT=/opt/venvs/lacydon-corpus   # hors du dépôt
 uv sync
 export CORPUS_STORAGE_URL=file:///tmp/corpus CORPUS_SOURCE=confluence CORPUS_CONTAINER=ENG
-export CONFLUENCE_BASE_URL=https://<site>.atlassian.net/wiki CONFLUENCE_AUTH_HEADER='Basic …'
+export CONFLUENCE_BASE_URL=https://<site>.atlassian.net CONFLUENCE_AUTH_HEADER='Basic …'
 export ECPHORIA_BASE_URL=http://<hôte>:8432 ECPHORIA_API_KEY=<clé>
 for etape in extract clean load verify; do PYTHONPATH=src uv run python -m graal_corpus.$etape; done
 # ou, avec la cible en argument : python -m graal_corpus.extract target=confluence/ENG
@@ -247,6 +252,9 @@ Les sources sont simulées, d'après la documentation des API : aucun Confluence
 réel n'a été appelé. Ecphoria, lui, est réel dans `tests/test_live.py` et `tests/live_job.py`. À vérifier au
 premier essai réel :
 
+- Confluence, vu le 2026-12-14 en lecture anonyme sur un site public : `GET /spaces`, `/spaces/{id}/pages`,
+  `/spaces/{id}/permissions` (v2) et `/content?expand=restrictions…` (v1) répondent 200 avec les champs que le code lit. Ce
+  dernier appel n'est plus dans la référence v1 d'Atlassian : il peut disparaître.
 - Confluence : forme de `GET /spaces/{id}/permissions` (v2, opération `read`) ; forme et troncature des
   `expand=restrictions.read.restrictions.user,group` du `/content` v1 en masse ; `include-labels=true`
   sur la page v2 ; identifiant de groupe dans les restrictions ; ancêtres de type dossier
