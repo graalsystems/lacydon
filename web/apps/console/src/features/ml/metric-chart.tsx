@@ -16,7 +16,7 @@ import { formatMetric, niceTicks, type MetricPoint } from './metrics';
  * Identité d'un run : sa teinte (`--color-chart-1..3`) ET deux repères non chromatiques — la forme
  * du repère (rond, carré, losange) et le motif du trait (plein, tirets, pointillés) —, plus la
  * légende et les libellés directs (WCAG 1.4.1). La palette est tenue distincte sous deutéranopie,
- * protanopie et tritanopie par `@graal/tokens` (ΔE ≥ 10, CONTRAST.md), mais une simulation n'est
+ * protanopie et tritanopie par `@graalsystems/tokens` (ΔE ≥ 10, CONTRAST.md), mais une simulation n'est
  * pas un lecteur : la couleur n'est jamais seule. Les textes portent les tokens de texte, jamais la
  * couleur d'une série.
  *

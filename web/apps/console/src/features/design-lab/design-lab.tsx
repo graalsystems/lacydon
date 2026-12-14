@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import { MODES, THEMES, type Mode, type ThemeId } from '@graal/tokens';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '@/components/shell/app-shell';
@@ -9,6 +8,7 @@ import { LoginPage } from '@/features/auth/login-page';
 import { JobsTable } from '@/features/jobs/jobs-table';
 import { LANGUAGES, type Language } from '@/i18n';
 import { useTheme } from '@/theme/theme-provider';
+import { MODES, THEMES, type Mode, type ThemeId } from '@/theme/themes';
 import {
   AGENT_EVENTS,
   AGENTS,
@@ -74,7 +74,7 @@ export type DesignLabProps = {
 };
 
 /**
- * Design lab (dev uniquement) : les VRAIS composants de la console, par thème (Graphite) × sombre/clair.
+ * Design lab (dev uniquement) : les VRAIS composants de la console, par thème (graal-night) × sombre/clair.
  * `bare=1` masque la barre d'outils du lab — c'est ce que capturent les screenshots Playwright.
  */
 export function DesignLab({ theme, mode, view, lang, bare, onChange }: DesignLabProps) {

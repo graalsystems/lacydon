@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { DEFAULT_MODE, DEFAULT_THEME, isMode, isThemeId, type Mode, type ThemeId } from '@graal/tokens';
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { DesignLab, isLabView, type LabView } from '@/features/design-lab/design-lab';
 import { LANGUAGES, type Language } from '@/i18n';
+import { DEFAULT_MODE, DEFAULT_THEME, isMode, isThemeId, type Mode, type ThemeId } from '@/theme/themes';
 
 type LabSearch = { theme: ThemeId; mode: Mode; view: LabView; lang: Language; bare: boolean };
 

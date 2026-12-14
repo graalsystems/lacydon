@@ -2,16 +2,16 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { MODES, THEMES as TOKEN_THEMES } from '../../../packages/tokens/src/themes';
+import { MODES, THEMES as CONSOLE_THEMES } from '../src/theme/themes';
 
 /**
- * Captures du design lab : chaque thème de @graal/tokens (un seul depuis le 2026-09-28 : `graal`,
- * direction Graphite) × 2 modes × 6 vues → docs/design/lab/<thème>-<mode>-<vue>.png.
+ * Captures du design lab : chaque thème de la console (src/theme/themes.ts : un seul, `graal-night`,
+ * la direction « nuit électrique » du design system) × 2 modes × 6 vues → docs/design/lab/<thème>-<mode>-<vue>.png.
  * Le site en publie trois (apps/site/scripts/copy-screenshots.mjs). `bare=1` masque la barre d'outils du lab :
  * la capture ne montre que le produit. Tout l'état est dans l'URL → rendus déterministes.
  */
-// La liste vient des tokens : un thème ajouté ou retiré change les captures sans toucher ce fichier.
-const THEMES = TOKEN_THEMES.map((theme) => theme.id);
+// La liste vient de la console : un thème ajouté ou retiré change les captures sans toucher ce fichier.
+const THEMES = CONSOLE_THEMES.map((theme) => theme.id);
 const VIEWS = ['jobs', 'run', 'palette', 'agents', 'editor', 'login'] as const;
 
 const LAB_DIR = resolve(import.meta.dirname, '../../../../docs/design/lab');

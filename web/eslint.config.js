@@ -12,7 +12,7 @@ const HEX_ONLY = String.raw`/^\s*#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]
 const HEX_ARBITRARY = String.raw`/\[#[0-9a-fA-F]{3,8}\]/`;
 const COLOR_FN = String.raw`/\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(/`;
 const COLOR_MESSAGE =
-  'Couleur en dur interdite : utiliser un token de @graal/tokens (ex. bg-surface-1, text-muted-foreground).';
+  'Couleur en dur interdite : utiliser un token de @graalsystems/tokens (ex. bg-surface-1, text-muted-foreground).';
 
 /** Textes d'interface en dur : au moins deux lettres consécutives dans du JSX. */
 const LETTERS = String.raw`/[A-Za-zÀ-ÖØ-öø-ÿ]{2,}/`;
@@ -94,10 +94,5 @@ export default tseslint.config(
     // Tests, e2e et configs : pas de règle i18n.
     files: ['**/*.test.{ts,tsx}', 'apps/*/e2e/**', 'apps/*/*.config.ts'],
     rules: { 'no-restricted-syntax': ['error', ...colorRules] },
-  },
-  {
-    // packages/tokens est la SEULE source de couleurs du dépôt (y compris ses tests de contraste).
-    files: ['packages/tokens/**/*.{ts,tsx,js,mjs}'],
-    rules: { 'no-restricted-syntax': 'off' },
   },
 );

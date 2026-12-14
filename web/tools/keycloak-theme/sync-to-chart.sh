@@ -11,15 +11,15 @@ theme_sha() { (cd "$SRC" && find . -type f | LC_ALL=C sort | xargs sha256sum | s
 SHA_LINE="    graal.systems/theme-sha: \"$(theme_sha)\""
 if [ "${1:-}" = "--check" ]; then
   grep -qxF "$SHA_LINE" "$VALUES" || { echo "thème Keycloak : l'annotation graal.systems/theme-sha de deploy/keycloak/values.yaml ne correspond pas au thème — lancer web/tools/keycloak-theme/sync-to-chart.sh" >&2; exit 1; }
-  # les couleurs de graal.css sont-elles celles de tokens.css ? (bloc généré par gen-colors.mjs)
+  # le thème est-il celui que génère graal-outputs (couleurs, logos, polices) ? (gen.mjs --check)
   # Tekton (graal-repo-checks) joue ce contrôle dans une étape node, puis check-charts dans une
   # image sans node : KEYCLOAK_THEME_COLORS_CHECKED=1 le dit. Sans cette variable, node est exigé.
   if command -v node >/dev/null 2>&1; then
-    node "$ICI/gen-colors.mjs" --check >/dev/null || exit 1
+    node "$ICI/gen.mjs" --check >/dev/null || exit 1
   elif [ "${KEYCLOAK_THEME_COLORS_CHECKED:-}" = "1" ]; then
     echo "thème Keycloak : couleurs déjà vérifiées par l'étape node (KEYCLOAK_THEME_COLORS_CHECKED=1)"
   else
-    echo "thème Keycloak : node absent — impossible de vérifier les couleurs (gen-colors.mjs --check)" >&2; exit 1
+    echo "thème Keycloak : node absent — impossible de vérifier le thème généré (gen.mjs --check)" >&2; exit 1
   fi
   diff -r "$SRC" "$DST" >/dev/null || { echo "thème Keycloak : deploy/keycloak/theme/graal diverge de web/tools/keycloak-theme/graal — lancer web/tools/keycloak-theme/sync-to-chart.sh" >&2; exit 1; }
   # chaque fichier du thème doit être monté par un `path:` de values.yaml

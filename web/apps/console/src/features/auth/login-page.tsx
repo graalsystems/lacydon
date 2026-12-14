@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { hostBrand } from '@/features/branding/host-brand';
+import { useDeploymentBrand } from '@/features/branding/use-deployment-brand';
 import { runtimeEnv } from '@/lib/env';
 
 /** Alias de l'IdP qui fédère le realm `admin` dans chaque realm de tenant (SharedConstants.ADMIN_IDP_ALIAS). */
@@ -33,7 +34,10 @@ export function LoginPage({ defaultTenant, returnTo = '/' }: { defaultTenant?: s
   const [error, setError] = useState<LoginError | null>(null);
   const [pending, setPending] = useState(false);
   // Marque du domaine personnalisé (lue avant le rendu) : logo et nom à la place du sigle graal.
-  const brand = hostBrand();
+  // Sans marque de domaine : celle du thème de déploiement (`GRAAL_THEME_URL`), sinon le logo graal.
+  const host = hostBrand();
+  const deployed = useDeploymentBrand();
+  const brand = host?.logoUrl || host?.brandName ? host : (deployed ?? host);
   const [logoFailed, setLogoFailed] = useState(false);
 
   const submit = (event: FormEvent, idpHint?: string) => {

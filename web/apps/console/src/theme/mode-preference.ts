@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { isMode, type Mode } from '@graal/tokens';
+import { isMode, type Mode } from './themes';
 
 /**
  * Ce que l'utilisateur choisit : un mode, ou « suivre le système ». Ce qui est posé sur
