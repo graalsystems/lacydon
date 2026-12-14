@@ -64,7 +64,7 @@ async function prepare(page: Page, mode: Mode) {
   await page.clock.setFixedTime(NOW);
   await page.addInitScript((next) => {
     localStorage.setItem('graal.lang', 'fr');
-    localStorage.setItem('graal.theme', JSON.stringify({ theme: 'graal', mode: next }));
+    localStorage.setItem('graal.theme', JSON.stringify({ theme: 'graal-night', mode: next }));
   }, mode);
 }
 

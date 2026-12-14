@@ -200,18 +200,18 @@ test('Wizard — /$tenant/projects/$projectId/workflows/new : cron validé, reto
   expect(errors).toEqual([]);
 });
 
-test('les patterns tiennent dans les deux modes du thème Graphite', async ({ page }) => {
+test('les patterns tiennent dans les deux modes du thème graal-night', async ({ page }) => {
   const errors = watchConsole(page, true);
   await signIn(page, `/${TENANT}/projects`);
 
   for (const mode of ['dark', 'light'] as const) {
     await page.evaluate((next) => {
-      localStorage.setItem('graal.theme', JSON.stringify({ theme: 'graal', mode: next }));
+      localStorage.setItem('graal.theme', JSON.stringify({ theme: 'graal-night', mode: next }));
     }, mode);
     // « Fonction indisponible » (l'onglet Coûts d'un entrepôt, sans dimension de coût au backend)
     // doit rester neutre et lisible dans les deux modes.
     await page.goto(`/${TENANT}/sql/dwh_trino_conso?tab=costs`);
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'graal');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'graal-night');
     await expect(page.locator('html')).toHaveAttribute('data-mode', mode);
     await expect(page.getByTestId('resource-state-unavailable')).toBeVisible();
     await shoot(page, `patterns-indisponible-${mode}`);

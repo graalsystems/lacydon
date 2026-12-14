@@ -539,8 +539,16 @@ test.describe('fédération d’identité (F8.8) et marque blanche (F9.11)', () 
       new RegExp(`^/api/v1/brand/${TENANT}/logo\\?v=[0-9a-f]{16}$`, 'u'),
     );
     await expect
-      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--color-signal')))
+      .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--g-primary')))
       .toBe(teal);
+    // Et rendue : le bouton principal porte l'aplat du locataire, pas seulement le token sur `<html>`.
+    const rendered = [1, 3, 5].map((at) => Number.parseInt(teal.slice(at, at + 2), 16));
+    // La souris quitte le bouton : au survol, l'aplat est adouci.
+    await page.mouse.move(0, 0);
+    await expect(page.getByTestId('white-label-form-submit')).toHaveCSS(
+      'background-color',
+      `rgb(${rendered.join(', ')})`,
+    );
     await expect(page.getByTestId('white-label-swatch')).toBeVisible();
     await expect(page.locator('#field-customDomain')).toHaveValue('console.energie-demo.example');
     await shoot(page, 'l9-marque-blanche');
