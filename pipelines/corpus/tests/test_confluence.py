@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import httpx
 import pytest
 
 from graal_corpus.extract import run_extract
@@ -259,3 +260,31 @@ def test_missing_configuration_is_reported(env: Env) -> None:
         Settings.from_env(env={"CORPUS_SOURCE": "confluence"})
     with pytest.raises(ConfigError):
         env.settings("confluence", "ENG", CORPUS_MAX_PAGES="beaucoup")
+
+
+def test_gateway_extraction_keeps_the_site_address_in_paths_and_links(env: Env) -> None:
+    """Jeton à portées : les appels passent par la passerelle, les chemins gardent l'hôte du site."""
+    seed_confluence(env.confluence)
+    seen: list[str] = []
+    handle = env.confluence.handle
+
+    def gateway(request: httpx.Request) -> httpx.Response:
+        seen.append(request.url.host + request.url.path)
+        inner = request.url.copy_with(
+            path=request.url.path.removeprefix("/ex/confluence/1f-ab")
+        )
+        return handle(httpx.Request(request.method, inner, headers=request.headers))
+
+    env.confluence.transport = lambda: httpx.MockTransport(gateway)  # type: ignore[method-assign]
+    summary = extract(
+        env,
+        CONFLUENCE_BASE_URL="https://api.atlassian.com",
+        CORPUS_CONFLUENCE_CLOUD_ID="1f-ab",
+        CORPUS_CONFLUENCE_SITE_HOST=HOST,
+    )
+    assert summary["complete"] is True and summary["documents"] == 5
+    assert seen and all(
+        u.startswith("api.atlassian.com/ex/confluence/1f-ab/wiki/") for u in seen
+    )
+    home = manifest_of(env, "confluence", "ENG")[path("1001")]
+    assert home["url"] == f"https://{HOST}/wiki/spaces/ENG/pages/1001"

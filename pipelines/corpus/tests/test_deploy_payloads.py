@@ -134,8 +134,12 @@ def test_job_module_exists_in_the_package(path: Path) -> None:
 
 
 @pytest.mark.parametrize("path", JOBS, ids=lambda p: p.stem)
-def test_each_job_cites_the_connection_that_opens_its_git_host(path: Path) -> None:
-    assert load(path)["options"]["connections"] == ["<ID_CONNEXION_HTTP_DU_DEPOT_GIT>"]
+def test_each_job_cites_the_connections_that_open_its_hosts(path: Path) -> None:
+    wanted = ["<ID_CONNEXION_HTTP_DU_DEPOT_GIT>"]
+    if path.stem == "extract":
+        # Graph redirige un téléchargement vers l'hôte du site : seul `extract` lit des octets.
+        wanted.append("<ID_CONNEXION_HTTP_DU_SITE_SHAREPOINT>")
+    assert load(path)["options"]["connections"] == wanted
 
 
 def test_each_job_binds_what_its_stage_needs() -> None:

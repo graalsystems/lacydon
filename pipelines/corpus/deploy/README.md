@@ -11,7 +11,9 @@ se lisent depuis la racine du dépôt, pas l'un depuis l'autre). À remplacer :
 
 - `repository` : URL, révision et identifiants du dépôt cloné par l'init-container ;
 - `connections` : l'`id` d'une connexion `http` du projet vers l'hôte du dépôt git (`base_url`
-  `https://<hôte>`) : c'est elle qui ouvre la sortie réseau du clone ;
+  `https://<hôte>`) : c'est elle qui ouvre la sortie réseau du clone ; pour `extract` avec SharePoint, aussi une connexion
+  `http` sans authentification vers `https://<tenant>.sharepoint.com`, où Graph redirige les téléchargements (à retirer sans
+  SharePoint) ;
 - `docker_image` : l'image `runtime-images/corpus`, par son empreinte ou l'étiquette de la CI ;
 - les `connection_id` des liaisons.
 

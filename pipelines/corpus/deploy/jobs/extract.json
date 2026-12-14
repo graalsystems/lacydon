@@ -25,7 +25,8 @@
       "CORPUS_PUBLIC_AS_UNRESTRICTED": "0"
     },
     "connections": [
-      "<ID_CONNEXION_HTTP_DU_DEPOT_GIT>"
+      "<ID_CONNEXION_HTTP_DU_DEPOT_GIT>",
+      "<ID_CONNEXION_HTTP_DU_SITE_SHAREPOINT>"
     ],
     "connection_bindings": [
       {
