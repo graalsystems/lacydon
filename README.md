@@ -13,7 +13,7 @@ Plateforme data & IA **souveraine**, auto-hébergeable sur tout Kubernetes, pilo
 | `backend/` | Monolithe modulaire Spring Boot (API REST, scheduler Kubernetes) |
 | `lowcode/` | Service DAG → code (Pandas, PySpark…) |
 | `runtime-images/` | Images des workloads utilisateurs |
-| `web/` | Console React, serveur MCP, CLI, tokens de design (le site graal.systems vit dans `graalsystems/graal-systems-website`) |
+| `web/` | Console React, serveur MCP, CLI, tokens de design (le site graal.systems vit dans `graalsystems/website`) |
 | `deploy/` | Charts Helm : `graal` (parapluie), `keycloak`, `postgres`, `graal-runtime` (droits de `graal-api` sur `graal-run`) |
 | `dev/` | Boucle de développement locale (compose, k3d, seed, smoke) |
 | `docs/` | ADR, guides, runbooks |
