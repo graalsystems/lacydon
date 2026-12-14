@@ -1,6 +1,6 @@
 # ADR 0127 — Un pipeline de jobs « corpus documentaire » : de Confluence et SharePoint vers un magasin Ecphoria, permissions comprises
 
-**Date** : 2026-12-12 · **Statut** : proposée (chantier « connaissance à grande échelle » ; à accepter par Vincent) ·
+**Date** : 2026-12-12 · **Statut** : acceptée (Vincent, 2026-12-14 ; chantier « connaissance à grande échelle ») ·
 **Portée** : `pipelines/corpus/` (code, tests, gabarits de jobs et de workflows), `runtime-images/corpus/` (image),
 documentation publique · **S'appuie sur** : [ADR 0110](0110-type-de-job-dlt-tire-de-git.md) (type de job `dlt` tiré de git),
 [ADR 0109](0109-les-jobs-lient-leurs-connexions.md) (liaisons de job), [ADR 0112](0112-jeton-oauth-d-une-connexion-http-obtenu-par-le-run.md)

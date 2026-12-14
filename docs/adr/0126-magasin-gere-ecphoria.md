@@ -1,7 +1,7 @@
 # ADR 0126 — Ecphoria, cinquième magasin géré : clés clientes déclarées par empreinte, liaison à un job, TLS sur réglage de l'opérateur
 
-**Date** : 2026-12-12 · **Statut** : proposée (chantier « connaissance à grande échelle » : un index documentaire géré par la
-plateforme, alimenté par le pipeline de l'[ADR 0127](0127-pipeline-corpus-documentaire.md) ; à accepter par Vincent) ·
+**Date** : 2026-12-12 · **Statut** : acceptée (Vincent, 2026-12-14 ; chantier « connaissance à grande échelle » : un index documentaire
+géré par la plateforme, alimenté par le pipeline de l'[ADR 0127](0127-pipeline-corpus-documentaire.md)) ·
 **Portée** : `backend/` (moteur `EcphoriaEngine`, options, liaison de job, PATCH des clés), `deploy/graal` (chart), console,
 serveur MCP, contrat (additif) · **Complète** : [ADR 0120](0120-magasins-geres-graphe-vecteurs-recherche-et-replication.md)
 (magasins gérés non SQL : un moteur de plus, même SPI) et [ADR 0109](0109-les-jobs-lient-leurs-connexions.md) (liaisons de
