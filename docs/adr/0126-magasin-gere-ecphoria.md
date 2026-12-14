@@ -117,13 +117,12 @@ sources et non l'image épinglée.
 
 ## Limites assumées
 
-1. **Image non épinglée.** `api.datastoreImages.ecphoria` (`GRAAL_DATASTORE_ECPHORIA_IMAGE`) est vide par défaut **et** dans
-   les valeurs de dev et de prod : la création répond 501 `datastore.ecphoria` et `GET /datastore-engines` dit
-   `available: false`. L'opérateur doit renseigner une image dont la version porte l'API documentaire (ACL, lots,
-   recherche, rôle `service`), épinglée par digest. Aucun digest n'est écrit : aucune image qui le porte n'a été fournie.
-   `DataStoreImagePinningTest.ecphoriaIsNotPinnedYet` échouera le jour où une valeur de déploiement l'épingle ; il faudra
-   alors ranger l'image avec les autres. Le libellé serveur `graal.datastore.<moteur>.image …` est reconnu par la console :
-   le changer exige de changer la console.
+1. **Pas d'image par défaut.** `api.datastoreImages.ecphoria` (`GRAAL_DATASTORE_ECPHORIA_IMAGE`) est vide dans le chart : la
+   création répond 501 `datastore.ecphoria` et `GET /datastore-engines` dit `available: false` tant que l'opérateur n'a pas
+   épinglé une image par digest. Il faut Ecphoria **0.3.1 ou plus** : la 0.3.0 porte l'API documentaire, mais refuse la
+   recherche à une clé de lecture, donc à un job lié en `source`. La variante `memory` (ni agents ni proxy de modèles)
+   suffit. Le libellé serveur `graal.datastore.<moteur>.image …` est reconnu par la console : le changer exige de changer
+   la console.
 2. **Pas de montée en charge après création** (501) : la composition du groupe Raft est posée au premier démarrage du pod 0.
    La descente d'échelle et le drainage ne sont pas pris en charge non plus.
 3. **Un seul locataire Ecphoria, `default`.** Toutes les clés (générées et déclarées) sont liées à ce locataire ; l'isolation
@@ -133,10 +132,8 @@ sources et non l'image épinglée.
    n'importe quelle destination sur ce port.
 5. **HTTP clair par défaut** (§5) ; le TLS activé est prouvé par rendu et par trois processus hors cluster, pas sur un
    cluster ni avec l'image épinglée.
-6. **Rien n'a tourné sur un cluster.** Preuves : tests de rendu des gabarits, serveur Kubernetes simulé, console sur mocks,
-   serveur MCP sur faux serveur. `OpenApiContractCoverageTest`, `ConnectionBindingsContextTest` et `UpdateBindingsTest`,
-   d'abord non lancés faute de Docker, ont été joués le 2026-12-12 sur un PostgreSQL local (`GRAAL_TEST_POSTGRES_URL`) :
-   8 tests sur 8. Les tests k3d restent non lancés.
+6. **Le fournisseur de vecteurs `local` n'existe pas dans les images publiées d'Ecphoria** (option de compilation) : le
+   magasin démarre, le signale dans son journal et ne cherche que par les mots. Choisir `ollama` ou `openai_compatible`.
 
 Limite de plus : un magasin créé avant l'annotation `keys-checksum` ne la porte pas ; son premier PATCH qui ne change pas les
 clés ne l'ajoute pas.
@@ -156,8 +153,20 @@ clés ne l'ajoute pas.
 - Chart : une clé de plus dans `api.datastoreImages`, un réglage `api.datastoreEcphoria.tls` ; variables dans
   `backend/ENV.md`.
 
+## Essai sur un cluster (2026-12-13)
+
+Sur un Kubernetes de développement, avec l'image publiée, un magasin d'une réplique puis de trois (trois nœuds distincts) :
+prêt en 16 à 36 s ; écriture par un job lié en `destination` ; lecture par un job lié en `source` (documents sans
+restriction seulement, écriture refusée en 403) ; un client externe à clé de service déclarée par empreinte, où chaque
+personne ne voit que ses documents ; port client fermé à un pod étranger ; clé retirée par PATCH, donc redémarrage et 401 ;
+documents toujours là ensuite ; pod fondateur du groupe tué, lecture servie par un survivant en 1 s, écriture acceptée à deux
+nœuds puis relue sur le pod revenu ; suppression avec purge. Le pipeline de l'ADR 0127 y a tourné en job `dlt`, sources simulées.
+
+Un premier passage a trouvé un défaut d'Ecphoria 0.3.0, corrigé en 0.3.1 : la recherche répondait 403 à une clé de lecture.
+Rejoué avec la 0.3.1 : tous les contrôles passent, 12 sur 12 à une réplique et 14 sur 14 à trois.
+
 ## Non vérifié
 
-Tout ce qui demande un cluster ou une image : création effective, redémarrage par annotation, NetworkPolicy appliquée par le
-CNI, run de job liant le magasin, TLS activé avec l'image épinglée (§5 dit ce qui a tourné hors cluster), comportement d'Ecphoria sur une entrée de rôle inconnu
-(décrit par le code d'Ecphoria, non rejoué).
+Le TLS activé sur un cluster (§5 dit ce qui a tourné hors cluster) ; l'ouverture effective du port à un client externe
+déclaré par `external_clients` (seul le refus d'un pod étranger est prouvé) ; l'arrêt d'un serveur
+entier (c'est un pod qui a été tué).

@@ -26,6 +26,8 @@ final class DataStoreTestImages {
             + "@sha256:1ae938cc9ae90bc070acea6ccd9b6d4fc3775b2c9c32f9414e88e820ce7cd2ac";
     static final String MILVUS = "registry.example.com/dockerhub-proxy/milvusdb/milvus:v2.5.18"
             + "@sha256:36c2908090907163c7430a79b87dde9ce130d0c64c3fd0fc94d92dcc15d58c7f";
+    static final String ECPHORIA = "registry.example.com/ghcr-proxy/graalsystems/ecphoria:0.3.1-memory"
+            + "@sha256:596f611549e770d3ba7c694a83f371a8636c0be820fe54f51f36ecb246b11266";
 
     private DataStoreTestImages() {
     }
