@@ -53,11 +53,11 @@ build_console() {
 }
 
 build_site() {
-  # Le site graal.systems a quitte ce depot (c1737) : il vit dans graalsystems/graal-systems-website
+  # Le site graal.systems a quitte ce depot (c1737) : il vit dans graalsystems/website
   # (prive). Pour le construire en local, pointer GRAAL_SITE_DIR sur un clone de ce depot ; sans
   # lui l'etape est sautee, et `graal-site` n'est pas charge dans k3d.
   if [ -z "${GRAAL_SITE_DIR:-}" ] || [ ! -f "$GRAAL_SITE_DIR/docker/Dockerfile" ]; then
-    log "site : saute (GRAAL_SITE_DIR non pose : clone de graalsystems/graal-systems-website)"
+    log "site : saute (GRAAL_SITE_DIR non pose : clone de graalsystems/website)"
     return 0
   fi
   # Meme contrat que la console : le Dockerfile attend un `dist/` deja construit, et

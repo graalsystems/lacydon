@@ -6,7 +6,7 @@ ailleurs ([ADR 0124](../adr/0124-la-doc-publique-vit-dans-le-depot-du-produit.md
 
 ## Comment elle arrive sur graal.systems
 
-Le robot `docs-sync` du dépôt du site (`graalsystems/graal-systems-website`,
+Le robot `docs-sync` du dépôt du site (`graalsystems/website`,
 `.github/workflows/docs-sync.yml`) vérifie chaque heure ce dossier : tant que la Data Platform n'a pas
 de release (étiquette `vX.Y.Z`), il suit la branche `main` ; ensuite, il suivra l'étiquette de la
 dernière release. Quand ce dossier a changé, il le recopie, vérifie le site (parité FR/EN, build,

@@ -2,7 +2,7 @@
 
 **Date** : 2026-11-27 · **Statut** : acceptée (décision de Vincent du 2026-11-27 : « la doc ne devrait
 être que sur le site principal », pour tous les produits de graal) · **Portée** : `docs/site/` (nouveau),
-dépôt du site `graalsystems/graal-systems-website` (robot `docs-sync`)
+dépôt du site `graalsystems/website` (robot `docs-sync`)
 
 ## Contexte
 
