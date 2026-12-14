@@ -78,7 +78,7 @@ for (const mode of ['light', 'dark'] as const) {
   test.describe(`mode ${mode}`, () => {
     test.beforeEach(async ({ page }) => {
       await page.addInitScript((value) => {
-        localStorage.setItem('graal.theme', JSON.stringify({ theme: 'graal', mode: value }));
+        localStorage.setItem('graal.theme', JSON.stringify({ theme: 'graal-night', mode: value }));
       }, mode);
     });
 

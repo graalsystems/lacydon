@@ -286,12 +286,13 @@ test('une route applicative sans session renvoie sur /login', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
-test('thème Graphite : les deux modes rendent sans erreur, un thème retiré retombe sur graal', async ({
+test('thème graal-night : les deux modes rendent sans erreur, un thème retiré retombe dessus', async ({
   page,
 }) => {
   const errors = watchConsole(page);
   await signIn(page);
-  // `or` : une des trois directions de J2, encore mémorisée dans des navigateurs.
+  // `or` (une direction de J2) et `graal` (Graphite) sont retirés, mais encore mémorisés dans des
+  // navigateurs : ils retombent sur graal-night et gardent le mode choisi.
   for (const [stored, mode] of [
     ['or', 'dark'],
     ['graal', 'light'],
@@ -303,7 +304,7 @@ test('thème Graphite : les deux modes rendent sans erreur, un thème retiré re
       [stored, mode],
     );
     await page.reload();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'graal');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'graal-night');
     await expect(page.locator('html')).toHaveAttribute('data-mode', mode);
     await expect(page.getByRole('heading', { name: 'Vue d’ensemble' })).toBeVisible();
     await shoot(page, `overview-${mode}`);
