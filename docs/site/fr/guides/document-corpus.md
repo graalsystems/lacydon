@@ -155,7 +155,9 @@ Les gabarits sont dans `pipelines/corpus/deploy/jobs/` (`extract.json`, `clean.j
 }
 ```
 
-Remplacez les marqueurs `<…>` ; supprimez les liaisons des sources que vous n'utilisez pas. `connections` ouvre la sortie
+Remplacez les marqueurs `<…>` ; supprimez les liaisons des sources que vous n'utilisez pas. Pour une bibliothèque SharePoint, `CORPUS_SHAREPOINT_FOLDERS` (dossiers séparés par `|`) limite l'extraction à
+certains dossiers, et `CORPUS_SHAREPOINT_EXCLUDE_FOLDERS` en écarte : à poser **avant** le premier run quand une
+bibliothèque mêle documents à indexer et documents sensibles. `connections` ouvre la sortie
 réseau vers les hôtes qui ne sont pas des liaisons : le dépôt git et, pour `extract` avec SharePoint, le site SharePoint. Les **rôles** des
 liaisons Ecphoria sont fixés : `load` et `acl-refresh` en `destination` (clé d'écriture), `verify` aussi en `destination`
 (clé d'écriture : une clé de lecture seule ne voit pas les documents restreints, donc ses comptes sont tronqués, et `verify`

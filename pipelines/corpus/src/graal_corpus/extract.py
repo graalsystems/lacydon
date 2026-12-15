@@ -141,6 +141,7 @@ def _extract(rt: Runtime) -> dict[str, Any]:
         "api_requests": api.requests,
         "api_retries": api.retries,
         "list_pages": source.list_pages,
+        "unscoped": getattr(source, "unscoped", 0),
         "error_samples": errors,
         "exit_code": 1 if stopped == "auth_error" else 0,
     }

@@ -183,6 +183,7 @@ class FakeGraph:
     ROUTES = [
         ("drives", r"^/v1.0/sites/([^/]+)/drives$"),
         ("delta", r"^/v1.0/drives/([^/]+)/root/delta$"),
+        ("root", r"^/v1.0/drives/([^/]+)/root$"),
         ("content", r"^/v1.0/drives/([^/]+)/items/([^/]+)/content$"),
         ("item", r"^/v1.0/drives/([^/]+)/items/([^/]+)$"),
         ("permissions", r"^/v1.0/drives/([^/]+)/items/([^/]+)/permissions$"),
@@ -301,6 +302,24 @@ class FakeGraph:
         else:
             body["@odata.deltaLink"] = f"{base}?token={horizon}"
         return 200, body
+
+    def _h_root(self, m: Any, params: dict[str, str]) -> tuple[int, Any]:
+        return (200, {"id": "root"}) if m.group(1) in self.items else (404, {})
+
+    def move(
+        self,
+        drive: str,
+        item_id: str,
+        parent: str | None = None,
+        name: str | None = None,
+    ) -> None:
+        """Déplace ou renomme : seul l'élément revient dans le delta, pas ses descendants."""
+        item = self.items[drive][item_id]
+        item["parent"] = parent or item["parent"]
+        item["name"] = name or item["name"]
+        item["etag"] += 1
+        self.seq += 1
+        item["seq"] = self.seq
 
     def _h_content(self, m: Any, params: dict[str, str]) -> tuple[int, Any]:
         item = self.items.get(m.group(1), {}).get(m.group(2))
