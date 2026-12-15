@@ -15,6 +15,15 @@ Points d'API employés (voir « Ce qui n'est pas prouvé » du README) :
 
 Conteneur = `<siteId>/<driveId>`. Chemin C2 = `sharepoint/<siteId>/<driveId>/<itemId>`.
 
+**Dossiers retenus.** `CORPUS_SHAREPOINT_FOLDERS` et `CORPUS_SHAREPOINT_EXCLUDE_FOLDERS` limitent une
+bibliothèque à des sous-arbres. Graph ne donne de delta que sur la racine d'une bibliothèque SharePoint :
+tout est donc listé, et un fichier n'est retenu que si son dossier, remonté d'identifiant en
+identifiant jusqu'à la racine, tombe dans le périmètre. Les dossiers vus par le delta sont gardés dans
+le curseur (`folders`) : un dossier renommé ou déplacé reste juste, et à la fin d'une passe les
+fichiers déjà connus sont reclassés (un dossier sorti du périmètre retire ses fichiers). Un fichier dont
+la chaîne de dossiers est incomplète est écarté (`unscoped`). Changer le périmètre relance une passe
+complète.
+
 **Appels de permissions.** Par défaut (`CORPUS_FILE_PERMISSIONS=always`) les droits de chaque fichier
 sont lus : c'est le seul mode exact. Le mode `auto` est une économie d'appels que l'opérateur choisit
 en connaissance de cause : les droits d'un fichier y sont ceux de son dossier, sauf droits propres. On
@@ -86,6 +95,11 @@ def split_container(container: str) -> tuple[str, str]:
     return site_id, drive_id
 
 
+def _folder_key(path: str) -> str:
+    """Chemin de dossier comparable : sans `/` de bord ni d'espace autour, casse ignorée."""
+    return "/".join(p.strip() for p in path.strip().strip("/").split("/")).casefold()
+
+
 def extension_of(name: str) -> str:
     return posixpath.splitext(name)[1].lstrip(".").lower()
 
@@ -148,8 +162,13 @@ class SharePointSource:
         file_permissions: str = "always",
         permission_probe: int = 2,
         max_group_members: int = 50000,
+        include_folders: tuple[str, ...] = (),
+        exclude_folders: tuple[str, ...] = (),
     ) -> None:
         self.api = api
+        self.include_folders = tuple(_folder_key(f) for f in include_folders)
+        self.exclude_folders = tuple(_folder_key(f) for f in exclude_folders)
+        self.unscoped = 0
         self.base = base_url.rstrip("/")
         self.overrides = overrides or Overrides()
         self.extensions = extensions
@@ -203,12 +222,20 @@ class SharePointSource:
         known: Mapping[str, Mapping[str, Any]],
     ) -> Iterator[ScanEvent]:
         site_id, drive_id = split_container(container)
+        scope = self._scope_signature()
+        if scope != (state.get("scope") or ""):
+            # Périmètre nouveau ou changé : passe complète, les fichiers sortis sont retirés.
+            state = {}
         full = (
             bool(state.get("full"))
             if state.get("next_link")
             else not state.get("delta_link")
         )
         seen: set[str] = set(state.get("seen", [])) if state.get("next_link") else set()
+        folders: dict[str, list[str]] = {
+            k: list(v) for k, v in (state.get("folders") or {}).items()
+        }
+        root_id = self._root_id(drive_id) if scope else ""
         url = state.get("next_link") or state.get("delta_link")
         url = url or f"/drives/{drive_id}/root/delta"
         params: Mapping[str, Any] | None = None if "?" in url else {"$top": 200}
@@ -216,6 +243,14 @@ class SharePointSource:
             data = self.api.get_json(self._url(url), params)
             params = None
             self.list_pages += 1
+            if scope:
+                # Les dossiers d'abord : un fichier peut précéder son dossier dans la page.
+                for item in data.get("value", []):
+                    if item.get("deleted") is not None:
+                        folders.pop(str(item["id"]), None)
+                    elif item.get("folder") is not None or item.get("root") is not None:
+                        parent = (item.get("parentReference") or {}).get("id") or ""
+                        folders[str(item["id"])] = [str(parent), item.get("name") or ""]
             for item in data.get("value", []):
                 path = self.path_for(site_id, drive_id, str(item["id"]))
                 if item.get("deleted") is not None:
@@ -227,8 +262,12 @@ class SharePointSource:
                 name = item.get("name") or ""
                 if self.extensions and extension_of(name) not in self.extensions:
                     continue
-                seen.add(path)
                 parent_id = str((item.get("parentReference") or {}).get("id") or "")
+                if scope and not self._in_scope(parent_id, folders, root_id):
+                    if path in known:
+                        yield Remove(path)
+                    continue
+                seen.add(path)
                 version = str(
                     item.get("eTag")
                     or item.get("cTag")
@@ -247,7 +286,11 @@ class SharePointSource:
             next_link = data.get("@odata.nextLink")
             if next_link:
                 yield Checkpoint(
-                    {"next_link": next_link, "full": full, "seen": sorted(seen)}
+                    self._scoped(
+                        {"next_link": next_link, "full": full, "seen": sorted(seen)},
+                        scope,
+                        folders,
+                    )
                 )
                 url = next_link
                 if self.list_pages >= self.max_pages:
@@ -257,8 +300,72 @@ class SharePointSource:
             if full:
                 for path in sorted(set(known) - seen):
                     yield Remove(path)
-            yield Checkpoint({"delta_link": data.get("@odata.deltaLink")})
+            elif scope:
+                # Un dossier renommé ou déplacé ne fait pas revenir ses fichiers dans le delta.
+                for path in sorted(set(known) - seen):
+                    parent = str(
+                        ((known[path].get("meta") or {}).get("parent_id")) or ""
+                    )
+                    if not self._in_scope(parent, folders, root_id, count=False):
+                        yield Remove(path)
+            yield Checkpoint(
+                self._scoped(
+                    {"delta_link": data.get("@odata.deltaLink")}, scope, folders
+                )
+            )
             return
+
+    # Périmètre par dossiers ----------------------------------------------------------------
+
+    def _scope_signature(self) -> str:
+        if not self.include_folders and not self.exclude_folders:
+            return ""
+        return "|".join(
+            ["+" + f for f in self.include_folders]
+            + ["-" + f for f in self.exclude_folders]
+        )
+
+    @staticmethod
+    def _scoped(
+        state: dict[str, Any], scope: str, folders: dict[str, list[str]]
+    ) -> dict[str, Any]:
+        if scope:
+            state["scope"] = scope
+            state["folders"] = folders
+        return state
+
+    def _root_id(self, drive_id: str) -> str:
+        data = self.api.get_json(
+            self._url(f"/drives/{drive_id}/root"), {"$select": "id"}
+        )
+        return str(data["id"])
+
+    def _in_scope(
+        self,
+        parent_id: str,
+        folders: Mapping[str, list[str]],
+        root_id: str,
+        *,
+        count: bool = True,
+    ) -> bool:
+        names: list[str] = []
+        current = parent_id
+        while current != root_id:
+            folder = folders.get(current)
+            if folder is None or len(names) > 256:
+                if count:
+                    self.unscoped += 1
+                return False
+            names.append(folder[1])
+            current = folder[0]
+        key = _folder_key("/".join(reversed(names)))
+
+        def under(prefix: str) -> bool:
+            return key == prefix or key.startswith(prefix + "/")
+
+        if self.include_folders and not any(map(under, self.include_folders)):
+            return False
+        return not any(map(under, self.exclude_folders))
 
     def _upsert(
         self,

@@ -85,6 +85,13 @@ def _bool(env: Mapping[str, str], name: str, default: bool = False) -> bool:
     return default if not raw else raw in TRUE
 
 
+def _bars(env: Mapping[str, str], name: str) -> tuple[str, ...]:
+    """Liste séparée par `|`, que SharePoint interdit dans un nom (les virgules y sont permises)."""
+    return tuple(
+        x.strip().strip("/") for x in env.get(name, "").split("|") if x.strip()
+    )
+
+
 def _csv(env: Mapping[str, str], name: str, default: str = "") -> tuple[str, ...]:
     return tuple(x.strip() for x in env.get(name, default).split(",") if x.strip())
 
@@ -166,6 +173,8 @@ class Settings:
     http_retries: int
     http_timeout: float
     extensions: frozenset[str]
+    sharepoint_folders: tuple[str, ...]
+    sharepoint_exclude_folders: tuple[str, ...]
     max_raw_bytes: int
     # Nettoyage
     min_chars: int
@@ -244,6 +253,8 @@ class Settings:
                 for x in _csv(e, "CORPUS_EXTENSIONS", DEFAULT_EXTENSIONS)
             ),
             max_raw_bytes=int(_float(e, "CORPUS_MAX_RAW_MB", 50) * 1024 * 1024),
+            sharepoint_folders=_bars(e, "CORPUS_SHAREPOINT_FOLDERS"),
+            sharepoint_exclude_folders=_bars(e, "CORPUS_SHAREPOINT_EXCLUDE_FOLDERS"),
             min_chars=_int(e, "CORPUS_MIN_CHARS", 100),
             max_markdown_chars=_int(e, "CORPUS_MAX_MARKDOWN_CHARS", 2_000_000),
             convert_timeout=_float(e, "CORPUS_CONVERT_TIMEOUT_S", 120),

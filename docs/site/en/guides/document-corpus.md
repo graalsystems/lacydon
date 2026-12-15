@@ -153,7 +153,9 @@ The templates are in `pipelines/corpus/deploy/jobs/` (`extract.json`, `clean.jso
 }
 ```
 
-Replace the `<…>` markers; remove the bindings of the sources you do not use. `connections` opens the network to the hosts
+Replace the `<…>` markers; remove the bindings of the sources you do not use. For a SharePoint library, `CORPUS_SHAREPOINT_FOLDERS` (folders separated by `|`) limits extraction to some folders,
+and `CORPUS_SHAREPOINT_EXCLUDE_FOLDERS` leaves some out: set them **before** the first run when a library mixes
+documents to index and sensitive ones. `connections` opens the network to the hosts
 that are not bindings: the git repository and, for `extract` with SharePoint, the SharePoint site. The **roles** of the Ecphoria bindings are
 fixed: `load` and `acl-refresh` as `destination` (write key), `verify` as `destination` too
 (write key: a read-only key does not see restricted documents, so its counts are truncated, and `verify` then refuses to

@@ -11,6 +11,9 @@ Image d'exécution : `runtime-images/corpus/`.
 ## Étapes
 
 Une étape travaille sur un conteneur (un espace Confluence, ou `<siteId>/<driveId>` pour SharePoint).
+Une bibliothèque SharePoint peut être limitée à des dossiers (`CORPUS_SHAREPOINT_FOLDERS`) : tout est listé, seuls
+les fichiers du périmètre sont téléchargés ; un fichier dont la chaîne de dossiers est incomplète est écarté
+(`unscoped` du résumé). Changer le périmètre relance une passe complète, qui retire les fichiers sortis.
 Cible : `target=<source>/<conteneur>` en argument, ou `CORPUS_SOURCE` + `CORPUS_CONTAINER`.
 
 | Module | Rôle |
@@ -178,6 +181,8 @@ arguments `clé=valeur` (le dernier gagne).
 | `CORPUS_HTTP_TIMEOUT` | 60 | délai d'une requête, en secondes |
 | `CORPUS_EXTENSIONS` | docx,pptx,xlsx,pdf,html,htm,md,markdown,txt,csv,rst,png,jpg,jpeg,tif,tiff | extensions SharePoint retenues |
 | `CORPUS_MAX_RAW_MB` | 50 | taille maximale d'un fichier |
+| `CORPUS_SHAREPOINT_FOLDERS` | | dossiers à garder, séparés par `\|` (`Procédures\|Formation/2026`), casse ignorée ; vide = toute la bibliothèque |
+| `CORPUS_SHAREPOINT_EXCLUDE_FOLDERS` | | dossiers à écarter, même forme ; l'emporte sur la liste précédente |
 | `CORPUS_CONFLUENCE_SITE_HOST` | hôte de la liaison | hôte du site dans les chemins ; obligatoire avec `CORPUS_CONFLUENCE_CLOUD_ID` |
 | `CORPUS_CONFLUENCE_CLOUD_ID` | | cloudId du site : les appels passent par `<liaison>/ex/confluence/<cloudId>` (jeton à portées, compte de service Atlassian ; liaison vers `https://api.atlassian.com`) |
 | `CORPUS_CONFLUENCE_ORG_GROUPS` | | ids de groupes Confluence équivalents à toute l'organisation |

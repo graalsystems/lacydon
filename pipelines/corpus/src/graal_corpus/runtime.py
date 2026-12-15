@@ -104,6 +104,8 @@ class Runtime:
                 file_permissions=s.file_permissions,
                 permission_probe=s.permission_probe,
                 max_group_members=s.max_group_members,
+                include_folders=s.sharepoint_folders,
+                exclude_folders=s.sharepoint_exclude_folders,
             )
         else:
             raise ConfigError("CORPUS_SOURCE doit valoir confluence ou sharepoint")

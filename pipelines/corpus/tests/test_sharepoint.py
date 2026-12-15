@@ -411,3 +411,82 @@ def test_container_id_with_commas_gets_a_safe_manifest_name(env: Env) -> None:
     extract(env)
     keys = env.runtime("sharepoint", SP_CONTAINER).store.list("manifests/sharepoint")
     assert len(keys) == 1 and "," not in keys[0] and "!" not in keys[0]
+
+
+def scoped_library(env: Env) -> None:
+    """Deux arbres : « Process/Modèles » à garder, « Fraude » à écarter, plus un fichier à la racine."""
+    seed_sharepoint(env.graph)
+    g = env.graph
+    g.add_folder(DRIVE, "f-proc", "Process")
+    g.add_folder(DRIVE, "f-tpl", "Modèles", parent="f-proc")
+    g.add_folder(DRIVE, "f-fraud", "Fraude")
+    g.add_file(DRIVE, "i-tpl", "modele.md", prose("Modèle").encode(), parent="f-tpl")
+    g.add_file(DRIVE, "i-fraud", "cas.md", prose("Cas").encode(), parent="f-fraud")
+    g.add_file(DRIVE, "i-top", "lisezmoi.md", prose("Racine").encode())
+
+
+def test_only_the_selected_folders_are_extracted(env: Env) -> None:
+    scoped_library(env)
+    summary = extract(env, CORPUS_SHAREPOINT_FOLDERS=" process/ | Public ")
+    live = manifest_of(env, "sharepoint", SP_CONTAINER)
+    assert sorted(p.rsplit("/", 1)[1] for p in live) == ["i-1", "i-3", "i-tpl"]
+    assert "i-fraud" not in env.graph.downloads and "i-2" not in env.graph.downloads
+    assert summary["unscoped"] == 0
+
+
+def test_excluded_folders_are_left_out_and_the_rest_is_kept(env: Env) -> None:
+    scoped_library(env)
+    extract(env, CORPUS_SHAREPOINT_EXCLUDE_FOLDERS="Fraude|RH")
+    live = manifest_of(env, "sharepoint", SP_CONTAINER)
+    assert sorted(p.rsplit("/", 1)[1] for p in live) == ["i-1", "i-3", "i-top", "i-tpl"]
+
+
+def test_a_folder_moved_out_of_scope_takes_its_known_files_with_it(env: Env) -> None:
+    scoped_library(env)
+    scope = {"CORPUS_SHAREPOINT_FOLDERS": "Process"}
+    extract(env, **scope)
+    assert path("i-tpl") in manifest_of(env, "sharepoint", SP_CONTAINER)
+    env.graph.move(
+        DRIVE, "f-tpl", parent="f-fraud"
+    )  # seul le dossier revient dans le delta
+    summary = extract(env, **scope)
+    assert summary["removed"] == 1
+    assert manifest_of(env, "sharepoint", SP_CONTAINER)[path("i-tpl")]["deleted_at"]
+
+
+def test_a_renamed_folder_inside_the_scope_keeps_its_files(env: Env) -> None:
+    scoped_library(env)
+    scope = {"CORPUS_SHAREPOINT_FOLDERS": "Process"}
+    extract(env, **scope)
+    env.graph.move(DRIVE, "f-tpl", name="Gabarits")
+    env.graph.touch(DRIVE, "i-tpl", prose("Modèle v2").encode())
+    summary = extract(env, **scope)
+    assert summary["removed"] == 0 and summary["changed"] == 1
+
+
+def test_changing_the_scope_runs_a_full_pass(env: Env) -> None:
+    scoped_library(env)
+    extract(env)
+    assert path("i-fraud") in manifest_of(env, "sharepoint", SP_CONTAINER)
+    summary = extract(env, CORPUS_SHAREPOINT_EXCLUDE_FOLDERS="Fraude")
+    entries = manifest_of(env, "sharepoint", SP_CONTAINER)
+    assert entries[path("i-fraud")]["deleted_at"] and summary["removed"] == 1
+    assert not entries[path("i-tpl")].get("deleted_at")
+
+
+def test_a_file_whose_folder_chain_is_unknown_is_left_out(env: Env) -> None:
+    seed_sharepoint(env.graph)
+    env.graph.add_file(
+        DRIVE, "i-orphan", "seul.md", prose("Orphelin").encode(), parent="f-absent"
+    )
+    summary = extract(env, CORPUS_SHAREPOINT_EXCLUDE_FOLDERS="RH")
+    assert path("i-orphan") not in manifest_of(env, "sharepoint", SP_CONTAINER)
+    assert summary["unscoped"] == 1
+
+
+def test_without_scope_the_cursor_is_unchanged(env: Env) -> None:
+    seed_sharepoint(env.graph)
+    extract(env)
+    before = env.graph.calls["delta"]
+    extract(env)
+    assert env.graph.calls["delta"] == before + 1 and env.graph.calls["root"] == 0
