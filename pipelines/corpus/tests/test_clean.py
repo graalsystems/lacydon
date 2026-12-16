@@ -391,3 +391,40 @@ def test_time_box_stops_new_conversions_and_the_next_run_continues(env: Env) -> 
     assert (
         second["converted"] + first["converted"] == 6
     )  # rien n'est converti deux fois
+
+
+def test_raw_bytes_are_read_one_conversion_at_a_time(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Chaque fichier brut est lu juste avant sa conversion, jamais tous d'avance.
+
+    Lire d'avance tenait en mémoire jusqu'à 50 Mo par document : 476 documents ont fait tomber un pod de 2 Go.
+    """
+    import graal_corpus.clean as clean_module
+
+    rt = env.runtime("confluence", "ENG")
+    seed(rt, [doc(f"d{i}", prose(f"Sujet {i}")) for i in range(5)])
+    raw_reads: list[str] = []
+    real_read = Store.read
+
+    def read(self: Store, key: str) -> bytes:
+        if key.startswith("raw/"):
+            raw_reads.append(key)
+        return real_read(self, key)
+
+    reads_when_pulled: list[int] = []
+    real_run = clean_module.run_isolated
+
+    def run(tasks: Any, **kw: Any) -> Any:
+        def watched() -> Any:
+            for task in tasks:
+                reads_when_pulled.append(len(raw_reads))
+                yield task
+
+        return real_run(watched(), **kw)
+
+    monkeypatch.setattr(Store, "read", read)
+    monkeypatch.setattr(clean_module, "run_isolated", run)
+    summary, _ = clean(env, CORPUS_CLEAN_WORKERS="1")
+    assert summary["ok"] == 5, summary
+    assert reads_when_pulled == [1, 2, 3, 4, 5]
