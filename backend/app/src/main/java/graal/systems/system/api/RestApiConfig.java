@@ -423,6 +423,7 @@ public class RestApiConfig implements WebFluxConfigurer {
                                         .POST("/{datawarehouse_id}/stop", dataWarehouseHandler::stopDataWarehouse)
                                         .POST("/{datawarehouse_id}/rotate", dataWarehouseHandler::rotateDataWarehouse)
                                         .POST("/{datawarehouse_id}/promote", dataWarehouseHandler::promoteDataWarehouse)
+                                        .POST("/{datawarehouse_id}/upgrade", dataWarehouseHandler::upgradeDataWarehouse)
                                         .path("/{datawarehouse_id}/changes", changes -> changes
                                                 .GET("", RequestPredicates.accept(Constants.DATA_CHANGE), dataWarehouseHandler::findChanges)
                                                 .POST("", RequestPredicates.accept(MediaType.MULTIPART_FORM_DATA), dataWarehouseHandler::addChanges)

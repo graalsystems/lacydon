@@ -79,6 +79,9 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
     /** Propriété des registres d'où les images des bases gérées et des moteurs dédiés doivent venir. */
     static final String IMAGE_REGISTRIES = "graal.datawarehouse.managed.image-registries";
 
+    /** Rendu par {@link #upgrade} quand l'OPÉRATEUR Zalando fait la montée : rien à suivre côté graal. */
+    static final String UPGRADE_DELEGATED = "upgrading";
+
     static final String POSTGRESQL = "postgresql";
     static final String MYSQL = "mysql";
     static final String MARIADB = "mariadb";
@@ -125,6 +128,22 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
     @Value("${graal.datawarehouse.managed.zalando.spilo-image:}")
     void setSpiloImage(String spiloImage) {
         this.spiloImage = spiloImage;
+    }
+
+    /** Majeure d'un cluster adopté dont la requête ne donne pas {@code adopt.source_version} (ADR 0119). */
+    private String zalandoDefaultVersion = ZalandoAdoptedCluster.DEFAULT_VERSION;
+
+    @Value("${graal.datawarehouse.managed.zalando.default-version:18}")
+    void setZalandoDefaultVersion(String zalandoDefaultVersion) {
+        this.zalandoDefaultVersion = zalandoDefaultVersion;
+    }
+
+    /** Délai maximal du Job de copie d'une montée de majeure (ADR 0100, addendum), en heures. */
+    private long upgradeDeadlineHours = 12;
+
+    @Value("${graal.datawarehouse.managed.upgrade.job-deadline-hours:12}")
+    void setUpgradeDeadlineHours(long upgradeDeadlineHours) {
+        this.upgradeDeadlineHours = Math.max(1, upgradeDeadlineHours);
     }
 
     @Value("${graal.datawarehouse.managed.max-storage:1Ti}")
@@ -768,6 +787,10 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
             client.apps().statefulSets().inNamespace(namespace).withName(s.getMetadata().getName())
                     .withPropagationPolicy(DeletionPropagation.BACKGROUND).delete();
         }
+        for (io.fabric8.kubernetes.api.model.batch.v1.Job job : client.batch().v1().jobs().inNamespace(namespace).withLabels(labels).list().getItems()) {
+            client.batch().v1().jobs().inNamespace(namespace).withName(job.getMetadata().getName())
+                    .withPropagationPolicy(DeletionPropagation.BACKGROUND).delete();
+        }
         for (NetworkPolicy n : client.network().v1().networkPolicies().inNamespace(namespace).withLabels(labels).list().getItems()) {
             client.network().v1().networkPolicies().inNamespace(namespace).withName(n.getMetadata().getName()).delete();
         }
@@ -850,7 +873,100 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         if (isAdopted(dataWarehouse)) {
             return scaleAdopted(tenant, dataWarehouse, true);
         }
-        return refreshPodTemplate(tenant, dataWarehouse).then(Mono.defer(() -> scale(tenant, dataWarehouse, 1)));
+        return abandonFailedUpgrade(tenant, dataWarehouse)
+                .then(Mono.defer(() -> refreshPodTemplate(tenant, dataWarehouse)))
+                .then(Mono.defer(() -> scale(tenant, dataWarehouse, 1)));
+    }
+
+    /** Un {@code start} ne passe pas sur une montée en cours (409) ; sur une montée RATÉE il la défait : l'ancienne base repart. */
+    private Mono<Void> abandonFailedUpgrade(Tenant tenant, DataWarehouse dataWarehouse) {
+        return existingTarget(tenant, dataWarehouse)
+                .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
+                    ManagedPostgresUpgrade.abandonIfFailed(client, NamespaceUtils.targetNamespace(target), dataWarehouse.getId(), labels(tenant, dataWarehouse));
+                    return Boolean.TRUE;
+                }).subscribeOn(Schedulers.boundedElastic()))
+                .then();
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Cluster adopté (promu) : l'opérateur monte la majeure ({@code spec.postgresql.version}, {@code spec.dockerImage}).
+     * Base gérée : un pas de {@link ManagedPostgresUpgrade#advance}, la cible étant la majeure de
+     * {@code managed.images.postgresql}.</p>
+     */
+    @Override
+    public Mono<String> upgrade(Tenant tenant, DataWarehouse dataWarehouse, boolean resume) {
+        if (isAdopted(dataWarehouse)) {
+            return existingTarget(tenant, dataWarehouse)
+                    .switchIfEmpty(Mono.error(StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.wrapAsException(dataWarehouse.getId())))
+                    .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
+                        ZalandoAdoptedCluster.upgrade(client, NamespaceUtils.targetNamespace(target), resourceName(dataWarehouse.getId()),
+                                this.zalandoDefaultVersion, this.spiloImage);
+                        dataWarehouse.setVersion(this.zalandoDefaultVersion);
+                        return UPGRADE_DELEGATED;
+                    }).subscribeOn(Schedulers.boundedElastic()));
+        }
+        return Mono.defer(() -> {
+            String toImage = image(POSTGRESQL);
+            Integer targetMajor = ManagedPostgresUpgrade.majorOf(toImage);
+            if (targetMajor == null) {
+                return Mono.error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(
+                        "graal.datawarehouse.managed.images.postgresql must carry a major version tag (for example postgres:18)"));
+            }
+            return existingTarget(tenant, dataWarehouse)
+                    .switchIfEmpty(Mono.error(StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.wrapAsException(dataWarehouse.getId())))
+                    .flatMap(target -> this.kubernetesClientFactory.usingKubeClient(target, client -> {
+                        String phase = ManagedPostgresUpgrade.advance(client, NamespaceUtils.targetNamespace(target), dataWarehouse.getId(),
+                                labels(tenant, dataWarehouse), toImage, targetMajor, resume, this.upgradeDeadlineHours * 3600, 7L * 24 * 3600);
+                        if (ManagedPostgresUpgrade.SWITCHED.equals(phase)) {
+                            dataWarehouse.setVersion(Integer.toString(targetMajor));
+                        }
+                        return phase;
+                    }).subscribeOn(Schedulers.boundedElastic()));
+        });
+    }
+
+    /**
+     * Le gabarit re-rendu GARDE les images du StatefulSet existant (même nom de conteneur). L'image configurée
+     * ({@code managed.images.*}) vaut pour une base NEUVE : un volume PostgreSQL de majeure N ne démarre pas sous un
+     * serveur N+1 (« database files are incompatible with server »), et rien ne le monte tout seul. Changer la majeure
+     * d'une base existante est un geste explicite (dump/restore ou pg_upgrade), jamais l'effet de bord d'un start,
+     * d'un enableTls ou d'un enableMigrationAccount après un changement de réglage.
+     */
+    static io.fabric8.kubernetes.api.model.PodTemplateSpec keepImages(StatefulSet existing, io.fabric8.kubernetes.api.model.PodTemplateSpec rendered) {
+        var old = existing.getSpec() == null || existing.getSpec().getTemplate() == null ? null : existing.getSpec().getTemplate().getSpec();
+        if (old == null || rendered.getSpec() == null) {
+            return rendered;
+        }
+        keepImages(old.getContainers(), rendered.getSpec().getContainers());
+        keepImages(old.getInitContainers(), rendered.getSpec().getInitContainers());
+        return rendered;
+    }
+
+    private static void keepImages(List<io.fabric8.kubernetes.api.model.Container> existing, List<io.fabric8.kubernetes.api.model.Container> rendered) {
+        if (existing == null || rendered == null) {
+            return;
+        }
+        for (var container : rendered) {
+            existing.stream().filter(c -> c.getName().equals(container.getName()) && c.getImage() != null && !c.getImage().isBlank())
+                    .findFirst().ifPresent(c -> {
+                        container.setImage(c.getImage());
+                        keepPgdata(c, container);
+                    });
+        }
+    }
+
+    /**
+     * Le {@code PGDATA} suit l'image : une base montée de majeure (ADR 0100, addendum) vit dans {@code pgdata<N>}, et un pod
+     * re-rendu sur {@code pgdata} la ferait démarrer sur l'ancien répertoire, sous un serveur trop neuf.
+     */
+    private static void keepPgdata(io.fabric8.kubernetes.api.model.Container existing, io.fabric8.kubernetes.api.model.Container rendered) {
+        if (existing.getEnv() == null || rendered.getEnv() == null) {
+            return;
+        }
+        existing.getEnv().stream().filter(e -> "PGDATA".equals(e.getName()) && e.getValue() != null).findFirst()
+                .ifPresent(e -> rendered.getEnv().stream().filter(r -> "PGDATA".equals(r.getName())).forEach(r -> r.setValue(e.getValue())));
     }
 
     /** Whether a StatefulSet of a managed PostgreSQL still renders a pod without the platform's {@code pg_hba.conf}. */
@@ -900,7 +1016,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
             // enableMigrationAccount that already rendered the file wins, its TLS volume or accounts container is kept.
             replaced[0] = hbaOutdated(statefulSet);
             if (replaced[0]) {
-                statefulSet.getSpec().setTemplate(rendered.getSpec().getTemplate());
+                statefulSet.getSpec().setTemplate(keepImages(statefulSet, rendered.getSpec().getTemplate()));
             }
             return statefulSet;
         });
@@ -977,7 +1093,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         StatefulSet rendered = client.apps().statefulSets().inNamespace(namespace)
                 .load(this.freemarkerRenderer.renderFromTemplate("datawarehouse.statefulset.yaml.ftl", root)).item();
         editWithRetry(client.apps().statefulSets().inNamespace(namespace).withName(name), statefulSet -> {
-            statefulSet.getSpec().setTemplate(rendered.getSpec().getTemplate());
+            statefulSet.getSpec().setTemplate(keepImages(statefulSet, rendered.getSpec().getTemplate()));
             return statefulSet;
         });
         log.info("Entrepôt géré {} : TLS posé (Secret {}, gabarit du pod mis à jour, le StatefulSet relance son pod)", dataWarehouse.getId(), tls);
@@ -1044,7 +1160,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                 .load(this.freemarkerRenderer.renderFromTemplate("datawarehouse.statefulset.yaml.ftl",
                         model(tenant, dataWarehouse, type, namespace, 1, tls, true))).item();
         editWithRetry(client.apps().statefulSets().inNamespace(namespace).withName(name), statefulSet -> {
-            statefulSet.getSpec().setTemplate(rendered.getSpec().getTemplate());
+            statefulSet.getSpec().setTemplate(keepImages(statefulSet, rendered.getSpec().getTemplate()));
             return statefulSet;
         });
         log.info("Entrepôt géré {} : compte de migration posé (Secret {}, conteneur accounts, le StatefulSet relance son pod si son gabarit change)",
@@ -1262,7 +1378,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                     options.setInstanceType(instanceType);
                     options.setStorageSize(size);
                     options.setStorageClass(storageClass);
-                    dataWarehouse.setVersion(ZalandoAdoptedCluster.versionOf(options.getAdopt()));
+                    dataWarehouse.setVersion(ZalandoAdoptedCluster.versionOf(options.getAdopt(), this.zalandoDefaultVersion));
                     return target;
                 })
                 .then();
@@ -1306,7 +1422,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                         }
                         ZalandoAdoptedCluster.create(client, namespace, name,
                                 ZalandoAdoptedCluster.clusterSpec(name, namespace, labels, options.getAdopt(), cpu(type), memoryMi(type),
-                                        options.getStorageSize(), options.getStorageClass(), this.spiloImage),
+                                        options.getStorageSize(), options.getStorageClass(), this.spiloImage, this.zalandoDefaultVersion),
                                 ZalandoAdoptedCluster.secrets(name, namespace, labels, credentials),
                                 ZalandoAdoptedCluster.networkPolicy(name, namespace, labels, tenant, this.runNetworkPolicies.platformNamespace(),
                                         this.runNetworkPolicies.platformApiLabels(), this.namespaceUtils.getRunNamespace(tenant), this.operatorNamespace,
@@ -1391,6 +1507,10 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
     }
 
     static String status(StatefulSet statefulSet, List<Pod> pods) {
+        String upgrading = ManagedPostgresUpgrade.statusOf(statefulSet);
+        if (upgrading != null) {
+            return upgrading;
+        }
         int wanted = statefulSet.getSpec() == null || statefulSet.getSpec().getReplicas() == null ? 1 : statefulSet.getSpec().getReplicas();
         int ready = statefulSet.getStatus() == null || statefulSet.getStatus().getReadyReplicas() == null ? 0 : statefulSet.getStatus().getReadyReplicas();
         if (wanted == 0) {

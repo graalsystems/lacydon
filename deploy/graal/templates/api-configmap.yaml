@@ -737,6 +737,9 @@ data:
   {{- if .spiloImage }}
   GRAAL_DATAWAREHOUSE_MANAGED_ZALANDO_SPILO_IMAGE: {{ .spiloImage | quote }}
   {{- end }}
+  {{- if .defaultVersion }}
+  GRAAL_DATAWAREHOUSE_MANAGED_ZALANDO_DEFAULT_VERSION: {{ .defaultVersion | quote }}
+  {{- end }}
   {{- end }}
   {{- with .Values.api.managedImageRegistries }}
   {{- /* Miroir de la règle d'admission de l'exploitant : vide = aucune contrainte de registre. */}}

@@ -433,6 +433,28 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
+    @DisplayName("un start qui re-rend le pod garde l'image du StatefulSet existant : la majeure d'une base ne change pas par un réglage")
+    void aReRenderedPodKeepsTheExistingImage() {
+        DataWarehouse dw = prepared("postgresql");
+        String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
+        StepVerifier.create(this.adapter.create(TemplateModels.tenant(), dw, PASSWORD, RO_PASSWORD, MIGRATE_PASSWORD)).expectNext(dw).verifyComplete();
+        StepVerifier.create(this.adapter.stop(TemplateModels.tenant(), dw)).verifyComplete();
+        renderedBeforeTheHbaFile(name);
+        // The base was created under an older major than the one the operator configures today.
+        this.client.apps().statefulSets().inNamespace(NS).withName(name).edit(sts -> {
+            sts.getSpec().getTemplate().getSpec().getContainers().get(0).setImage("registry.example.com/dockerhub-proxy/library/postgres:16");
+            return sts;
+        });
+
+        StepVerifier.create(this.adapter.start(TemplateModels.tenant(), dw)).verifyComplete();
+
+        StatefulSet after = this.client.apps().statefulSets().inNamespace(NS).withName(name).get();
+        assertThat(KubernetesManagedDatabaseSchedulerAdapter.hbaOutdated(after)).isFalse();
+        assertThat(after.getSpec().getTemplate().getSpec().getContainers().get(0).getImage())
+                .isEqualTo("registry.example.com/dockerhub-proxy/library/postgres:16");
+    }
+
+    @Test
     @DisplayName("boucle locale : le start d'une PostgreSQL d'avant le pg_hba.conf de la plateforme re-rend son pod (TLS, accounts, volume et Secrets gardés) ; à jour, il ne touche que les répliques")
     void aStartGivesAnOldPostgresqlThePlatformHbaFile() {
         DataWarehouse dw = prepared("postgresql");
@@ -745,5 +767,248 @@ class ManagedDatabaseSchedulerObjectsTest {
         StepVerifier.create(this.adapter.updateAdoptedBackup(tenant, dw)).verifyComplete();
         env = (java.util.List<java.util.Map<String, Object>>) ZalandoAdoptedCluster.specOf(ZalandoAdoptedCluster.find(this.client, NS, name)).get("env");
         assertThat(env).extracting(e -> e.get("name")).doesNotContain("WAL_S3_BUCKET", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY");
+    }
+
+    // --- montée de majeure (ADR 0100, addendum) ---------------------------------------------------
+
+    private static final String PG17 = "registry.example.com/dockerhub-proxy/library/postgres:17";
+    private static final String PG18 = "registry.example.com/dockerhub-proxy/library/postgres:18";
+
+    /** Le même adaptateur, une autre image configurée : la plateforme a changé de majeure. */
+    private KubernetesManagedDatabaseSchedulerAdapter adapterOn(String postgresImage) {
+        NamespaceUtils namespaces = new NamespaceUtils();
+        namespaces.setRunNamespace("graal-run");
+        InstanceTypeManagerInputPort instanceTypes = Mockito.mock(InstanceTypeManagerInputPort.class);
+        Mockito.when(instanceTypes.findInstanceTypes(ArgumentMatchers.any())).thenReturn(Flux.fromIterable(TemplateModels.instanceTypes().values()));
+        KubernetesClientFactory factory = Mockito.mock(KubernetesClientFactory.class);
+        Mockito.when(factory.usingKubeClient(ArgumentMatchers.any(), ArgumentMatchers.any())).thenAnswer(inv ->
+                Mono.fromCallable(() -> ((Function<KubernetesClient, Object>) inv.getArgument(1)).apply(this.client)));
+        return new KubernetesManagedDatabaseSchedulerAdapter(factory, new FreemarkerRenderer(Optional.empty()), this.infrastructures,
+                instanceTypes, namespaces, RunNetworkPolicies.defaults(), postgresImage,
+                "registry.example.com/dockerhub-proxy/library/mysql:8.4", "registry.example.com/dockerhub-proxy/library/mariadb:11.4");
+    }
+
+    private StatefulSet deployedOn17(DataWarehouse dw) {
+        StepVerifier.create(this.adapter.create(TemplateModels.tenant(), dw, PASSWORD, RO_PASSWORD, MIGRATE_PASSWORD)).expectNext(dw).verifyComplete();
+        String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
+        return this.client.apps().statefulSets().inNamespace(NS).withName(name).get();
+    }
+
+    private StatefulSet sts(String name) {
+        return this.client.apps().statefulSets().inNamespace(NS).withName(name).get();
+    }
+
+    private void finishJob(String name, boolean succeeded) {
+        this.client.batch().v1().jobs().inNamespace(NS).withName(name).edit(j -> {
+            j.setStatus(new io.fabric8.kubernetes.api.model.batch.v1.JobStatusBuilder()
+                    .withSucceeded(succeeded ? 1 : 0).withFailed(succeeded ? 0 : 1).build());
+            return j;
+        });
+    }
+
+    @Test
+    @DisplayName("montée de majeure : arrêt, Job de copie restreint, bascule (image et PGDATA), retour arrière gardé en annotation")
+    void aManagedDatabaseIsUpgradedByCopy() {
+        DataWarehouse dw = prepared("postgresql");
+        String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
+        deployedOn17(dw);
+        var tenant = TemplateModels.tenant();
+        KubernetesManagedDatabaseSchedulerAdapter upgrader = adapterOn(PG18);
+        // La base d'avant : sous la majeure 17 (le gabarit du test rend l'image de l'adaptateur de base).
+        this.client.apps().statefulSets().inNamespace(NS).withName(name).edit(s -> {
+            s.getSpec().getTemplate().getSpec().getContainers().forEach(c -> c.setImage(PG17));
+            return s;
+        });
+
+        // 1. demande : arrêt, rien d'autre
+        StepVerifier.create(upgrader.upgrade(tenant, dw, false)).expectNext("stopping").verifyComplete();
+        assertThat(sts(name).getSpec().getReplicas()).isZero();
+        assertThat(sts(name).getMetadata().getAnnotations()).containsEntry(ManagedPostgresUpgrade.PHASE, "stopping")
+                .containsEntry(ManagedPostgresUpgrade.TARGET, "18").containsEntry(ManagedPostgresUpgrade.FROM, "17")
+                .containsEntry(ManagedPostgresUpgrade.PREVIOUS_IMAGE, PG17);
+        assertThat(this.client.batch().v1().jobs().inNamespace(NS).list().getItems()).isEmpty();
+        StepVerifier.create(upgrader.findStatus(tenant, dw)).expectNext("starting").verifyComplete();
+        // une montée vers une AUTRE majeure pendant celle-ci : refusée, nommée
+        StepVerifier.create(adapterOn("registry.example.com/dockerhub-proxy/library/postgres:19").upgrade(tenant, dw, false))
+                .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("in progress"));
+        // un start pendant la montée : refusé
+        StepVerifier.create(upgrader.start(tenant, dw)).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("in progress"));
+
+        // 2. tant qu'un pod de la base existe, pas de Job (RWO, et un second serveur sur le même répertoire)
+        this.client.pods().inNamespace(NS).resource(new io.fabric8.kubernetes.api.model.PodBuilder().withNewMetadata()
+                .withName(name + "-0").addToLabels("app", name).endMetadata().build()).create();
+        StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("stopping").verifyComplete();
+        assertThat(this.client.batch().v1().jobs().inNamespace(NS).list().getItems()).isEmpty();
+        this.client.pods().inNamespace(NS).withName(name + "-0").delete();
+
+        // 3. le Job
+        StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("copying").verifyComplete();
+        io.fabric8.kubernetes.api.model.batch.v1.Job job = this.client.batch().v1().jobs().inNamespace(NS).withName(name + "-upgrade-18").get();
+        assertThat(job).isNotNull();
+        var pod = job.getSpec().getTemplate().getSpec();
+        assertThat(pod.getAutomountServiceAccountToken()).isFalse();
+        assertThat(pod.getServiceAccountName()).isNull();
+        assertThat(pod.getSecurityContext().getRunAsNonRoot()).isTrue();
+        assertThat(pod.getSecurityContext().getSeccompProfile().getType()).isEqualTo("RuntimeDefault");
+        assertThat(pod.getVolumes()).extracting(v -> v.getName()).containsExactly("data", "sock", "tmp");
+        assertThat(pod.getVolumes().get(0).getPersistentVolumeClaim().getClaimName()).isEqualTo("data-" + name + "-0");
+        assertThat(pod.getVolumes()).allSatisfy(v -> assertThat(v.getSecret()).isNull());
+        java.util.List<io.fabric8.kubernetes.api.model.Container> all = new java.util.ArrayList<>(pod.getInitContainers());
+        all.addAll(pod.getContainers());
+        assertThat(all).extracting(c -> c.getName()).containsExactly("precheck", "old-server", "copy");
+        assertThat(all).allSatisfy(c -> {
+            assertThat(c.getSecurityContext().getAllowPrivilegeEscalation()).isFalse();
+            assertThat(c.getSecurityContext().getReadOnlyRootFilesystem()).isTrue();
+            assertThat(c.getSecurityContext().getCapabilities().getDrop()).containsExactly("ALL");
+            assertThat(c.getPorts()).isEmpty();
+            assertThat(c.getEnv()).extracting(e -> e.getName()).doesNotContain("PGPASSWORD", "POSTGRES_PASSWORD");
+            assertThat(c.getEnv()).allSatisfy(e -> assertThat(e.getValueFrom()).isNull());
+        });
+        // Le serveur de l'ancienne majeure tourne sous l'IMAGE d'avant, jamais sur le réseau ; la copie sous la nouvelle.
+        assertThat(all.get(1).getImage()).isEqualTo(PG17);
+        assertThat(all.get(1).getRestartPolicy()).isEqualTo("Always");
+        assertThat(all.get(0).getImage()).isEqualTo(PG18);
+        assertThat(all.get(2).getImage()).isEqualTo(PG18);
+        assertThat(String.join(" ", all.get(1).getCommand())).doesNotContain("0.0.0.0");
+        assertThat(ManagedPostgresUpgrade.OLD_SERVER).contains("listen_addresses=").doesNotContain("listen_addresses=*");
+        assertThat(ManagedPostgresUpgrade.COPY).contains("pg_dumpall", "initdb", "diff -u", "mv \"$mark.partial\" \"$mark.ok\"");
+        assertThat(ManagedPostgresUpgrade.PRECHECK).contains("is not a copy of ours").doesNotContain("rm -rf \"$OLD");
+        assertThat(job.getSpec().getBackoffLimit()).isZero();
+        assertThat(job.toString()).doesNotContain(PASSWORD, RO_PASSWORD, MIGRATE_PASSWORD);
+        // Règle 9 : rien dans graal-run.
+        assertThat(this.client.batch().v1().jobs().inNamespace("graal-run").list().getItems()).isEmpty();
+        // Un pas de plus tant que le Job travaille : rien ne change.
+        StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("copying").verifyComplete();
+        assertThat(this.client.batch().v1().jobs().inNamespace(NS).list().getItems()).hasSize(1);
+
+        // 4. la bascule
+        finishJob(name + "-upgrade-18", true);
+        StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("switched").verifyComplete();
+        StatefulSet after = sts(name);
+        assertThat(after.getSpec().getReplicas()).isEqualTo(1);
+        assertThat(after.getSpec().getTemplate().getSpec().getContainers()).allSatisfy(c -> assertThat(c.getImage()).isEqualTo(PG18));
+        assertThat(ManagedPostgresUpgrade.pgdataOf(after)).isEqualTo("/var/lib/postgresql/data/pgdata18");
+        assertThat(after.getMetadata().getAnnotations()).doesNotContainKeys(ManagedPostgresUpgrade.PHASE, ManagedPostgresUpgrade.TARGET)
+                .containsEntry(ManagedPostgresUpgrade.UPGRADED_FROM, "17").containsEntry(ManagedPostgresUpgrade.PREVIOUS_IMAGE, PG17)
+                .containsEntry(ManagedPostgresUpgrade.PREVIOUS_PGDATA, "/var/lib/postgresql/data/pgdata");
+        assertThat(dw.getVersion()).isEqualTo("18");
+        // Le volume est le MÊME : aucun PVC ni StatefulSet recréé, le Secret du StatefulSet est toujours le sien.
+        assertThat(after.getMetadata().getUid()).isEqualTo(sts(name).getMetadata().getUid());
+        // Terminé : un suivi le dit, une demande neuve est refusée (déjà à la cible).
+        StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("switched").verifyComplete();
+        StepVerifier.create(upgrader.upgrade(tenant, dw, false)).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("already at major 18"));
+
+        // 5. un start ou un enableTls re-rend le pod SANS défaire la bascule : image ET PGDATA gardés
+        this.client.apps().statefulSets().inNamespace(NS).withName(name).edit(s -> {
+            s.getSpec().getTemplate().getMetadata().getAnnotations().clear();
+            return s;
+        });
+        StepVerifier.create(upgrader.stop(tenant, dw)).verifyComplete();
+        StepVerifier.create(upgrader.start(tenant, dw)).verifyComplete();
+        assertThat(ManagedPostgresUpgrade.pgdataOf(sts(name))).isEqualTo("/var/lib/postgresql/data/pgdata18");
+        assertThat(sts(name).getSpec().getTemplate().getSpec().getContainers().get(0).getImage()).isEqualTo(PG18);
+    }
+
+    @Test
+    @DisplayName("montée de majeure ratée : la base reste arrêtée sur l'ancienne majeure ; un appel relance, un start l'abandonne et rend l'ancienne base")
+    void aFailedUpgradeLeavesThePreviousDatabase() {
+        DataWarehouse dw = prepared("postgresql");
+        String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
+        deployedOn17(dw);
+        var tenant = TemplateModels.tenant();
+        KubernetesManagedDatabaseSchedulerAdapter upgrader = adapterOn(PG18);
+        this.client.apps().statefulSets().inNamespace(NS).withName(name).edit(s -> {
+            s.getSpec().getTemplate().getSpec().getContainers().forEach(c -> c.setImage(PG17));
+            return s;
+        });
+        StepVerifier.create(upgrader.upgrade(tenant, dw, false)).expectNext("stopping").verifyComplete();
+        StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("copying").verifyComplete();
+        finishJob(name + "-upgrade-18", false);
+
+        StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("failed").verifyComplete();
+        StepVerifier.create(upgrader.findStatus(tenant, dw)).expectNext("failed").verifyComplete();
+        assertThat(sts(name).getSpec().getReplicas()).isZero();
+        assertThat(sts(name).getSpec().getTemplate().getSpec().getContainers().get(0).getImage()).isEqualTo(PG17);
+        // un suivi ne relance jamais
+        StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("failed").verifyComplete();
+        // la demande de l'utilisateur relance : Job retiré, phase stopping
+        StepVerifier.create(upgrader.upgrade(tenant, dw, false)).expectNext("stopping").verifyComplete();
+        assertThat(this.client.batch().v1().jobs().inNamespace(NS).list().getItems()).isEmpty();
+        StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("copying").verifyComplete();
+        finishJob(name + "-upgrade-18", false);
+        StepVerifier.create(upgrader.upgrade(tenant, dw, true)).expectNext("failed").verifyComplete();
+
+        // abandon : un start rend l'ancienne base, sans trace de montée
+        StepVerifier.create(upgrader.start(tenant, dw)).verifyComplete();
+        StatefulSet after = sts(name);
+        assertThat(after.getSpec().getReplicas()).isEqualTo(1);
+        assertThat(after.getMetadata().getAnnotations() == null ? java.util.Map.of() : after.getMetadata().getAnnotations())
+                .doesNotContainKeys(ManagedPostgresUpgrade.PHASE, ManagedPostgresUpgrade.TARGET, ManagedPostgresUpgrade.PREVIOUS_IMAGE);
+        assertThat(after.getSpec().getTemplate().getSpec().getContainers().get(0).getImage()).isEqualTo(PG17);
+        assertThat(ManagedPostgresUpgrade.pgdataOf(after)).isEqualTo("/var/lib/postgresql/data/pgdata");
+        assertThat(this.client.batch().v1().jobs().inNamespace(NS).list().getItems()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("montée de majeure refusée : même majeure, image sans majeure lisible, base absente, MySQL")
+    void anUpgradeIsRefusedWhenThereIsNothingToUpgrade() {
+        DataWarehouse dw = prepared("postgresql");
+        deployedOn17(dw);
+        var tenant = TemplateModels.tenant();
+        // l'image configurée est celle de la base : rien à monter
+        StepVerifier.create(this.adapter.upgrade(tenant, dw, false)).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("already at major 17"));
+        // une image sans majeure lisible ne devient pas une cible
+        StepVerifier.create(adapterOn("registry.example.com/dockerhub-proxy/library/postgres:latest").upgrade(tenant, dw, false))
+                .verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("major version tag"));
+        // aucune image configurée : 501, comme partout
+        StepVerifier.create(adapterOn("").upgrade(tenant, dw, false)).verifyError(FeatureDisabledException.class);
+        // aucun StatefulSet
+        DataWarehouse absent = prepared("postgresql");
+        absent.setId("00000000-0000-0000-0000-000000000000");
+        StepVerifier.create(adapterOn(PG18).upgrade(tenant, absent, false)).expectError().verify();
+    }
+
+    @Test
+    @DisplayName("la majeure d'un pg_dumpall à l'autre : majorOf lit le tag, pas un digest ni latest")
+    void theMajorIsReadFromTheTag() {
+        assertThat(ManagedPostgresUpgrade.majorOf("registry/x/postgres:18")).isEqualTo(18);
+        assertThat(ManagedPostgresUpgrade.majorOf("registry/x/postgres:18.1-alpine@sha256:abc")).isEqualTo(18);
+        assertThat(ManagedPostgresUpgrade.majorOf("registry/x/postgres:9.6")).isEqualTo(9);
+        assertThat(ManagedPostgresUpgrade.majorOf("registry/x/postgres:latest")).isNull();
+        assertThat(ManagedPostgresUpgrade.majorOf("registry/x/postgres@sha256:abc")).isNull();
+        assertThat(ManagedPostgresUpgrade.majorOf(null)).isNull();
+    }
+
+    @Test
+    @DisplayName("adopté : la montée patche version et image du CR promu ; refusée en standby, arrêté ou déjà à la cible")
+    @SuppressWarnings("unchecked")
+    void anAdoptedClusterIsUpgradedByTheOperator() {
+        DataWarehouse dw = adoptedWith();
+        String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
+        var tenant = TemplateModels.tenant();
+        ((PostgreSQLOptions) dw.getOptions()).getAdopt().setSourceVersion("17");
+        ZalandoAdoptedCluster.create(this.client, NS, name,
+                ZalandoAdoptedCluster.clusterSpec(name, NS, java.util.Map.of(), ((PostgreSQLOptions) dw.getOptions()).getAdopt(), "1", 1024, "10Gi", "fast"),
+                java.util.List.of(), ZalandoAdoptedCluster.networkPolicy(name, NS, java.util.Map.of(), tenant, "graal", java.util.Map.of(),
+                        "graal-run", "postgres-operator"));
+        this.adapter.setZalandoDefaultVersion("18");
+        this.adapter.setSpiloImage("registry.example.com/ghcr-proxy/zalando/spilo-18:4.1-p2");
+        // encore un standby : sa majeure est celle de la source
+        StepVerifier.create(this.adapter.upgrade(tenant, dw, false)).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("standby"));
+        ZalandoAdoptedCluster.promote(this.client, NS, name);
+        // arrêté : refusé
+        ZalandoAdoptedCluster.scale(this.client, NS, name, false);
+        StepVerifier.create(this.adapter.upgrade(tenant, dw, false)).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("stopped"));
+        ZalandoAdoptedCluster.scale(this.client, NS, name, true);
+
+        StepVerifier.create(this.adapter.upgrade(tenant, dw, false)).expectNext("upgrading").verifyComplete();
+        var spec = ZalandoAdoptedCluster.specOf(ZalandoAdoptedCluster.find(this.client, NS, name));
+        assertThat((java.util.Map<String, Object>) spec.get("postgresql")).containsEntry("version", "18");
+        assertThat(spec).containsEntry("dockerImage", "registry.example.com/ghcr-proxy/zalando/spilo-18:4.1-p2");
+        assertThat(dw.getVersion()).isEqualTo("18");
+        // les réglages du standby ne sont pas perdus, et rien d'autre ne bouge
+        assertThat(spec).containsKeys("volume", "resources", "numberOfInstances").doesNotContainKey("standby");
+        // déjà à la cible
+        StepVerifier.create(this.adapter.upgrade(tenant, dw, false)).verifyErrorSatisfies(e -> assertThat(e).hasMessageContaining("already at major 18"));
     }
 }

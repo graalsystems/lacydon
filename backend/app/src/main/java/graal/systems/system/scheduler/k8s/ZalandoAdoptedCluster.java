@@ -57,7 +57,10 @@ final class ZalandoAdoptedCluster {
     static final String POSTGRES_PASSWORD = "postgres_password";
     static final String STANDBY_PASSWORD = "standby_password";
 
-    static final String DEFAULT_VERSION = "17";
+    /** Majeure d'un cluster adopté sans {@code source_version} ni majeure lisible dans {@code s3_wal_path} (ADR 0119, PostgreSQL 18). */
+    static final String DEFAULT_VERSION = "18";
+    /** Spilo range l'archive d'une majeure sous {@code .../wal/<majeure>}. */
+    static final Pattern WAL_PATH_VERSION = Pattern.compile("/wal/([0-9]{1,2})/?$");
     static final int STANDBY_INSTANCES = 1;
     static final int PRIMARY_INSTANCES = 2;
 
@@ -131,6 +134,12 @@ final class ZalandoAdoptedCluster {
         if (adopt.getSourceVersion() != null && !adopt.getSourceVersion().isBlank() && !VERSION.matcher(adopt.getSourceVersion()).matches()) {
             return "adopt.source_version must be a PostgreSQL major version";
         }
+        String fromPath = walPathVersion(adopt.getS3WalPath());
+        if (fromPath != null && adopt.getSourceVersion() != null && !adopt.getSourceVersion().isBlank()
+                && !fromPath.equals(adopt.getSourceVersion().trim())) {
+            return "adopt.source_version (" + adopt.getSourceVersion().trim() + ") is not the major of adopt.s3_wal_path (" + fromPath
+                    + "): a standby has the major of its source";
+        }
         if (adopt.getParameters() != null) {
             for (Map.Entry<String, String> p : adopt.getParameters().entrySet()) {
                 if (!PARAMETERS.contains(p.getKey())) {
@@ -174,7 +183,33 @@ final class ZalandoAdoptedCluster {
     }
 
     static String versionOf(AdoptOptions adopt) {
-        return adopt.getSourceVersion() == null || adopt.getSourceVersion().isBlank() ? DEFAULT_VERSION : adopt.getSourceVersion().trim();
+        return versionOf(adopt, DEFAULT_VERSION);
+    }
+
+    /** La majeure que le chemin d'archive de Spilo porte ({@code .../wal/17}), {@code null} si le chemin n'en porte pas. */
+    static String walPathVersion(String s3WalPath) {
+        if (s3WalPath == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = WAL_PATH_VERSION.matcher(s3WalPath.trim());
+        return m.find() ? m.group(1) : null;
+    }
+
+    /**
+     * La majeure du cluster. Un standby rejoue l'archive de la source : sa majeure DOIT être celle de la source. Dans
+     * l'ordre : {@code adopt.source_version} si elle est donnée ; sinon celle que porte {@code adopt.s3_wal_path}
+     * ({@code .../wal/17}) ; sinon {@code defaultVersion} (réglage de l'exploitant,
+     * {@code graal.datawarehouse.managed.zalando.default-version}), qui ne vaut donc que pour une archive sans majeure lisible.
+     */
+    static String versionOf(AdoptOptions adopt, String defaultVersion) {
+        if (adopt.getSourceVersion() != null && !adopt.getSourceVersion().isBlank()) {
+            return adopt.getSourceVersion().trim();
+        }
+        String fromPath = walPathVersion(adopt.getS3WalPath());
+        if (fromPath != null) {
+            return fromPath;
+        }
+        return defaultVersion == null || defaultVersion.isBlank() ? DEFAULT_VERSION : defaultVersion.trim();
     }
 
     /** Le CR : un standby de l'archive, jamais un {@code clone} ni un accès à la source. Aucune valeur secrète. */
@@ -190,6 +225,13 @@ final class ZalandoAdoptedCluster {
      */
     static Map<String, Object> clusterSpec(String name, String namespace, Map<String, String> labels, AdoptOptions adopt, String cpu,
                                            long memoryMi, String storageSize, String storageClass, String dockerImage) {
+        return clusterSpec(name, namespace, labels, adopt, cpu, memoryMi, storageSize, storageClass, dockerImage, DEFAULT_VERSION);
+    }
+
+    /** {@code defaultVersion} : la majeure quand {@code adopt.source_version} est absente (voir {@link #versionOf(AdoptOptions, String)}). */
+    static Map<String, Object> clusterSpec(String name, String namespace, Map<String, String> labels, AdoptOptions adopt, String cpu,
+                                           long memoryMi, String storageSize, String storageClass, String dockerImage,
+                                           String defaultVersion) {
         Map<String, Object> spec = new LinkedHashMap<>();
         spec.put("teamId", TEAM_ID);
         if (dockerImage != null && !dockerImage.isBlank()) {
@@ -197,7 +239,7 @@ final class ZalandoAdoptedCluster {
         }
         spec.put("numberOfInstances", STANDBY_INSTANCES);
         Map<String, Object> postgresql = new LinkedHashMap<>();
-        postgresql.put("version", versionOf(adopt));
+        postgresql.put("version", versionOf(adopt, defaultVersion));
         if (adopt.getParameters() != null && !adopt.getParameters().isEmpty()) {
             Map<String, String> parameters = new java.util.TreeMap<>();
             adopt.getParameters().forEach((k, v) -> parameters.put(k, v.trim()));
@@ -450,6 +492,52 @@ final class ZalandoAdoptedCluster {
             }
             cr.getAdditionalProperties().put("spec", spec);
         });
+    }
+
+    /**
+     * Monte la majeure d'un cluster PROMU : {@code spec.postgresql.version} et, si l'exploitant en donne une,
+     * {@code spec.dockerImage} (l'image Spilo de la cible). C'est l'OPÉRATEUR qui fait le {@code pg_upgrade} (son mode de
+     * montée de majeure doit être {@code manual} ou {@code full}). Refus 409 nommé : encore en standby (sa majeure est celle de
+     * la source), arrêté (0 instance), déjà à la cible ou au-delà.
+     */
+    static void upgrade(KubernetesClient client, String namespace, String name, String targetVersion, String dockerImage) {
+        GenericKubernetesResource cr = find(client, namespace, name);
+        if (cr == null) {
+            throw graal.systems.system.StandardErrorCodes.DATAWAREHOUSE_NOT_FOUND.wrapAsException(name);
+        }
+        Map<String, Object> spec = specOf(cr);
+        if (spec.get("standby") != null) {
+            throw graal.systems.system.StandardErrorCodes.DATAWAREHOUSE_UPGRADE_REFUSED.conflict(name,
+                    "the cluster is still a standby of its source (its major is the source's): promote it first");
+        }
+        if (!(spec.get("numberOfInstances") instanceof Number n) || n.intValue() < 1) {
+            throw graal.systems.system.StandardErrorCodes.DATAWAREHOUSE_UPGRADE_REFUSED.conflict(name,
+                    "the cluster is stopped: start it first, the operator upgrades running pods");
+        }
+        Object postgresql = spec.get("postgresql");
+        String current = postgresql instanceof Map<?, ?> m && m.get("version") != null ? String.valueOf(m.get("version")) : null;
+        if (current != null && majorOf(current) >= majorOf(targetVersion)) {
+            throw graal.systems.system.StandardErrorCodes.DATAWAREHOUSE_UPGRADE_REFUSED.conflict(name,
+                    "already at major " + current + " (target " + targetVersion + ")");
+        }
+        edit(client, namespace, name, latest -> {
+            Map<String, Object> latestSpec = specOf(latest);
+            Map<String, Object> pg = latestSpec.get("postgresql") instanceof Map<?, ?> m ? new LinkedHashMap<>((Map<String, Object>) m) : new LinkedHashMap<>();
+            pg.put("version", targetVersion);
+            latestSpec.put("postgresql", pg);
+            if (dockerImage != null && !dockerImage.isBlank()) {
+                latestSpec.put("dockerImage", dockerImage.trim());
+            }
+            latest.getAdditionalProperties().put("spec", latestSpec);
+        });
+    }
+
+    private static int majorOf(String version) {
+        try {
+            return Integer.parseInt(version.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     private static void edit(KubernetesClient client, String namespace, String name, Consumer<GenericKubernetesResource> change) {

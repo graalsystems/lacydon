@@ -16885,6 +16885,94 @@ paths:
             application/vnd.graal.systems.v1.error+json:
               schema:
                 $ref: common-v100.yaml#/components/schemas/Error
+  '/datawarehouses/{datawarehouseId}/upgrade':
+    post:
+      tags:
+        - datawarehouse
+      summary: Upgrade the PostgreSQL major of a managed datawarehouse
+      description: >-
+        Upgrades the PostgreSQL major version of a managed PostgreSQL datawarehouse to the one the platform deploys
+        (graal.datawarehouse.managed.images.postgresql; for an adopted cluster, graal.datawarehouse.managed.zalando.default-version).
+        A managed database (StatefulSet) is stopped, then copied (logical copy, verified table by table) into a new directory of its
+        own volume by a Job in the namespace of the infrastructure, then switched; the previous directory is kept untouched, so the
+        copy can be abandoned or rolled back. A failed copy leaves the database stopped on its previous major: start it to give it
+        up, or call this operation again to retry. An adopted cluster is upgraded by the Zalando operator and must have been
+        promoted and have an archive of its own (options.adopt.backup_secret). Returns once the upgrade is started; read the state by
+        GET (starting while it runs, failed if it did not finish). Requires /datawarehouse/edit on the datawarehouse.
+      operationId: upgradeDataWarehouse
+      parameters:
+        - in: header
+          name: X-Tenant
+          schema:
+            type: string
+          required: true
+        - name: datawarehouseId
+          in: path
+          description: Id of the datawarehouse
+          required: true
+          style: simple
+          explode: false
+          schema:
+            type: string
+      responses:
+        '503':
+          description: "Service Unavailable: the database is busy - a lock held too long or no connection available (code DATABASE_BUSY). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '504':
+          description: "Gateway Timeout: a database query took too long and was cancelled (code DATABASE_TIMEOUT). Retry after Retry-After."
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '403':
+          description: "Forbidden: authenticated, without the permission (code UNAUTHORIZED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '202':
+          description: Accepted, the upgrade is started
+        '400':
+          description: "Bad Request: the datawarehouse is not a managed postgresql (code DATAWAREHOUSE_INVALID)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '404':
+          description: Datawarehouse not found
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '409':
+          description: "Conflict: the upgrade is refused - still a standby, no archive, stopped, already at the target, or already in progress (code DATAWAREHOUSE_UPGRADE_REFUSED)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
+        '405':
+          description: Method Not Allowed
+        '500':
+          description: Internal Server Error
+        '501':
+          description: "Not Implemented: managed databases or adopted clusters are not enabled here (feature_disabled)"
+          content:
+            application/vnd.graal.systems.v1.error+json:
+              schema:
+                $ref: common-v100.yaml#/components/schemas/Error
   '/datawarehouses/{datawarehouseId}/logs':
     get:
       tags:

@@ -69,6 +69,14 @@ public interface DataWarehouseManagerInputPort {
         return Mono.error(new graal.systems.core.FeatureDisabledException("datawarehouse.adopted-cluster"));
     }
 
+    /**
+     * ADR 0100 (addendum) / ADR 0119 : monte la majeure PostgreSQL d'un entrepôt géré ou d'un cluster adopté promu vers celle que la
+     * plateforme déploie. Vide si l'entrepôt n'existe pas. Par défaut : fonction coupée.
+     */
+    default Mono<DataWarehouse> upgradeDataWarehouse(Tenant tenant, String id) {
+        return Mono.error(new graal.systems.core.FeatureDisabledException("datawarehouse.managed-upgrade"));
+    }
+
     Mono<DataWarehouse> updateDataWarehouse(Tenant tenant, DataWarehouse oldDataWarehouse, DataWarehouse newDataWarehouse);
 
     Mono<Page<Change>> findChangesForDataWarehouse(Tenant tenant, DataWarehouse dataWarehouse, Pageable pageable);
