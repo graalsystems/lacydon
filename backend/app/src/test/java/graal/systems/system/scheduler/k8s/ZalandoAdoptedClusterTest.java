@@ -197,4 +197,19 @@ class ZalandoAdoptedClusterTest {
         assertThat(ZalandoAdoptedCluster.backupEnv(null)).isEmpty();
         assertThat(ZalandoAdoptedCluster.backupEnv(" ")).isEmpty();
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void theMajorComesFromTheSourceThenTheOperatorSetting() {
+        AdoptOptions adopt = valid();
+        adopt.setSourceVersion(null);
+        assertThat(ZalandoAdoptedCluster.versionOf(adopt)).isEqualTo("17");
+        assertThat(ZalandoAdoptedCluster.versionOf(adopt, "18")).isEqualTo("18");
+        assertThat(ZalandoAdoptedCluster.versionOf(adopt, " ")).isEqualTo("17");
+        Map<String, Object> spec = (Map<String, Object>) ZalandoAdoptedCluster
+                .clusterSpec("dw-abc", "ns", Map.of(), adopt, "1", 1024, "10Gi", "fast", null, "18").get("spec");
+        assertThat(((Map<String, Object>) spec.get("postgresql")).get("version")).isEqualTo("18");
+        adopt.setSourceVersion("16");
+        assertThat(ZalandoAdoptedCluster.versionOf(adopt, "18")).isEqualTo("16");
+    }
 }

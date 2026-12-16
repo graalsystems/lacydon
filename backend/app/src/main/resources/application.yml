@@ -576,6 +576,9 @@ graal:
         operator-namespace: ${GRAAL_DATAWAREHOUSE_MANAGED_ZALANDO_OPERATOR_NAMESPACE:postgres-operator}
         # Image Spilo d'un cluster adopté (celle de la source, registre de l'exploitant). Vide : celle de l'opérateur.
         spilo-image: ${GRAAL_DATAWAREHOUSE_MANAGED_ZALANDO_SPILO_IMAGE:}
+        # Majeure PostgreSQL d'un cluster adopté dont la requête ne donne pas `adopt.source_version`. L'image Spilo ci-dessus
+        # DOIT embarquer cette majeure (un Spilo N embarque les binaires N-3 à N).
+        default-version: ${GRAAL_DATAWAREHOUSE_MANAGED_ZALANDO_DEFAULT_VERSION:17}
     starburst:
       # SANS EFFET depuis le 2026-10-03 : clé gardée pour ne pas casser les values existantes. La licence
       # est désormais un FICHIER (licence-file), jamais une valeur d'environnement ni une ligne de git.

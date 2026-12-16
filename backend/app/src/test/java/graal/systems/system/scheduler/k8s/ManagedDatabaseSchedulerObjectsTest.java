@@ -433,6 +433,28 @@ class ManagedDatabaseSchedulerObjectsTest {
     }
 
     @Test
+    @DisplayName("un start qui re-rend le pod garde l'image du StatefulSet existant : la majeure d'une base ne change pas par un réglage")
+    void aReRenderedPodKeepsTheExistingImage() {
+        DataWarehouse dw = prepared("postgresql");
+        String name = KubernetesManagedDatabaseSchedulerAdapter.resourceName(dw.getId());
+        StepVerifier.create(this.adapter.create(TemplateModels.tenant(), dw, PASSWORD, RO_PASSWORD, MIGRATE_PASSWORD)).expectNext(dw).verifyComplete();
+        StepVerifier.create(this.adapter.stop(TemplateModels.tenant(), dw)).verifyComplete();
+        renderedBeforeTheHbaFile(name);
+        // The base was created under an older major than the one the operator configures today.
+        this.client.apps().statefulSets().inNamespace(NS).withName(name).edit(sts -> {
+            sts.getSpec().getTemplate().getSpec().getContainers().get(0).setImage("registry.example.com/dockerhub-proxy/library/postgres:16");
+            return sts;
+        });
+
+        StepVerifier.create(this.adapter.start(TemplateModels.tenant(), dw)).verifyComplete();
+
+        StatefulSet after = this.client.apps().statefulSets().inNamespace(NS).withName(name).get();
+        assertThat(KubernetesManagedDatabaseSchedulerAdapter.hbaOutdated(after)).isFalse();
+        assertThat(after.getSpec().getTemplate().getSpec().getContainers().get(0).getImage())
+                .isEqualTo("registry.example.com/dockerhub-proxy/library/postgres:16");
+    }
+
+    @Test
     @DisplayName("boucle locale : le start d'une PostgreSQL d'avant le pg_hba.conf de la plateforme re-rend son pod (TLS, accounts, volume et Secrets gardés) ; à jour, il ne touche que les répliques")
     void aStartGivesAnOldPostgresqlThePlatformHbaFile() {
         DataWarehouse dw = prepared("postgresql");

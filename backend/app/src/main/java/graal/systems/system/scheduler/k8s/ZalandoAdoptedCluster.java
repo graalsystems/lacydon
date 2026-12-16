@@ -174,7 +174,19 @@ final class ZalandoAdoptedCluster {
     }
 
     static String versionOf(AdoptOptions adopt) {
-        return adopt.getSourceVersion() == null || adopt.getSourceVersion().isBlank() ? DEFAULT_VERSION : adopt.getSourceVersion().trim();
+        return versionOf(adopt, DEFAULT_VERSION);
+    }
+
+    /**
+     * La majeure du cluster : {@code adopt.source_version} si elle est donnée, sinon {@code defaultVersion} (réglage de
+     * l'exploitant, {@code graal.datawarehouse.managed.zalando.default-version}). Un standby rejoue l'archive de la source :
+     * sa majeure DOIT être celle de la source, le défaut ne vaut que pour une source dont la majeure est celle du défaut.
+     */
+    static String versionOf(AdoptOptions adopt, String defaultVersion) {
+        if (adopt.getSourceVersion() != null && !adopt.getSourceVersion().isBlank()) {
+            return adopt.getSourceVersion().trim();
+        }
+        return defaultVersion == null || defaultVersion.isBlank() ? DEFAULT_VERSION : defaultVersion.trim();
     }
 
     /** Le CR : un standby de l'archive, jamais un {@code clone} ni un accès à la source. Aucune valeur secrète. */
@@ -190,6 +202,13 @@ final class ZalandoAdoptedCluster {
      */
     static Map<String, Object> clusterSpec(String name, String namespace, Map<String, String> labels, AdoptOptions adopt, String cpu,
                                            long memoryMi, String storageSize, String storageClass, String dockerImage) {
+        return clusterSpec(name, namespace, labels, adopt, cpu, memoryMi, storageSize, storageClass, dockerImage, DEFAULT_VERSION);
+    }
+
+    /** {@code defaultVersion} : la majeure quand {@code adopt.source_version} est absente (voir {@link #versionOf(AdoptOptions, String)}). */
+    static Map<String, Object> clusterSpec(String name, String namespace, Map<String, String> labels, AdoptOptions adopt, String cpu,
+                                           long memoryMi, String storageSize, String storageClass, String dockerImage,
+                                           String defaultVersion) {
         Map<String, Object> spec = new LinkedHashMap<>();
         spec.put("teamId", TEAM_ID);
         if (dockerImage != null && !dockerImage.isBlank()) {
@@ -197,7 +216,7 @@ final class ZalandoAdoptedCluster {
         }
         spec.put("numberOfInstances", STANDBY_INSTANCES);
         Map<String, Object> postgresql = new LinkedHashMap<>();
-        postgresql.put("version", versionOf(adopt));
+        postgresql.put("version", versionOf(adopt, defaultVersion));
         if (adopt.getParameters() != null && !adopt.getParameters().isEmpty()) {
             Map<String, String> parameters = new java.util.TreeMap<>();
             adopt.getParameters().forEach((k, v) -> parameters.put(k, v.trim()));

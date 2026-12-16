@@ -127,6 +127,14 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         this.spiloImage = spiloImage;
     }
 
+    /** Majeure d'un cluster adopté dont la requête ne donne pas {@code adopt.source_version} (ADR 0119). */
+    private String zalandoDefaultVersion = ZalandoAdoptedCluster.DEFAULT_VERSION;
+
+    @Value("${graal.datawarehouse.managed.zalando.default-version:17}")
+    void setZalandoDefaultVersion(String zalandoDefaultVersion) {
+        this.zalandoDefaultVersion = zalandoDefaultVersion;
+    }
+
     @Value("${graal.datawarehouse.managed.max-storage:1Ti}")
     void setMaxStorage(String maxStorage) {
         this.maxStorage = maxStorage;
@@ -853,6 +861,33 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         return refreshPodTemplate(tenant, dataWarehouse).then(Mono.defer(() -> scale(tenant, dataWarehouse, 1)));
     }
 
+    /**
+     * Le gabarit re-rendu GARDE les images du StatefulSet existant (même nom de conteneur). L'image configurée
+     * ({@code managed.images.*}) vaut pour une base NEUVE : un volume PostgreSQL de majeure N ne démarre pas sous un
+     * serveur N+1 (« database files are incompatible with server »), et rien ne le monte tout seul. Changer la majeure
+     * d'une base existante est un geste explicite (dump/restore ou pg_upgrade), jamais l'effet de bord d'un start,
+     * d'un enableTls ou d'un enableMigrationAccount après un changement de réglage.
+     */
+    static io.fabric8.kubernetes.api.model.PodTemplateSpec keepImages(StatefulSet existing, io.fabric8.kubernetes.api.model.PodTemplateSpec rendered) {
+        var old = existing.getSpec() == null || existing.getSpec().getTemplate() == null ? null : existing.getSpec().getTemplate().getSpec();
+        if (old == null || rendered.getSpec() == null) {
+            return rendered;
+        }
+        keepImages(old.getContainers(), rendered.getSpec().getContainers());
+        keepImages(old.getInitContainers(), rendered.getSpec().getInitContainers());
+        return rendered;
+    }
+
+    private static void keepImages(List<io.fabric8.kubernetes.api.model.Container> existing, List<io.fabric8.kubernetes.api.model.Container> rendered) {
+        if (existing == null || rendered == null) {
+            return;
+        }
+        for (var container : rendered) {
+            existing.stream().filter(c -> c.getName().equals(container.getName()) && c.getImage() != null && !c.getImage().isBlank())
+                    .findFirst().ifPresent(c -> container.setImage(c.getImage()));
+        }
+    }
+
     /** Whether a StatefulSet of a managed PostgreSQL still renders a pod without the platform's {@code pg_hba.conf}. */
     static boolean hbaOutdated(StatefulSet statefulSet) {
         var template = statefulSet.getSpec() == null ? null : statefulSet.getSpec().getTemplate();
@@ -900,7 +935,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
             // enableMigrationAccount that already rendered the file wins, its TLS volume or accounts container is kept.
             replaced[0] = hbaOutdated(statefulSet);
             if (replaced[0]) {
-                statefulSet.getSpec().setTemplate(rendered.getSpec().getTemplate());
+                statefulSet.getSpec().setTemplate(keepImages(statefulSet, rendered.getSpec().getTemplate()));
             }
             return statefulSet;
         });
@@ -977,7 +1012,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
         StatefulSet rendered = client.apps().statefulSets().inNamespace(namespace)
                 .load(this.freemarkerRenderer.renderFromTemplate("datawarehouse.statefulset.yaml.ftl", root)).item();
         editWithRetry(client.apps().statefulSets().inNamespace(namespace).withName(name), statefulSet -> {
-            statefulSet.getSpec().setTemplate(rendered.getSpec().getTemplate());
+            statefulSet.getSpec().setTemplate(keepImages(statefulSet, rendered.getSpec().getTemplate()));
             return statefulSet;
         });
         log.info("Entrepôt géré {} : TLS posé (Secret {}, gabarit du pod mis à jour, le StatefulSet relance son pod)", dataWarehouse.getId(), tls);
@@ -1044,7 +1079,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                 .load(this.freemarkerRenderer.renderFromTemplate("datawarehouse.statefulset.yaml.ftl",
                         model(tenant, dataWarehouse, type, namespace, 1, tls, true))).item();
         editWithRetry(client.apps().statefulSets().inNamespace(namespace).withName(name), statefulSet -> {
-            statefulSet.getSpec().setTemplate(rendered.getSpec().getTemplate());
+            statefulSet.getSpec().setTemplate(keepImages(statefulSet, rendered.getSpec().getTemplate()));
             return statefulSet;
         });
         log.info("Entrepôt géré {} : compte de migration posé (Secret {}, conteneur accounts, le StatefulSet relance son pod si son gabarit change)",
@@ -1262,7 +1297,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                     options.setInstanceType(instanceType);
                     options.setStorageSize(size);
                     options.setStorageClass(storageClass);
-                    dataWarehouse.setVersion(ZalandoAdoptedCluster.versionOf(options.getAdopt()));
+                    dataWarehouse.setVersion(ZalandoAdoptedCluster.versionOf(options.getAdopt(), this.zalandoDefaultVersion));
                     return target;
                 })
                 .then();
@@ -1306,7 +1341,7 @@ public class KubernetesManagedDatabaseSchedulerAdapter implements ManagedDatabas
                         }
                         ZalandoAdoptedCluster.create(client, namespace, name,
                                 ZalandoAdoptedCluster.clusterSpec(name, namespace, labels, options.getAdopt(), cpu(type), memoryMi(type),
-                                        options.getStorageSize(), options.getStorageClass(), this.spiloImage),
+                                        options.getStorageSize(), options.getStorageClass(), this.spiloImage, this.zalandoDefaultVersion),
                                 ZalandoAdoptedCluster.secrets(name, namespace, labels, credentials),
                                 ZalandoAdoptedCluster.networkPolicy(name, namespace, labels, tenant, this.runNetworkPolicies.platformNamespace(),
                                         this.runNetworkPolicies.platformApiLabels(), this.namespaceUtils.getRunNamespace(tenant), this.operatorNamespace,
