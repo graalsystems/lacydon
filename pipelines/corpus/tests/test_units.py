@@ -341,3 +341,17 @@ def test_confluence_scoped_token_goes_through_the_gateway() -> None:
         _source_url("confluence", CORPUS_CONFLUENCE_CLOUD_ID="1f-ab", **gateway)
     with pytest.raises(ConfigError, match="CLOUD_ID"):
         _source_url("confluence", CORPUS_CONFLUENCE_CLOUD_ID="../x", **site, **gateway)
+
+
+def test_request_urls_never_reach_the_run_log(caplog: pytest.LogCaptureFixture) -> None:
+    """Une adresse de téléchargement SharePoint porte un jeton (`tempauth`) : jamais dans le journal."""
+    import logging
+
+    from graal_corpus.runtime import configure_logging
+
+    caplog.set_level(logging.INFO)  # le niveau d'un run
+    configure_logging()
+    url = "https://contoso.sharepoint.com/_layouts/15/download.aspx?tempauth=SECRET"
+    client = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+    client.get(url)
+    assert "tempauth" not in caplog.text

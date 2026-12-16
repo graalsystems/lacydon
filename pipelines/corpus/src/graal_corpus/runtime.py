@@ -218,3 +218,7 @@ class Runtime:
 
 def configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, stream=sys.stderr, format="%(message)s")
+    # Une ligne par requête, adresse complète : celle d'un téléchargement SharePoint porte un jeton `tempauth`
+    # qui ouvre le fichier pendant une heure. Les journaux d'un run sont lisibles du projet entier.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
