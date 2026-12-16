@@ -180,7 +180,9 @@ def _clean(rt: Runtime, converter: Converter) -> dict[str, Any]:
     previous_status = {p: dict(e.get("clean") or {}) for p, e in live.items()}
 
     # 1. Qui reste à convertir ----------------------------------------------------------------
-    tasks: list[tuple[str, Callable[[], str]]] = []
+    # Les octets ne sont lus qu'au moment de lancer la conversion (`within_time_box`) : les lire tous
+    # d'avance tenait en mémoire jusqu'à `max_raw_bytes` par document, et faisait tomber le pod.
+    tasks: list[tuple[str, str, str]] = []
     failed: set[str] = set()
     for path in sorted(live):
         entry = live[path]
@@ -206,8 +208,7 @@ def _clean(rt: Runtime, converter: Converter) -> dict[str, Any]:
         if rt.store.exists(Store.converted_key(raw)) and not s.clean_force:
             counts["cache_hits"] += 1
             continue
-        data = rt.store.read(Store.raw_key(raw))
-        tasks.append((path, partial(converter, data, kind)))
+        tasks.append((path, Store.raw_key(raw), kind))
 
     deadline = rt.deadline()
     stopped: str | None = None
@@ -215,11 +216,11 @@ def _clean(rt: Runtime, converter: Converter) -> dict[str, Any]:
     def within_time_box() -> Iterator[tuple[str, Callable[[], str]]]:
         """Plus de nouvelle conversion une fois la boîte de temps écoulée (le cache garde l'acquis)."""
         nonlocal stopped
-        for task in tasks:
+        for path, key, kind in tasks:
             if deadline.expired():
                 stopped = deadline.reason
                 return
-            yield task
+            yield path, partial(converter, rt.store.read(key), kind)
 
     if tasks:
         preload()
