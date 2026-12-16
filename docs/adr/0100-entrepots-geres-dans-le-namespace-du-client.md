@@ -491,6 +491,59 @@ répondre « no password supplied ») ; une base créée par une image PostgreSQ
 options sont les mêmes depuis 10) ; un client `md5` (aucun : PostgreSQL 17 chiffre en scram par défaut, et les trois
 comptes sont posés par lui).
 
+## Addendum du 2026-12-16 — montée de majeure PostgreSQL (`POST /datawarehouses/{id}/upgrade`)
+
+**Demande** : PostgreSQL 18 partout (décision du propriétaire, 2026-12-16). La cible est UNE configuration : la majeure de
+`graal.datawarehouse.managed.images.postgresql` (base gérée) ou `graal.datawarehouse.managed.zalando.default-version` (cluster
+adopté, défaut 18). Rien n'est codé en dur dans le code, et changer cette configuration ne touche JAMAIS une base existante :
+un volume de majeure N ne démarre pas sous un serveur N+1 (`database files are incompatible with server`). Le gabarit re-rendu
+d'un StatefulSet existant (`start`, `enableTls`, `enableMigrationAccount`) garde donc l'image et le `PGDATA` déjà posés.
+
+**Décision.** Une opération explicite, `POST /datawarehouses/{id}/upgrade` (droit `/datawarehouse/edit`, 202, sans corps),
+monte la majeure d'UNE base à la fois. Deux voies, selon qui tient la base :
+
+1. **Cluster adopté (ADR 0119), promu** : graal patche `spec.postgresql.version` et `spec.dockerImage` du CR ; l'opérateur
+   fait le `pg_upgrade` (son mode de montée de majeure doit être `manual` ou `full`). Refusée (409
+   `DATAWAREHOUSE_UPGRADE_REFUSED`) : encore en standby (sa majeure est celle de sa source), sans archive propre
+   (`adopt.backup_secret`), arrêté (l'opérateur monte des pods qui tournent), déjà à la cible.
+2. **Base gérée (StatefulSet, image officielle)** : une copie LOGIQUE vers un nouveau répertoire du MÊME volume, jouée par un
+   Job dans le namespace du client (`ManagedPostgresUpgrade`) :
+   - `stopping` : le StatefulSet passe à 0 réplique (annotations `graal.systems/upgrade-*`) ; tant qu'un pod de la base existe,
+     rien d'autre (volume RWO, et un second serveur ne doit jamais ouvrir un répertoire déjà ouvert) ;
+   - `copying` : le Job (PSA restricted, sans jeton, sans port, sans Secret, sans réseau) a trois conteneurs. `precheck` (la
+     source est bien de la majeure annoncée, la place suffit pour une seconde copie, un `pgdata<N>` d'un essai interrompu —
+     repéré par SON marqueur — est retiré, jamais un autre répertoire) ; `old-server` (init container « sidecar », image
+     d'avant) ouvre l'ancien `pgdata` sur un SOCKET UNIX du pod (`listen_addresses` vide, aucun autre client) ; `copy` (image de
+     la cible) initialise `pgdata<N>` avec le même encodage et les mêmes collations, rejoue `pg_dumpall` (rôles, mots de passe
+     hachés, bases, droits) dans un second serveur sur un autre socket, COMPARE les deux (rôles, objets par genre, nombre
+     de lignes de chaque table de chaque base) et ne pose le marqueur `.ok` qu'après `ANALYZE` et arrêt propre ;
+   - bascule : seulement si le Job a réussi, image des deux conteneurs et `PGDATA=…/pgdata<N>`, une réplique ; l'ancien répertoire
+     N'A JAMAIS ÉTÉ MODIFIÉ (hors un `postmaster.pid` périmé retiré), et `graal.systems/previous-image` /
+     `previous-pgdata` disent de quoi revenir en arrière ;
+   - `failed` : la base reste ARRÊTÉE sur son ancienne majeure ; un nouvel appel relance (Job et copie partielle retirés), un
+     `start` abandonne la montée et rend l'ancienne base.
+
+   L'état se lit par `GET` (`starting` pendant la copie, `failed` si elle a échoué). La machine à états vit dans les annotations
+   du StatefulSet, pas en base : graal-api peut redémarrer, un nouvel appel reprend. Chaque instance suit la copie qu'elle a
+   lancée (`upgrade.poll-seconds`, `follow-hours`) et met la ligne à jour à la bascule (`version`).
+
+**Pourquoi une copie logique, et pas `pg_upgrade --link`.** Une image officielle ne porte que les binaires de SA majeure et
+l'exploitant ne publie aucune image qui porte les deux (il faudrait la construire, la signer, la tenir à jour à chaque
+majeure). Un second volume est exclu : le Role du client ne donne pas `create persistentvolumeclaims`, et un StatefulSet ne
+change pas son `volumeClaimTemplates`. La copie logique n'utilise que des images déjà là et des droits déjà demandés (`jobs`,
+`pods`, `statefulsets patch`). Son prix : l'arrêt dure le temps de la copie, et il faut de la place pour une seconde copie sur
+le volume (le `precheck` refuse AVANT toute écriture).
+
+**Ce que cette voie ne couvre pas** : ce que `pg_dumpall` ne porte pas. Les réglages posés par `ALTER SYSTEM`
+(`postgresql.auto.conf` du volume d'avant) ne sont PAS repris par la copie : à rejouer sur la nouvelle base si on en avait. Une
+extension absente de l'image de la cible fait échouer la restauration (visible dans le journal du Job, avant toute bascule).
+
+## Ce qui ferait changer d'avis — ajout du 2026-12-16
+
+- **Migrer les bases gérées vers le mécanisme de l'opérateur** (CR Zalando, ADR 0119) est la bonne cible : il sait monter la
+  majeure sur place, sauvegarder (WAL-G) et assurer la haute disponibilité, trois choses que le StatefulSet de ce lot ne fait
+  pas. Cette voie-ci reste le chemin pour les namespaces sans opérateur, et le pont tant qu'une base n'a pas migré.
+
 ## Ce qui ferait changer d'avis
 
 - Un opérateur de bases (Zalando, MariaDB Operator) disponible dans les namespaces des clients : il apporterait

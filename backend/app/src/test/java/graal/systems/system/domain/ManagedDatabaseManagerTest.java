@@ -715,4 +715,80 @@ class ManagedDatabaseManagerTest {
         StepVerifier.create(this.manager.promoteDataWarehouse(this.tenant, "dw-a")).expectError(org.springframework.security.access.AccessDeniedException.class).verify();
         Mockito.verify(this.adapter, Mockito.never()).promote(any(), any());
     }
+
+    @Test
+    @DisplayName("upgrade (ADR 0100, addendum) : la demande lance la montée, la ligne n'est mise à jour qu'à la bascule, suivie par l'instance")
+    void upgradeFollowsTheCopyUntilTheSwitch() {
+        this.manager.setUpgradePollSeconds(1);
+        DataWarehouse dw = warehouse("infra-1");
+        dw.setId("dw-m");
+        dw.setType("managed");
+        Mockito.when(this.repo.findDataWarehouseById(any(), eq("dw-m"))).thenReturn(Mono.just(dw));
+        Mockito.when(this.adapter.upgrade(any(), eq(dw), eq(false))).thenReturn(Mono.just("stopping"));
+        Mockito.when(this.adapter.upgrade(any(), eq(dw), eq(true))).thenReturn(Mono.just("copying"), Mono.just("copying"), Mono.just("switched"));
+
+        StepVerifier.create(this.manager.upgradeDataWarehouse(this.tenant, "dw-m")).expectNext(dw).verifyComplete();
+        Mockito.verify(this.repo, Mockito.never()).updateDataWarehouse(any(), any());
+        // le suivi : trois pas, puis la ligne
+        Mockito.verify(this.repo, Mockito.timeout(10_000)).updateDataWarehouse(any(), eq(dw));
+        Mockito.verify(this.adapter, Mockito.times(3)).upgrade(any(), eq(dw), eq(true));
+    }
+
+    @Test
+    @DisplayName("upgrade : une montée ratée n'écrit rien en base ; un cluster adopté promu est monté par l'opérateur (ligne mise à jour)")
+    void upgradeFailureAndAdoptedCluster() {
+        this.manager.setUpgradePollSeconds(1);
+        DataWarehouse failing = warehouse("infra-1");
+        failing.setId("dw-f");
+        failing.setType("managed");
+        Mockito.when(this.repo.findDataWarehouseById(any(), eq("dw-f"))).thenReturn(Mono.just(failing));
+        Mockito.when(this.adapter.upgrade(any(), eq(failing), eq(false))).thenReturn(Mono.just("failed"));
+        StepVerifier.create(this.manager.upgradeDataWarehouse(this.tenant, "dw-f")).expectNext(failing).verifyComplete();
+        Mockito.verify(this.repo, Mockito.never()).updateDataWarehouse(any(), any());
+        Mockito.verify(this.adapter, Mockito.never()).upgrade(any(), any(), eq(true));
+
+        this.manager.setAdoptedClusterEnabled(true);
+        DataWarehouse dw = adopted(false);
+        AdoptOptions adopt = new AdoptOptions();
+        adopt.setBackupSecret("dw-x-walg-prod");
+        ((PostgreSQLOptions) dw.getOptions()).setAdopt(adopt);
+        Mockito.when(this.adapter.upgrade(any(), eq(dw), eq(false))).thenReturn(Mono.just("upgrading"));
+        StepVerifier.create(this.manager.upgradeDataWarehouse(this.tenant, "dw-a")).expectNext(dw).verifyComplete();
+        Mockito.verify(this.repo).updateDataWarehouse(any(), eq(dw));
+        Mockito.verify(this.adapter, Mockito.never()).upgrade(any(), eq(dw), eq(true));
+    }
+
+    @Test
+    @DisplayName("upgrade : refusé (409) pour un cluster adopté encore en standby ou sans archive propre, (400) pour une base qui n'est pas PostgreSQL géré ; rien n'atteint le cluster")
+    void upgradeRefusals() {
+        this.manager.setAdoptedClusterEnabled(true);
+        DataWarehouse standby = adopted(true);
+        StepVerifier.create(this.manager.upgradeDataWarehouse(this.tenant, "dw-a"))
+                .verifyErrorSatisfies(e -> assertThat(e).isInstanceOf(ConflictException.class).hasMessageContaining("standby"));
+        ((PostgreSQLOptions) standby.getOptions()).setStandby(false);
+        StepVerifier.create(this.manager.upgradeDataWarehouse(this.tenant, "dw-a"))
+                .verifyErrorSatisfies(e -> assertThat(e).isInstanceOf(ConflictException.class).hasMessageContaining("archive"));
+        DataWarehouse external = warehouse("infra-1");
+        external.setId("dw-e");
+        external.setType("external");
+        Mockito.when(this.repo.findDataWarehouseById(any(), eq("dw-e"))).thenReturn(Mono.just(external));
+        StepVerifier.create(this.manager.upgradeDataWarehouse(this.tenant, "dw-e")).expectError().verify();
+        Mockito.verify(this.adapter, Mockito.never()).upgrade(any(), any(), anyBoolean());
+    }
+
+    @Test
+    @DisplayName("upgrade : sans adaptateur 501 datawarehouse.managed-upgrade, cluster adopté drapeau coupé 501, sans droit refusé")
+    void upgradeIsGated() {
+        this.manager.setManagedDatabaseSchedulerAdapter(null);
+        StepVerifier.create(this.manager.upgradeDataWarehouse(this.tenant, "dw-a"))
+                .verifyErrorMatches(e -> e instanceof FeatureDisabledException f && f.getFeature().equals("datawarehouse.managed-upgrade"));
+        this.manager.setManagedDatabaseSchedulerAdapter(this.adapter);
+        adopted(false);
+        StepVerifier.create(this.manager.upgradeDataWarehouse(this.tenant, "dw-a"))
+                .verifyErrorMatches(e -> e instanceof FeatureDisabledException f && f.getFeature().equals("datawarehouse.adopted-cluster"));
+        Mockito.when(this.rbac.doIfPermission(any(Tenant.class), anyString(), anyString(), anyString(), any(Mono.class)))
+                .thenReturn(Mono.error(new org.springframework.security.access.AccessDeniedException("403")));
+        StepVerifier.create(this.manager.upgradeDataWarehouse(this.tenant, "dw-a")).expectError(org.springframework.security.access.AccessDeniedException.class).verify();
+        Mockito.verify(this.adapter, Mockito.never()).upgrade(any(), any(), anyBoolean());
+    }
 }

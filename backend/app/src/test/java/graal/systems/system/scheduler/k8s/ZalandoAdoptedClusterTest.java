@@ -10,6 +10,7 @@ import io.fabric8.kubernetes.api.model.networking.v1.NetworkPolicy;
 import io.fabric8.kubernetes.api.model.networking.v1.NetworkPolicyPeer;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /** Le CR, les Secrets et les refus de l'adoption d'un cluster Zalando (ADR 0119), sans cluster. */
@@ -203,13 +204,46 @@ class ZalandoAdoptedClusterTest {
     void theMajorComesFromTheSourceThenTheOperatorSetting() {
         AdoptOptions adopt = valid();
         adopt.setSourceVersion(null);
-        assertThat(ZalandoAdoptedCluster.versionOf(adopt)).isEqualTo("17");
-        assertThat(ZalandoAdoptedCluster.versionOf(adopt, "18")).isEqualTo("18");
-        assertThat(ZalandoAdoptedCluster.versionOf(adopt, " ")).isEqualTo("17");
+        // L'archive ne dit pas sa majeure : l'exploitant décide (18 par défaut, réglable)
+        adopt.setS3WalPath("s3://bucket-wal/archive");
+        assertThat(ZalandoAdoptedCluster.versionOf(adopt)).isEqualTo("18");
+        assertThat(ZalandoAdoptedCluster.versionOf(adopt, "19")).isEqualTo("19");
+        assertThat(ZalandoAdoptedCluster.versionOf(adopt, " ")).isEqualTo("18");
         Map<String, Object> spec = (Map<String, Object>) ZalandoAdoptedCluster
-                .clusterSpec("dw-abc", "ns", Map.of(), adopt, "1", 1024, "10Gi", "fast", null, "18").get("spec");
-        assertThat(((Map<String, Object>) spec.get("postgresql")).get("version")).isEqualTo("18");
+                .clusterSpec("dw-abc", "ns", Map.of(), adopt, "1", 1024, "10Gi", "fast", null, "19").get("spec");
+        assertThat(((Map<String, Object>) spec.get("postgresql")).get("version")).isEqualTo("19");
         adopt.setSourceVersion("16");
         assertThat(ZalandoAdoptedCluster.versionOf(adopt, "18")).isEqualTo("16");
+    }
+
+    @Test
+    @DisplayName("la majeure d'un cluster adopté : source_version, sinon l'archive (.../wal/17), sinon le défaut 18 ; deux majeures contradictoires refusées")
+    void theMajorFollowsTheSourceBeforeTheDefault() {
+        AdoptOptions given = valid();
+        given.setSourceVersion("16");
+        given.setS3WalPath("s3://bucket-wal/spilo/source-pg/wal/16");
+        assertThat(ZalandoAdoptedCluster.versionOf(given, "18")).isEqualTo("16");
+        // pas de source_version : celle que porte le chemin d'archive de Spilo, jamais le défaut
+        AdoptOptions fromPath = valid();
+        fromPath.setSourceVersion(null);
+        assertThat(ZalandoAdoptedCluster.versionOf(fromPath, "18")).isEqualTo("17");
+        assertThat(ZalandoAdoptedCluster.versionOf(fromPath, "18")).isEqualTo("17");
+        // ni l'un ni l'autre : le défaut, PostgreSQL 18
+        AdoptOptions neither = valid();
+        neither.setSourceVersion(null);
+        neither.setS3WalPath("s3://bucket-wal/some/prefix");
+        assertThat(ZalandoAdoptedCluster.versionOf(neither, "18")).isEqualTo("18");
+        assertThat(ZalandoAdoptedCluster.versionOf(neither)).isEqualTo("18");
+        assertThat(ZalandoAdoptedCluster.versionOf(neither, " ")).isEqualTo("18");
+        // le CR suit la même règle
+        @SuppressWarnings("unchecked")
+        Map<String, Object> postgresql = (Map<String, Object>) ((Map<String, Object>) ZalandoAdoptedCluster
+                .clusterSpec("dw-abc", "ns", Map.of(), fromPath, "1", 2048, "10Gi", "csi-rbd-sc", null, "18").get("spec")).get("postgresql");
+        assertThat(postgresql).containsEntry("version", "17");
+        // contradiction : un standby de 18 sur une archive de 17 ne démarrerait jamais
+        AdoptOptions contradictory = valid();
+        contradictory.setSourceVersion("18");
+        assertThat(ZalandoAdoptedCluster.refusal(contradictory)).contains("source_version", "17");
+        assertThat(ZalandoAdoptedCluster.refusal(valid())).isNull();
     }
 }

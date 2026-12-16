@@ -189,6 +189,17 @@ public class DataWarehouseHandler {
                 .flatMap(tenant -> accepted(this.dataWarehouseManagerInputPort.promoteDataWarehouse(tenant, dataWarehouseId), dataWarehouseId));
     }
 
+    /**
+     * {@code POST /datawarehouses/{id}/upgrade} (ADR 0100, addendum) : 202, la montée de majeure PostgreSQL est lancée ; 400 si ce
+     * n'est pas une PostgreSQL gérée, 403 sans {@code /datawarehouse/edit}, 404, 409 {@code DATAWAREHOUSE_UPGRADE_REFUSED}, 501
+     * coupée. Sans corps ; la cible est celle que la plateforme déploie.
+     */
+    public Mono<ServerResponse> upgradeDataWarehouse(ServerRequest request) {
+        String dataWarehouseId = request.pathVariable("datawarehouse_id");
+        return this.tenantWebArgumentResolver.getTenant(request)
+                .flatMap(tenant -> accepted(this.dataWarehouseManagerInputPort.upgradeDataWarehouse(tenant, dataWarehouseId), dataWarehouseId));
+    }
+
     private Mono<ServerResponse> accepted(Mono<DataWarehouse> done, String dataWarehouseId) {
         return done.flatMap(d -> ServerResponse.accepted().build())
                 .switchIfEmpty(ServerResponse.status(HttpStatus.NOT_FOUND)

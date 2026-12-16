@@ -95,6 +95,15 @@ public interface ManagedDatabaseSchedulerAdapter {
         return Mono.error(new graal.systems.core.FeatureDisabledException("datawarehouse.adopted-cluster"));
     }
 
+    /**
+     * Montée de MAJEURE d'une base PostgreSQL gérée (ADR 0100, addendum) ou d'un cluster adopté promu (ADR 0119) vers la majeure
+     * que la plateforme déploie. Idempotent : un pas par appel. Rend {@code stopping}, {@code copying}, {@code failed}, {@code switched}
+     * (base gérée) ou {@code upgrading} (l'opérateur Zalando la fait). {@code resume} : un suivi, jamais un nouveau départ. Défaut : refus.
+     */
+    default Mono<String> upgrade(Tenant tenant, DataWarehouse dataWarehouse, boolean resume) {
+        return Mono.error(new graal.systems.core.FeatureDisabledException("datawarehouse.managed-upgrade"));
+    }
+
     /** {@code running}, {@code starting}, {@code stopped}, {@code failed} ou {@code unknown}. */
     Mono<String> findStatus(Tenant tenant, DataWarehouse dataWarehouse);
 }

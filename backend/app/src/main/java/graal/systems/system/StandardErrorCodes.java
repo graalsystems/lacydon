@@ -92,6 +92,8 @@ public enum StandardErrorCodes {
             "Data Warehouse %s: a rotation or a restart of the engine is in progress, retry once the engine has restarted"),
     /** ADR 0119 : la promotion d'un cluster adopté qui n'est (plus) en standby — 409. */
     DATAWAREHOUSE_NOT_STANDBY("DATAWAREHOUSE_NOT_STANDBY", "Data Warehouse %s is not a standby adopted cluster (already promoted or not adopted)"),
+    /** ADR 0100 / 0119, montée de majeure d'un entrepôt PostgreSQL géré : refusée ou déjà en cours — 409. {@code %s} : l'entrepôt, puis la raison. */
+    DATAWAREHOUSE_UPGRADE_REFUSED("DATAWAREHOUSE_UPGRADE_REFUSED", "Data Warehouse %s cannot be upgraded: %s"),
     // Lot L07 (2026-10-10) : connexions de données d'un projet.
     CONNECTION_NOT_FOUND("CONNECTION_NOT_FOUND", "Connection %s doesn't exist"),
     CONNECTION_INVALID("CONNECTION_INVALID", "Connection invalid: %s"),

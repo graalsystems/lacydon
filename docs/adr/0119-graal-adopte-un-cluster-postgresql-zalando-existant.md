@@ -181,3 +181,12 @@ run graal en lancement manuel seulement). Mesures et écarts : `DiametralGroup/l
 
 Arrêt des écritures sur la source, `pg_switch_wal()`, attente du rattrapage, `promote` ; redirection des pgbouncer et des LoadBalancers ; mots de passe applicatifs ; archive propre du cluster adopté.
 
+## Addendum du 2026-12-16 — majeure par défaut et montée
+
+- **La majeure d'un cluster adopté suit celle de sa source** : `adopt.source_version` si elle est donnée, sinon celle que porte
+  `adopt.s3_wal_path` (`…/wal/17`, le chemin de Spilo), sinon `graal.datawarehouse.managed.zalando.default-version` (18). Deux
+  majeures qui se contredisent sont refusées en 400 : un standby de 18 sur une archive de 17 ne démarrerait jamais. Le défaut ne
+  vaut donc que pour une archive sans majeure lisible.
+- **Montée d'un cluster promu** : `POST /datawarehouses/{id}/upgrade` patche `spec.postgresql.version` et `spec.dockerImage` ;
+  l'opérateur fait le `pg_upgrade`. Voir l'addendum de l'[ADR 0100](0100-entrepots-geres-dans-le-namespace-du-client.md) et le runbook
+  [`montee-majeure-postgresql.md`](../runbooks/montee-majeure-postgresql.md).

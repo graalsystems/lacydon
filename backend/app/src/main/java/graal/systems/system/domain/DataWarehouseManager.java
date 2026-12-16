@@ -852,6 +852,100 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                         }));
     }
 
+    /** La fonction que nomme le 501 de la montée de majeure quand l'adaptateur des bases gérées manque. */
+    public static final String MANAGED_UPGRADE_FEATURE = "datawarehouse.managed-upgrade";
+
+    /** Intervalle de suivi d'une montée de majeure d'une base gérée (graal.datawarehouse.managed.upgrade.poll-seconds). */
+    @Setter
+    @Value("${graal.datawarehouse.managed.upgrade.poll-seconds:10}")
+    private long upgradePollSeconds = 10;
+
+    /** Durée maximale d'un suivi (heures) ; passée, la montée continue sur le cluster et un nouvel appel reprend le suivi. */
+    @Setter
+    @Value("${graal.datawarehouse.managed.upgrade.follow-hours:14}")
+    private long upgradeFollowHours = 14;
+
+    /** Les montées que CETTE instance suit (un seul suivi par entrepôt ; un redémarrage se rattrape par un nouvel appel). */
+    private final java.util.Set<String> upgradesFollowed = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * ADR 0100 (addendum « montée de majeure ») et ADR 0119, {@code POST /datawarehouses/{id}/upgrade} : monte la majeure
+     * PostgreSQL de l'entrepôt vers celle que la plateforme déploie (image {@code managed.images.postgresql}, ou
+     * {@code zalando.default-version} d'un cluster adopté). Ordre : droit {@code /datawarehouse/edit} (403), entrepôt (404), 400
+     * si ce n'est pas une PostgreSQL gérée, 409 {@code DATAWAREHOUSE_UPGRADE_REFUSED} nommé (encore en standby, sans archive de
+     * sauvegarde, arrêté, déjà à la cible, montée déjà en cours). Une base gérée est ARRÊTÉE puis copiée dans un nouveau
+     * répertoire de son volume ; une base adoptée est montée par l'opérateur. Rend dès que la montée est lancée : l'état se lit
+     * par {@code GET} ({@code starting} pendant la copie, {@code failed} si elle a échoué), et cette instance suit la copie
+     * jusqu'à la bascule.
+     */
+    @Override
+    public Mono<DataWarehouse> upgradeDataWarehouse(Tenant tenant, String id) {
+        if (this.managedDatabaseSchedulerAdapter == null) {
+            return Mono.error(new FeatureDisabledException(MANAGED_UPGRADE_FEATURE));
+        }
+        return this.rbacService.doIfPermission(tenant, CommonActions.DATAWAREHOUSE, id, CommonActions.DATAWAREHOUSE_EDIT,
+                this.dataWarehouseRepositoryAdapter.findDataWarehouseById(tenant, id)
+                        .flatMap(dataWarehouse -> {
+                            if (!MANAGED.equals(dataWarehouse.getType()) || !(dataWarehouse.getOptions() instanceof PostgreSQLOptions options)) {
+                                return Mono.<DataWarehouse>error(StandardErrorCodes.DATAWAREHOUSE_INVALID.wrapAsException(
+                                        "only a managed PostgreSQL can be upgraded"));
+                            }
+                            if (options.isAdopted()) {
+                                if (!this.adoptedClusterEnabled) {
+                                    return Mono.<DataWarehouse>error(new FeatureDisabledException(ADOPTED_CLUSTER_FEATURE));
+                                }
+                                if (Boolean.TRUE.equals(options.getStandby())) {
+                                    return Mono.<DataWarehouse>error(StandardErrorCodes.DATAWAREHOUSE_UPGRADE_REFUSED.conflict(id,
+                                            "the cluster is still a standby of its source: its major is the source's, promote it first"));
+                                }
+                                if (options.getAdopt() == null || options.getAdopt().getBackupSecret() == null || options.getAdopt().getBackupSecret().isBlank()) {
+                                    return Mono.<DataWarehouse>error(StandardErrorCodes.DATAWAREHOUSE_UPGRADE_REFUSED.conflict(id,
+                                            "the cluster has no archive of its own (adopt.backup_secret): set it, and check a base backup exists, first"));
+                                }
+                            }
+                            return this.managedDatabaseSchedulerAdapter.upgrade(tenant, dataWarehouse, false)
+                                    .flatMap(phase -> afterUpgradeStep(tenant, dataWarehouse, phase))
+                                    .thenReturn(dataWarehouse);
+                        }));
+    }
+
+    private Mono<Void> afterUpgradeStep(Tenant tenant, DataWarehouse dataWarehouse, String phase) {
+        log.info("Entrepôt {} : montée de majeure, phase {}", dataWarehouse.getId(), phase);
+        return switch (phase) {
+            case "switched", "upgrading" -> inTransaction(this.dataWarehouseRepositoryAdapter.updateDataWarehouse(tenant, dataWarehouse)).then();
+            case "failed" -> Mono.empty();
+            default -> {
+                followUpgrade(tenant, dataWarehouse);
+                yield Mono.empty();
+            }
+        };
+    }
+
+    /** Suit une copie jusqu'à la bascule (ou l'échec) : un pas toutes les {@code poll-seconds}, la ligne mise à jour à la fin. */
+    private void followUpgrade(Tenant tenant, DataWarehouse dataWarehouse) {
+        if (!this.upgradesFollowed.add(dataWarehouse.getId())) {
+            return;
+        }
+        long polls = Math.max(1, this.upgradeFollowHours * 3600 / Math.max(1, this.upgradePollSeconds));
+        Mono.defer(() -> this.managedDatabaseSchedulerAdapter.upgrade(tenant, dataWarehouse, true))
+                .flatMap(phase -> "switched".equals(phase) || "failed".equals(phase)
+                        ? Mono.just(phase) : Mono.<String>error(new UpgradePending()))
+                .retryWhen(reactor.util.retry.Retry.fixedDelay(polls, Duration.ofSeconds(Math.max(1, this.upgradePollSeconds)))
+                        .filter(UpgradePending.class::isInstance))
+                .flatMap(phase -> afterUpgradeStep(tenant, dataWarehouse, phase).thenReturn(phase))
+                .doFinally(signal -> this.upgradesFollowed.remove(dataWarehouse.getId()))
+                .subscribe(phase -> log.info("Entrepôt {} : suivi de la montée terminé ({})", dataWarehouse.getId(), phase),
+                        e -> log.warn("Entrepôt {} : suivi de la montée interrompu ({}); un nouvel appel de upgrade le reprend",
+                                dataWarehouse.getId(), e.toString()));
+    }
+
+    /** Signal interne du suivi : la montée n'est pas finie. */
+    private static final class UpgradePending extends RuntimeException {
+        UpgradePending() {
+            super("upgrade pending", null, false, false);
+        }
+    }
+
     /** Un mot de passe alphanumérique tiré de {@link java.security.SecureRandom} (pas de caractère à échapper dans un URL JDBC). */
     static String generatePassword() {
         char[] password = new char[MANAGED_PASSWORD_LENGTH];

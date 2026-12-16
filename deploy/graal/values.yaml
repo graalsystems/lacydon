@@ -854,9 +854,9 @@ api:
     # Image Spilo du cluster adopté : celle de la SOURCE (même majeure, même Spilo), depuis le registre admis par
     # l'exploitant. Vide : celle de l'opérateur (ghcr.io), refusée là où seul Harbor est admis.
     spiloImage: ""
-    # Majeure PostgreSQL d'un cluster adopté dont la requête ne donne pas `adopt.source_version`. Vide : 17 (défaut du
-    # code). Entre guillemets (chaîne). Un standby rejoue l'archive de sa source : cette majeure doit être celle de la
-    # source, et `spiloImage` doit embarquer ses binaires (Spilo N : N-3 à N).
+    # Majeure PostgreSQL d'un cluster adopté sans `adopt.source_version` ni majeure dans `adopt.s3_wal_path`, et cible de la
+    # montée d'un cluster adopté. Vide : 18 (défaut du code). Entre guillemets (chaîne). `spiloImage` doit embarquer ses
+    # binaires (Spilo N : N-3 à N).
     defaultVersion: ""
   # Image d'un Trino DÉDIÉ (ADR 0100, lot 2), PUBLIQUE (aucun secret de pull chez le client). Vide : l'image du
   # Trino du chart (`trino.image`).
