@@ -36,12 +36,73 @@
     );
   }
 
-  /* Titres : la taille porte la hiérarchie, pas la graisse (page-header.tsx pose font-light). */
+  /*
+   * Titres : la taille porte la hiérarchie, pas la graisse (page-header.tsx pose font-light). La police est
+   * celle des titres du thème (`--g-font-title` : Geist sous graal-night, Ufficio sous Diametral), pas sa
+   * graisse (`@graalsystems/tailwind/titles.css` imposerait `--g-font-title-weight` aux titres sans
+   * utilitaire). Pas de gras simulé : une police de titre livrée en une seule graisse (Ufficio 300) reste
+   * dessinée telle quelle sous un `font-semibold`.
+   */
   h1,
   h2 {
+    font-family: var(--g-font-title);
+    font-synthesis-weight: none;
     letter-spacing: -0.03em;
   }
 }
+
+/*
+ * ─── À RETIRER AVEC @graalsystems/themes 0.2.0 ─────────────────────────────────────────────────────────
+ * Équivalent local de l'interrupteur `<html data-direction="plain">` de la direction 0.2.0, que la console
+ * pose sous un thème de déploiement qui n'hérite pas de graal-night (features/branding/deployment-theme.ts).
+ * direction.css 0.1.0 n'est pas limitée par `data-theme` : sans ces règles, Diametral recevrait les filets
+ * teintés, le bouton principal en dégradé, la mono des boutons et libellés et le filet d'aurore de la nuit.
+ * Chaque règle ne fait que rendre ce que la 0.2.0 rend sous l'attribut : elles restent sans effet nuisible
+ * une fois la 0.2.0 importée, et se retirent toutes ensemble. `@layer components`, après la direction : un
+ * utilitaire posé sur l'élément l'emporte toujours, comme sous la 0.2.0. Aucune couleur : des rôles `--g-*`.
+ */
+@layer components {
+  /* Filets : `line`, `line-strong` et la règle `border-color` ci-dessus reviennent au gris `--g-border`. */
+  :root[data-direction="plain"] {
+    --g-night-line-mix: 0%;
+    --g-night-line-strong-mix: 0%;
+  }
+
+  /* Bouton principal : l'aplat `bg-primary` de la variante, sans dégradé (au repos, au survol, en clair). */
+  :root[data-direction="plain"] [data-slot="button"][data-variant="default"],
+  :root[data-direction="plain"] [data-slot="button"][data-variant="default"]:hover {
+    background-image: none;
+  }
+
+  /* Boutons, onglets, bascules, entrées et libellés de navigation, en-têtes de tableau : plus de mono. */
+  :root[data-direction="plain"] [data-slot="button"],
+  :root[data-direction="plain"] [data-slot="tabs-trigger"],
+  :root[data-direction="plain"] [data-slot="toggle-group-item"],
+  :root[data-direction="plain"] [data-slot="sidebar-menu-button"],
+  :root[data-direction="plain"] [data-slot="table-head"],
+  :root[data-direction="plain"] [data-slot="sidebar-group-label"] {
+    font-family: inherit;
+  }
+
+  /* L'espacement des capitales de la nuit ; les capitales elles-mêmes sont celles du composant (`uppercase`). */
+  :root[data-direction="plain"] [data-slot="table-head"],
+  :root[data-direction="plain"] [data-slot="sidebar-group-label"] {
+    letter-spacing: inherit;
+  }
+
+  /* Eyebrow : sans la mono ni les capitales espacées (aucune n'est posée aujourd'hui dans la console). */
+  :root[data-direction="plain"] .eyebrow {
+    font-family: inherit;
+    letter-spacing: inherit;
+    text-transform: none;
+  }
+
+  /* Filet d'aurore sous la barre du haut (top-bar.tsx) : plus rien. */
+  :root[data-direction="plain"] .rule-aurora::after {
+    content: none;
+  }
+}
+/* ─── fin de « à retirer avec @graalsystems/themes 0.2.0 » ─────────────────────────────────────────────── */
 
 /*
  * Entrée active de la navigation : aplat d'accent léger et filet d'accent, en plus du liseré de
@@ -51,4 +112,15 @@
 [data-slot="sidebar-menu-button"][data-active="true"] {
   background-color: color-mix(in oklch, var(--g-primary) 14%, var(--g-sidebar));
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--g-primary) 34%, transparent);
+}
+
+/*
+ * Console « plate » (thème qui n'hérite pas de graal-night, `<html data-direction="plain">`, Diametral) :
+ * l'entrée active est en gris clair, comme dans l'Agentic Platform (`--g-surface-3`, le `sidebar-accent`
+ * du preset), sans filet d'accent. Seul l'indicateur (app-sidebar.tsx) garde la couleur principale. Pas
+ * lié à @graalsystems/themes : reste après la 0.2.0.
+ */
+:root[data-direction="plain"] [data-slot="sidebar-menu-button"][data-active="true"] {
+  background-color: var(--g-surface-3);
+  box-shadow: none;
 }

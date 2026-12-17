@@ -14,6 +14,7 @@ import { signOut, useSession } from '@/auth/auth-store';
 import { usePlatformAdmin } from '@/auth/use-platform-admin';
 import { runtimeEnv } from '@/lib/env';
 import { useBranding } from '@/features/branding/use-branding';
+import { brandBehind } from '@/features/branding/deployment-theme';
 import { useDeploymentBrand } from '@/features/branding/use-deployment-brand';
 import {
   projectHref,
@@ -155,10 +156,7 @@ export function ConsoleShell({
   return (
     <PermissionsProvider tenantId={tenantId}>
       <AppShell
-        brand={{
-          name: branding.brandName ?? deployed?.brandName,
-          logoUrl: branding.logoUrl ?? deployed?.logoUrl,
-        }}
+        brand={brandBehind(branding, deployed)}
         crumbs={crumbs}
         tenants={known.length > 0 ? known : [current]}
         tenant={current}

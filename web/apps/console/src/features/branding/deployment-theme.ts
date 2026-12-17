@@ -21,6 +21,23 @@ import { runtimeEnv } from '@/lib/env';
  *
  * Une URL d'une autre origine est refusée : la CSP de l'image (`style-src 'self'`, `connect-src 'self'`)
  * la bloquerait de toute façon, et un thème n'a pas à décider d'où la console charge ses feuilles.
+ *
+ * DIRECTION. La console importe la direction « nuit électrique » de graal-night (filets teintés, bouton
+ * principal en dégradé, boutons et libellés en mono, filet d'aurore sous la barre du haut), qui n'est pas
+ * limitée par `data-theme`. Un thème de déploiement qui n'hérite PAS de graal-night (Diametral hérite de
+ * `graal`) ne la veut pas : la console pose alors `<html data-direction="plain">`, l'interrupteur de
+ * @graalsystems/themes 0.2.0 (en attendant, son équivalent local est dans `styles/app.css`).
+ * Le thème résolu ne dit pas de qui il hérite (`resolve()` retire `extends`) ; seul l'en-tête que
+ * `graal-theme folder` écrit en tête de `theme.css` le dit : `/* … theme "x" (extends graal-night) — … *\/`.
+ * La console le lit : graal-night (ou un thème dont l'id EST graal-night) garde la direction, tout autre
+ * parent l'éteint, et un en-tête absent ou illisible aussi. Limite : l'en-tête ne nomme que le parent
+ * DIRECT ; un thème qui hérite d'un fichier (`"extends": "./x.json"`) lui-même fils de graal-night est lu
+ * comme sans direction.
+ *
+ * LOGO. Un logo de thème est soit un logotype (le nom dessiné dedans, plus large que haut), soit un simple
+ * symbole (Diametral : un carré). Le thème ne le dit pas : la console mesure l'image avant le premier rendu
+ * (proportions intrinsèques, bornées par la même attente) et, pour un symbole, affiche le nom du produit à
+ * côté. Une image qu'on ne mesure pas à temps reste traitée en logotype, le comportement d'avant.
  */
 
 /** Ce que la console retient d'un thème de déploiement appliqué. */
@@ -33,7 +50,14 @@ export type DeploymentTheme = {
   /** Logo dessiné sur le mode sombre ; seul, il sert aux deux modes. */
   logoDark?: string;
   favicon?: string;
+  /** `night` : le thème hérite de graal-night et garde sa direction ; `plain` : `<html data-direction="plain">`. */
+  direction: Direction;
+  /** `symbol` : un logo sans nom, à côté duquel la console écrit le nom du produit. */
+  logoShape?: LogoShape;
 };
+
+export type Direction = 'night' | 'plain';
+export type LogoShape = 'symbol' | 'logotype';
 
 export const DEPLOYMENT_THEME_LINK_ID = 'graal-deployment-theme';
 /** Attente maximale de `theme.resolved.json` puis de `theme.css`, comme `prefetchHostBrand`. */
@@ -48,7 +72,83 @@ export const deploymentTheme = (): DeploymentTheme | undefined => applied;
 export function resetDeploymentTheme(): void {
   applied = undefined;
   document.getElementById(DEPLOYMENT_THEME_LINK_ID)?.remove();
+  delete document.documentElement.dataset['direction'];
 }
+
+/** Le thème qui porte la direction « nuit électrique ». */
+const NIGHT_THEME = 'graal-night';
+
+/** L'en-tête de `theme.css` écrit par @graalsystems/theme : `/* @graalsystems/theme 0.1.0 — theme "x" (extends y) — … *\/`. */
+const CSS_HEADER_PARENT = /^\/\* @graalsystems\/theme \S+ — theme "[^"]*" \(extends ([^)]+)\) — /u;
+
+/** Le parent nommé par l'en-tête d'une feuille de thème, `undefined` si l'en-tête n'en nomme pas. */
+export function themeCssParent(css: string): string | undefined {
+  return CSS_HEADER_PARENT.exec(css.trimStart())?.[1]?.trim();
+}
+
+/** La direction d'un thème : celle de la nuit s'il EST graal-night ou s'il en hérite directement. */
+export const directionOf = (id: string, parent: string | undefined): Direction =>
+  id === NIGHT_THEME || parent === NIGHT_THEME ? 'night' : 'plain';
+
+/** Lit l'en-tête de `theme.css` ; toute erreur (réseau, délai, corps déjà lu) rend `undefined`. */
+async function readCssParent(href: string, signal: AbortSignal): Promise<string | undefined> {
+  try {
+    const response = await fetch(href, { signal, cache: 'no-cache' });
+    return response.ok ? themeCssParent(await response.text()) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Au-delà de ce rapport largeur / hauteur, un logo est un logotype (le nom y est dessiné). */
+const SYMBOL_MAX_RATIO = 1.5;
+
+/** Un symbole (à peu près carré) ou un logotype (large), d'après des proportions ; rien si elles sont inconnues. */
+export function logoShapeOf(width: number, height: number): LogoShape | undefined {
+  if (!(width > 0 && height > 0)) return undefined;
+  return width / height <= SYMBOL_MAX_RATIO ? 'symbol' : 'logotype';
+}
+
+/** Ce qui mesure un logo (injecté par les tests : jsdom ne décode pas d'image). */
+export type LogoProbe = (src: string) => Promise<LogoShape | undefined>;
+
+/**
+ * La forme d'un logo d'après ses proportions : ses dimensions intrinsèques, sinon (un SVG qui n'a qu'une
+ * `viewBox`, selon le navigateur) sa boîte posée hors écran à une hauteur fixe. `undefined` si l'image ne
+ * se décode pas.
+ */
+export const probeLogoShape: LogoProbe = async (src) => {
+  const image = new Image();
+  image.src = src;
+  try {
+    await image.decode();
+  } catch {
+    return undefined;
+  }
+  const natural = logoShapeOf(image.naturalWidth, image.naturalHeight);
+  if (natural) return natural;
+  image.style.cssText = 'position:absolute;visibility:hidden;height:100px;width:auto';
+  document.body.append(image);
+  const box = image.getBoundingClientRect();
+  image.remove();
+  return logoShapeOf(box.width, box.height);
+};
+
+/** `promise`, ou `undefined` au bout de `ms`. */
+const within = <T>(promise: Promise<T>, ms: number): Promise<T | undefined> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(undefined), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(undefined);
+      },
+    );
+  });
 
 /** L'URL du dossier (origine et chemin), ou `undefined` si elle est vide, mal formée ou d'une autre origine. */
 function themeBase(themeUrl: string): string | undefined {
@@ -79,7 +179,7 @@ function folderAsset(path: string, value: string | undefined): string | undefine
 /** Le chemin du dossier, sans origine ni `/` final : `/theme`. */
 const folderPath = (base: string): string => new URL(base).pathname.replace(/\/+$/u, '');
 
-function appliedOf(theme: ResolvedTheme, path: string): DeploymentTheme {
+function appliedOf(theme: ResolvedTheme, path: string): Omit<DeploymentTheme, 'direction'> {
   const logo = folderAsset(path, theme.logo);
   const logoDark = folderAsset(path, theme.logo_dark);
   const favicon = folderAsset(path, theme.favicon);
@@ -120,6 +220,7 @@ function loadStylesheet(href: string, timeoutMs: number): Promise<boolean> {
 export async function prefetchDeploymentTheme(
   themeUrl: string = runtimeEnv().themeUrl,
   timeoutMs: number = DEPLOYMENT_THEME_TIMEOUT_MS,
+  probeLogo: LogoProbe = probeLogoShape,
 ): Promise<DeploymentTheme | undefined> {
   const base = themeBase(themeUrl);
   if (!base) return undefined;
@@ -139,11 +240,21 @@ export async function prefetchDeploymentTheme(
     // Un thème servi est un thème RÉSOLU ; un refus (schéma, budget de contraste) ne s'applique jamais.
     if (hasErrors(validate(body))) return undefined;
     const theme = body as ResolvedTheme;
-    const ready = await loadStylesheet(`${base}/theme.css`, Math.max(0, deadline - Date.now()));
+    const files = appliedOf(theme, folderPath(base));
+    const remaining = Math.max(0, deadline - Date.now());
+    // La feuille, son en-tête (le parent du thème) et les proportions du logo, en même temps.
+    const logo = files.logo ?? files.logoDark;
+    const [ready, parent, logoShape] = await Promise.all([
+      loadStylesheet(`${base}/theme.css`, remaining),
+      readCssParent(`${base}/theme.css`, controller.signal),
+      logo ? within(probeLogo(logo), remaining) : Promise.resolve(undefined),
+    ]);
     if (!ready) return undefined;
-    applied = appliedOf(theme, folderPath(base));
+    applied = { ...files, direction: directionOf(files.id, parent), ...(logoShape ? { logoShape } : {}) };
     const root = document.documentElement;
     root.dataset['theme'] = applied.id;
+    if (applied.direction === 'plain') root.dataset['direction'] = 'plain';
+    else delete root.dataset['direction'];
     document.title = applied.productName;
     if (applied.favicon) {
       const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
@@ -160,6 +271,13 @@ export async function prefetchDeploymentTheme(
   }
 }
 
+/**
+ * Vrai sous un thème de déploiement qui n'hérite pas de graal-night (`<html data-direction="plain">`) : la
+ * console est « plate », sans les teintes d'accent de ses propres blocs (barre latérale).
+ */
+export const isPlainDirection = (theme: DeploymentTheme | undefined = applied): boolean =>
+  theme?.direction === 'plain';
+
 /** Le logo du thème de déploiement pour un mode : celui du mode, sinon celui qui sert aux deux. */
 export function deploymentLogo(mode: Mode, theme: DeploymentTheme | undefined = applied): string | undefined {
   if (!theme) return undefined;
@@ -168,8 +286,8 @@ export function deploymentLogo(mode: Mode, theme: DeploymentTheme | undefined = 
 
 /**
  * Ce que la barre latérale et la page de connexion affichent quand ni le locataire ni son domaine n'ont de
- * marque : le logo du thème (un logo de déploiement est un logotype complet, sans nom à côté), sinon le
- * nom du produit.
+ * marque : le logo du thème seul quand c'est un logotype (le nom y est déjà), le logo ET le nom du produit
+ * quand c'est un simple symbole, le nom du produit seul sans logo.
  */
 export function deploymentBrand(
   mode: Mode,
@@ -177,5 +295,20 @@ export function deploymentBrand(
 ): { brandName?: string; logoUrl?: string } | undefined {
   if (!theme) return undefined;
   const logoUrl = deploymentLogo(mode, theme);
-  return logoUrl ? { logoUrl } : { brandName: theme.productName };
+  if (!logoUrl) return { brandName: theme.productName };
+  return theme.logoShape === 'symbol' ? { logoUrl, brandName: theme.productName } : { logoUrl };
+}
+
+/**
+ * La marque de la barre latérale : celle du locataire (marque blanche), le thème de déploiement derrière.
+ * Le nom du produit (thème à logo-symbole) ne s'écrit jamais à côté du logo d'un locataire.
+ */
+export function brandBehind(
+  tenant: { brandName?: string | undefined; logoUrl?: string | undefined },
+  deployed: { brandName?: string; logoUrl?: string } | undefined,
+): { name: string | undefined; logoUrl: string | undefined } {
+  return {
+    name: tenant.brandName ?? (tenant.logoUrl ? undefined : deployed?.brandName),
+    logoUrl: tenant.logoUrl ?? deployed?.logoUrl,
+  };
 }
