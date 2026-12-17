@@ -27,13 +27,21 @@ export type PendingSignIn = {
 };
 
 const PENDING_KEY = 'graal.auth.pending';
-const LAST_TENANT_KEY = 'graal.auth.tenant';
+export const LAST_TENANT_KEY = 'graal.auth.tenant';
 
 function safeSession(): Storage | null {
   try {
     return window.sessionStorage;
   } catch {
     return null; // navigation privée verrouillée : la session ne survivra pas au rechargement
+  }
+}
+
+function safeLocal(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null; // stockage refusé : l'organisation ne sera simplement pas retenue
   }
 }
 
@@ -61,14 +69,26 @@ export function takePendingSignIn(): PendingSignIn | null {
   }
 }
 
-/** Dernier tenant utilisé : sert à reprendre la session au rechargement, et à pré-remplir /login. */
+/**
+ * Dernier tenant utilisé : sert à reprendre la session au rechargement, et à pré-remplir /login. En
+ * `localStorage` (2026-12-17, décision du propriétaire) : l'organisation est retenue d'un onglet à l'autre et
+ * après un redémarrage du navigateur. Ce n'est qu'un identifiant public (le lookup tenant → realm est
+ * public) ; les JETONS restent en `sessionStorage` (oidc.ts) et meurent avec l'onglet. La déconnexion
+ * l'oublie (`forgetTenant`).
+ *
+ * L'onglet garde aussi SA copie en `sessionStorage`, lue d'abord : deux onglets connectés à deux
+ * organisations ne se volent pas leur tenant au rechargement ; un nouvel onglet, qui n'a pas de copie,
+ * prend la dernière organisation retenue.
+ */
 export function rememberTenant(tenantId: string, realm: string): void {
-  safeSession()?.setItem(LAST_TENANT_KEY, JSON.stringify({ tenantId, realm }));
+  const value = JSON.stringify({ tenantId, realm });
+  safeLocal()?.setItem(LAST_TENANT_KEY, value);
+  safeSession()?.setItem(LAST_TENANT_KEY, value);
 }
 
 export function lastTenant(): { tenantId: string; realm: string } | null {
   try {
-    const raw = safeSession()?.getItem(LAST_TENANT_KEY);
+    const raw = safeSession()?.getItem(LAST_TENANT_KEY) ?? safeLocal()?.getItem(LAST_TENANT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { tenantId?: unknown; realm?: unknown };
     return typeof parsed.tenantId === 'string' && typeof parsed.realm === 'string'
@@ -80,6 +100,7 @@ export function lastTenant(): { tenantId: string; realm: string } | null {
 }
 
 export function forgetTenant(): void {
+  safeLocal()?.removeItem(LAST_TENANT_KEY);
   safeSession()?.removeItem(LAST_TENANT_KEY);
   safeSession()?.removeItem(PENDING_KEY);
 }

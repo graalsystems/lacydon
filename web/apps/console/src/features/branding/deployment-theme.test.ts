@@ -7,12 +7,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRuntimeEnv } from '@/lib/env';
 import { applyStoredTheme } from '@/theme/theme-provider';
 import {
+  brandBehind,
   DEPLOYMENT_THEME_LINK_ID,
   deploymentBrand,
   deploymentLogo,
   deploymentTheme,
+  logoShapeOf,
   prefetchDeploymentTheme,
   resetDeploymentTheme,
+  themeCssParent,
 } from './deployment-theme';
 import { applyPublicBrand, DEFAULT_TITLE } from './host-brand';
 import { BRANDED_TOKEN } from './use-branding';
@@ -47,6 +50,7 @@ function reset() {
   const root = document.documentElement;
   root.removeAttribute('data-theme');
   root.removeAttribute('data-mode');
+  root.removeAttribute('data-direction');
   root.style.removeProperty(BRANDED_TOKEN);
   document.head.querySelectorAll('link[rel="icon"]').forEach((node) => node.remove());
   localStorage.clear();
@@ -236,5 +240,141 @@ describe('thème de déploiement (GRAAL_THEME_URL)', () => {
       expect(document.getElementById(DEPLOYMENT_THEME_LINK_ID)).toBeNull();
       expect(document.documentElement.dataset['theme']).toBeUndefined();
     });
+  });
+});
+
+/** L'en-tête que `graal-theme folder` écrit en tête de `theme.css`. */
+const cssHeader = (id: string, parent: string) =>
+  `/* @graalsystems/theme 0.1.0 — theme "${id}" (extends ${parent}) — generated, do not edit */\n[data-theme="${id}"]{}\n`;
+
+/** Le dossier servi : `theme.resolved.json`, puis `theme.css` dont l'en-tête nomme `parent`. */
+function serveFolder(theme: ResolvedTheme, css: string | undefined) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    const url = String(input);
+    if (url.endsWith('/theme.resolved.json')) return Promise.resolve(json(theme));
+    if (url.endsWith('/theme.css') && css !== undefined)
+      return Promise.resolve(new Response(css, { status: 200, headers: { 'Content-Type': 'text/css' } }));
+    return Promise.resolve(new Response('', { status: 404 }));
+  });
+}
+
+describe('direction « nuit électrique » sous un thème de déploiement', () => {
+  let stop = () => undefined as void;
+  beforeEach(reset);
+  afterEach(() => {
+    stop();
+    vi.restoreAllMocks();
+  });
+
+  it('un thème qui hérite de graal (Diametral) éteint la direction : <html data-direction="plain">', async () => {
+    stop = stylesheetOutcome('load');
+    serveFolder(acme(), cssHeader('acme', 'graal'));
+    const theme = await prefetchDeploymentTheme();
+    expect(theme?.direction).toBe('plain');
+    expect(document.documentElement.dataset['direction']).toBe('plain');
+  });
+
+  it('un thème qui hérite de graal-night garde la direction : aucun attribut', async () => {
+    stop = stylesheetOutcome('load');
+    document.documentElement.dataset['direction'] = 'plain';
+    serveFolder(acme(), cssHeader('acme', 'graal-night'));
+    const theme = await prefetchDeploymentTheme();
+    expect(theme?.direction).toBe('night');
+    expect(document.documentElement.hasAttribute('data-direction')).toBe(false);
+  });
+
+  it('graal-night lui-même garde la direction, même sans en-tête lisible', async () => {
+    stop = stylesheetOutcome('load');
+    serveFolder({ ...acme(), id: 'graal-night' }, '');
+    await prefetchDeploymentTheme();
+    expect(document.documentElement.hasAttribute('data-direction')).toBe(false);
+  });
+
+  it('un en-tête absent, un parent fichier ou une feuille illisible éteignent la direction', async () => {
+    for (const css of ['[data-theme="acme"]{}', cssHeader('acme', './diametral.json'), undefined]) {
+      reset();
+      stop();
+      stop = stylesheetOutcome('load');
+      vi.restoreAllMocks();
+      serveFolder(acme(), css);
+      await prefetchDeploymentTheme();
+      expect(document.documentElement.dataset['direction']).toBe('plain');
+    }
+  });
+
+  it('sans thème de déploiement (refusé ou absent), rien n’est posé : la console reste en graal-night', async () => {
+    stop = stylesheetOutcome('error');
+    serveFolder(acme(), cssHeader('acme', 'graal'));
+    await expect(prefetchDeploymentTheme()).resolves.toBeUndefined();
+    expect(document.documentElement.hasAttribute('data-direction')).toBe(false);
+  });
+
+  it('resetDeploymentTheme retire l’attribut', async () => {
+    stop = stylesheetOutcome('load');
+    serveFolder(acme(), cssHeader('acme', 'graal'));
+    await prefetchDeploymentTheme();
+    resetDeploymentTheme();
+    expect(document.documentElement.hasAttribute('data-direction')).toBe(false);
+  });
+
+  it('lit le parent de l’en-tête écrit par @graalsystems/theme, rien d’autre', () => {
+    expect(themeCssParent(cssHeader('diametral', 'graal'))).toBe('graal');
+    expect(themeCssParent(`\n${cssHeader('x', 'graal-night')}`)).toBe('graal-night');
+    expect(
+      themeCssParent('/* @graalsystems/theme 0.1.0 — theme "graal" — generated, do not edit */'),
+    ).toBeUndefined();
+    expect(themeCssParent('body{}/* (extends graal-night) */')).toBeUndefined();
+  });
+});
+
+describe('logo du thème de déploiement : symbole ou logotype', () => {
+  let stop = () => undefined as void;
+  beforeEach(reset);
+  afterEach(() => {
+    stop();
+    vi.restoreAllMocks();
+  });
+
+  it('un logo à peu près carré est un symbole, un logo large un logotype', () => {
+    expect(logoShapeOf(56, 56)).toBe('symbol');
+    expect(logoShapeOf(150, 100)).toBe('symbol');
+    expect(logoShapeOf(160, 40)).toBe('logotype');
+    expect(logoShapeOf(0, 0)).toBeUndefined();
+  });
+
+  it('un logo-symbole : la marque du déploiement est le logo ET le nom du produit', async () => {
+    stop = stylesheetOutcome('load');
+    serveFolder(acme(), cssHeader('acme', 'graal'));
+    const probe = vi.fn().mockResolvedValue('symbol');
+    const theme = await prefetchDeploymentTheme('/theme', 2500, probe);
+    expect(probe).toHaveBeenCalledWith('/theme/acme-logo.svg');
+    expect(theme?.logoShape).toBe('symbol');
+    expect(deploymentBrand('light')).toEqual({ logoUrl: '/theme/acme-logo.svg', brandName: 'Acme Data' });
+    expect(deploymentBrand('dark')).toEqual({ logoUrl: '/theme/acme-logo-dark.svg', brandName: 'Acme Data' });
+  });
+
+  it('un logotype, ou un logo qu’on ne mesure pas à temps : le logo seul, comme avant', async () => {
+    stop = stylesheetOutcome('load');
+    serveFolder(acme(), cssHeader('acme', 'graal'));
+    await prefetchDeploymentTheme('/theme', 2500, () => Promise.resolve('logotype'));
+    expect(deploymentBrand('light')).toEqual({ logoUrl: '/theme/acme-logo.svg' });
+    reset();
+    await prefetchDeploymentTheme('/theme', 50, () => new Promise(() => undefined));
+    expect(deploymentTheme()?.id).toBe('acme');
+    expect(deploymentBrand('light')).toEqual({ logoUrl: '/theme/acme-logo.svg' });
+  });
+
+  it('la barre latérale : le nom du produit à côté du symbole, jamais à côté du logo d’un locataire', () => {
+    const deployed = { logoUrl: '/theme/mark.svg', brandName: 'Graal Data Platform' };
+    expect(brandBehind({}, deployed)).toEqual({ name: 'Graal Data Platform', logoUrl: '/theme/mark.svg' });
+    expect(brandBehind({ logoUrl: '/api/v1/brand/t/logo' }, deployed)).toEqual({
+      name: undefined,
+      logoUrl: '/api/v1/brand/t/logo',
+    });
+    expect(brandBehind({ brandName: 'Énergie Démo' }, deployed)).toEqual({
+      name: 'Énergie Démo',
+      logoUrl: '/theme/mark.svg',
+    });
+    expect(brandBehind({}, undefined)).toEqual({ name: undefined, logoUrl: undefined });
   });
 });

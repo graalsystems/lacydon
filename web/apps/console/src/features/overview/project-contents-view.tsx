@@ -155,7 +155,7 @@ function ContentSection({ id, icon: Icon, allHref, state, rows, total, partial, 
   return (
     <section
       aria-labelledby={`project-contents-${id}-title`}
-      className="flex min-w-0 flex-col overflow-hidden rounded-xl border bg-surface-1"
+      className="card-offset flex min-w-0 flex-col overflow-hidden rounded-xl border bg-surface-1"
       data-testid={`project-contents-${id}`}
     >
       <header className="flex h-11 items-center gap-2 border-b px-3">

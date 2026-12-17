@@ -3,7 +3,8 @@ import { ApiError } from '@graal/api';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { beginSignIn } from '@/auth/auth-service';
-import { lookupRealm } from '@/auth/realm';
+import { cachedDomain, lookupRealm } from '@/auth/realm';
+import { lastTenant } from '@/auth/session';
 import { Wordmark } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,11 +27,21 @@ type LoginError = 'required' | 'invalid' | 'unknownTenant' | 'unreachable';
  * Passe « nuit électrique » (2026-10-02) : fond en aurore granuleuse (celle du site, atténuée),
  * accroche et titre en Geist 300, carte à angle droit et ombre décalée ; pied de page
  * « Hébergé sur : <infra> · <pays> » (valeurs de env.js).
+ *
+ * L'organisation est pré-remplie, dans cet ordre : celle de l'URL (`?tenant=`, posée par la garde d'une
+ * route), celle du domaine personnalisé qui sert la page (lu avant le rendu par `prefetchHostBrand`), la
+ * dernière retenue par ce navigateur (`lastTenant`, en localStorage), sinon celle de env.js.
  */
 export function LoginPage({ defaultTenant, returnTo = '/' }: { defaultTenant?: string; returnTo?: string }) {
   const { t } = useTranslation();
   const env = runtimeEnv();
-  const [tenant, setTenant] = useState(defaultTenant ?? env.defaultTenant);
+  const [tenant, setTenant] = useState(
+    () =>
+      defaultTenant ??
+      cachedDomain(window.location.hostname)?.tenantId ??
+      lastTenant()?.tenantId ??
+      env.defaultTenant,
+  );
   const [error, setError] = useState<LoginError | null>(null);
   const [pending, setPending] = useState(false);
   // Marque du domaine personnalisé (lue avant le rendu) : logo et nom à la place du sigle graal.
@@ -39,6 +50,9 @@ export function LoginPage({ defaultTenant, returnTo = '/' }: { defaultTenant?: s
   const deployed = useDeploymentBrand();
   const brand = host?.logoUrl || host?.brandName ? host : (deployed ?? host);
   const [logoFailed, setLogoFailed] = useState(false);
+  // Le logo du thème de déploiement n'est qu'un symbole (`deploymentBrand` rend alors logo ET nom) : le nom
+  // du produit s'écrit à côté. Le logo d'un domaine personnalisé reste seul, comme avant.
+  const nameBesideLogo = brand === deployed && Boolean(deployed?.brandName);
 
   const submit = (event: FormEvent, idpHint?: string) => {
     event.preventDefault();
@@ -65,7 +79,26 @@ export function LoginPage({ defaultTenant, returnTo = '/' }: { defaultTenant?: s
       <main className="flex flex-1 items-center justify-center px-6 py-16">
         <div className="w-full max-w-90 space-y-8">
           <div className="space-y-5">
-            {brand?.logoUrl && !logoFailed ? (
+            {brand?.logoUrl && !logoFailed && nameBesideLogo ? (
+              // Comme la page de connexion de l'Agentic Platform : le symbole, puis le nom du produit.
+              <span className="flex items-center gap-2.5" data-testid="login-brand">
+                {/* Décoratif : le nom écrit à côté le dit déjà. */}
+                <img
+                  src={brand.logoUrl}
+                  alt=""
+                  className="h-7 w-auto max-w-40 shrink-0 object-contain"
+                  data-testid="login-brand-logo"
+                  referrerPolicy="no-referrer"
+                  onError={() => setLogoFailed(true)}
+                />
+                <span
+                  className="min-w-0 truncate text-lg font-semibold tracking-tight text-foreground"
+                  data-testid="login-brand-name"
+                >
+                  {brand.brandName}
+                </span>
+              </span>
+            ) : brand?.logoUrl && !logoFailed ? (
               <img
                 src={brand.logoUrl}
                 alt={brand.brandName ?? ''}
@@ -81,7 +114,7 @@ export function LoginPage({ defaultTenant, returnTo = '/' }: { defaultTenant?: s
             ) : (
               <Wordmark className="h-8 text-foreground" />
             )}
-            <p className="text-3xl leading-tight font-light tracking-[-0.03em] text-balance text-foreground">
+            <p className="font-title text-3xl leading-tight font-light tracking-[-0.03em] text-balance text-foreground">
               {t('login.tagline')}
             </p>
           </div>

@@ -151,8 +151,13 @@ function NavEntries({ group, ...props }: EntryProps & { group: NavGroup }) {
   );
 }
 
-/** Libellé de portée (« PROJET », « ORGANISATION ») : la grammaire des libellés de groupe (mono, capitales). */
-const SCOPE_CAPTION = 'block font-mono text-caption text-muted-foreground uppercase';
+/**
+ * Libellé de portée (« PROJET », « ORGANISATION ») : la grammaire des libellés de groupe (mono, capitales).
+ * Sans la direction de la nuit (`<html data-direction="plain">`, thème Diametral), les libellés de groupe
+ * perdent la mono : celui-ci aussi.
+ */
+const SCOPE_CAPTION =
+  'block font-mono text-caption text-muted-foreground uppercase [[data-direction=plain]_&]:font-sans';
 
 /**
  * Bloc « Projet » ouvert (retour de Vincent du 2026-11-05 : contraste trop faible en prod). Fond teinté de

@@ -115,7 +115,7 @@ const oidcProvider: AuthProvider = {
 
   completeSilentRenew: async () => {
     // Exécuté dans l'iframe cachée : oidc-client-ts poste le résultat à la fenêtre parente,
-    // il n'y a rien à rendre. L'iframe partage l'origine — donc le sessionStorage — de la
+    // il n'y a rien à rendre. L'iframe partage l'origine — donc le stockage — de la
     // fenêtre parente : le realm courant y est déjà, inutile de le remettre dans l'URL.
     const last = lastTenant();
     if (!last) throw new Error('Renouvellement silencieux hors session : aucun realm connu.');
