@@ -61,6 +61,30 @@ class IdentityProviderKeycloakUpdateTest {
     }
 
     @Test
+    void aChangedDiscoveryUrlIsImportedAgainSoItsEndpointsFollow() {
+        Tenant tenant = tenant();
+        IdentityProviderRepresentation existing = new IdentityProviderRepresentation();
+        existing.setAlias("idp-1");
+        existing.setConfig(Map.of("clientId", "client-1", "authorizationUrl", "https://ancien.example/auth", "useJwksUrl", "true"));
+        when(this.resource.toRepresentation()).thenReturn(existing);
+        String discovery = "https://nouveau.example/realms/x/.well-known/openid-configuration";
+        when(this.keycloak.realms().realm("r").identityProviders().importFrom(Map.of("providerId", "oidc", "fromUrl", discovery)))
+                .thenReturn(Map.of("authorizationUrl", "https://nouveau.example/auth", "tokenUrl", "https://nouveau.example/token"));
+        IdentityProvider idp = idp();
+        idp.setType("keycloak-oidc");
+        graal.systems.core.Metadata metadata = new graal.systems.core.Metadata();
+        metadata.set("discovery_url", discovery);
+        idp.setMetadata(metadata);
+
+        StepVerifier.create(this.adapter.updateIdentityProvider(tenant, idp)).verifyComplete();
+
+        ArgumentCaptor<IdentityProviderRepresentation> sent = ArgumentCaptor.forClass(IdentityProviderRepresentation.class);
+        verify(this.resource).update(sent.capture());
+        assertThat(sent.getValue().getConfig()).containsEntry("authorizationUrl", "https://nouveau.example/auth")
+                .containsEntry("tokenUrl", "https://nouveau.example/token").containsEntry("useJwksUrl", "true");
+    }
+
+    @Test
     void aKeycloakFailureIsNamedAndNeverCarriesTheSecret() {
         Tenant tenant = tenant();
         when(this.resource.toRepresentation()).thenReturn(new IdentityProviderRepresentation());

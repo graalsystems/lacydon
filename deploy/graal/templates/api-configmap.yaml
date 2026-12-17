@@ -544,6 +544,11 @@ data:
   GRAAL_AUDIT_READS: {{ .reads | quote }}
   {{- end }}
   {{- end }}
+  {{- with .Values.api.declaredIdentityProviders }}
+  # Fournisseurs d'identité DÉCLARÉS des locataires (ADR 0129) : créés s'ils manquent, rapprochés, jamais supprimés.
+  # Clients publics seulement : aucun secret dans cette valeur.
+  GRAAL_IAM_DECLARED_IDENTITY_PROVIDERS: {{ toJson . | quote }}
+  {{- end }}
   {{- with .Values.api.keycloak.realmSync }}
   {{- if .enabled }}
   # Le realm `admin` rapproché de son export, monté depuis le ConfigMap de deploy/keycloak (ADR 0034).

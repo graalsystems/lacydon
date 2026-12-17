@@ -464,6 +464,35 @@ api:
   audit:
     reads: true
 
+  # ── Fournisseurs d'identité DÉCLARÉS des locataires (ADR 0129) ─────────────
+  # GRAAL_IAM_DECLARED_IDENTITY_PROVIDERS (liste rendue en JSON). Vide = rien ne change (la clé n'est pas émise).
+  # La réplique leader de graal-api, au démarrage puis toutes les 5 min, crée dans le locataire `tenant`
+  # (identifiant, ou à défaut nom) le fournisseur `name` s'il manque, et rapproche sa configuration si elle
+  # diffère — par le même chemin que `POST/PATCH /api/v1/identity-providers` (realm Keycloak puis base). Elle ne
+  # SUPPRIME JAMAIS rien : ni un fournisseur créé à la main, ni un fournisseur retiré de la liste. Champs :
+  #   tenant, name, type (`keycloak-oidc` ou `oidc`), clientId, discoveryUrl   — requis ;
+  #   defaultScope                — ex. "openid email profile" ;
+  #   autoRedirect (false)        — la connexion au realm renvoie d'office vers lui (ADR 0128) ; si un AUTRE
+  #                                 fournisseur du locataire le fait déjà : WARN, non forcé ;
+  #   linkExistingAccountsByEmail (false) — les comptes existants du realm sont RELIÉS par adresse à la première
+  #                                 connexion, sans l'étape « lier le compte » (trustEmail + flux
+  #                                 `graal-trusted-broker-login`). ⚠️ Une prise de compte sur un IdP quelconque :
+  #                                 seulement pour un SSO de l'exploitant qui VÉRIFIE les adresses. La passer à false
+  #                                 retire la liaison au tour suivant (le fournisseur reste) : le faire AVANT de
+  #                                 retirer la dernière entrée d'un locataire (sans entrée, il n'est plus visité).
+  # AUCUN SECRET ICI : clients PUBLICS du SSO amont seulement (PKCE S256) ; toute clé `*secret*` fait ignorer
+  # l'entrée (WARN). Exemple (prod de Diametral) :
+  #   declaredIdentityProviders:
+  #     - tenant: diametral
+  #       name: SSO Diametral
+  #       type: keycloak-oidc
+  #       clientId: graal-data
+  #       discoveryUrl: https://sso.shared.diametral.com/realms/platform/.well-known/openid-configuration
+  #       defaultScope: openid email profile
+  #       autoRedirect: true
+  #       linkExistingAccountsByEmail: true
+  declaredIdentityProviders: []
+
   # ── Keycloak, côté provisionnement des realms tenants ──────────────────────
   keycloak:
     # Thème de connexion posé sur chaque realm tenant. `deploy/keycloak` livre

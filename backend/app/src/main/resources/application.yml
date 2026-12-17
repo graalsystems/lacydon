@@ -1027,6 +1027,14 @@ graal:
       providers: ${GRAAL_SECRETS_EXTERNAL_PROVIDERS:azure-key-vault,hashicorp-vault,aws-secrets-manager}
       ambient-identity: ${GRAAL_SECRETS_EXTERNAL_AMBIENT_IDENTITY:false}
       timeout: ${GRAAL_SECRETS_EXTERNAL_TIMEOUT:PT20S}
+  iam:
+    # ADR 0129 (2026-12-17) : les fournisseurs d'identité des locataires DÉCLARÉS par le déploiement — une liste JSON
+    # (`api.declaredIdentityProviders` du chart). Vide : rien n'est fait. La réplique leader les crée s'ils manquent et
+    # rapproche leur configuration au démarrage puis toutes les `declared-identity-providers-interval`, par le même
+    # chemin que l'API ; elle ne supprime jamais rien. Clients PUBLICS seulement (aucun secret ici). Voir
+    # DeclaredIdentityProviders.
+    declared-identity-providers: ${GRAAL_IAM_DECLARED_IDENTITY_PROVIDERS:}
+    declared-identity-providers-interval: PT5M
   audit:
     # F8.10 (2026-10-10) : le journal d'audit des actions (AuditActionWebFilter) écrit aussi une ligne
     # par LECTURE authentifiée (GET, HEAD), autorisée ou non, et chaque réponse attend sa ligne.
