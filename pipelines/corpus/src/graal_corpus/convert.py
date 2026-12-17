@@ -132,6 +132,103 @@ def _markitdown(data: bytes, extension: str) -> str:
     return str(result.text_content or "")
 
 
+_NS_A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+_NS_P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+_NS_R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+_NS_REL = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+
+
+def _pptx_plain(data: bytes) -> str:
+    """Texte d'un .pptx lu directement dans le XML des diapositives, sans python-pptx.
+
+    Repli de `_markitdown` : python-pptx lève `NotImplementedError` sur une forme sans géométrie
+    qu'il ne sait pas typer, et MarkItDown perd alors toute la présentation. Ici chaque paragraphe
+    `a:p` est lu tel quel, dans l'ordre de la présentation, avec le texte des SmartArt
+    (`diagramData`) et des notes rattachés à chaque diapositive. `xml.etree` ne résout aucune entité
+    externe ; la conversion tourne de toute façon dans un fils borné en mémoire et en temps.
+    """
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        names = set(archive.namelist())
+
+        def rels(part: str) -> dict[str, tuple[str, str]]:
+            folder, base = posixpath.split(part)
+            path = posixpath.join(folder, "_rels", f"{base}.rels")
+            if path not in names:
+                return {}
+            table: dict[str, tuple[str, str]] = {}
+            for rel in ET.fromstring(archive.read(path)).iter(f"{_NS_REL}Relationship"):
+                target = posixpath.normpath(
+                    posixpath.join(folder, rel.get("Target", ""))
+                )
+                table[rel.get("Id", "")] = (
+                    rel.get("Type", "").rsplit("/", 1)[-1],
+                    target,
+                )
+            return table
+
+        def paragraphs(part: str) -> list[str]:
+            if part not in names:
+                return []
+            root = ET.fromstring(archive.read(part))
+            lines = (
+                "".join(t.text or "" for t in p.iter(f"{_NS_A}t"))
+                for p in root.iter(f"{_NS_A}p")
+            )
+            return [line.strip() for line in lines if line.strip()]
+
+        presentation = "ppt/presentation.xml"
+        by_id = rels(presentation)
+        slides = [
+            by_id[sid.get(f"{_NS_R}id", "")][1]
+            for sid in ET.fromstring(archive.read(presentation)).iter(f"{_NS_P}sldId")
+            if sid.get(f"{_NS_R}id", "") in by_id
+        ]
+        out: list[str] = []
+        found = False
+        for number, slide in enumerate(slides, start=1):
+            linked = rels(slide).values()
+            body = paragraphs(slide)
+            body += [
+                line
+                for kind, part in linked
+                if kind == "diagramData"
+                for line in paragraphs(part)
+            ]
+            notes = [
+                line
+                for kind, part in linked
+                if kind == "notesSlide"
+                for line in paragraphs(part)
+            ]
+            found = found or bool(body or notes)
+            out.append(f"<!-- Slide number: {number} -->")
+            out.extend(body)
+            if notes:
+                out.append("\n### Notes:")
+                out.extend(notes)
+            out.append("")
+        return "\n".join(out) if found else ""
+
+
+def _pptx(data: bytes) -> str:
+    """MarkItDown d'abord (tableaux, graphiques, titres) ; le XML brut si python-pptx échoue."""
+    try:
+        return _markitdown(data, "pptx")
+    except MemoryError:
+        raise
+    except Exception as err:
+        try:
+            text = _pptx_plain(data)
+        except Exception:
+            raise err from None
+        if not text:
+            raise err from None
+        return text
+
+
 def _ocr_image_file(path: str, opts: ConvertOptions) -> str:
     done = subprocess.run(
         ["tesseract", path, "stdout", "-l", opts.ocr_languages],
@@ -169,7 +266,9 @@ def default_convert(data: bytes, kind: str, opts: ConvertOptions | None = None) 
     opts = opts or ConvertOptions()
     if kind == "text":
         return data.decode("utf-8", errors="replace")
-    if kind in ("html", "docx", "pptx", "xlsx"):
+    if kind == "pptx":
+        return _pptx(data)
+    if kind in ("html", "docx", "xlsx"):
         return _markitdown(data, kind)
     if kind == "pdf":
         text = _markitdown(data, "pdf")
