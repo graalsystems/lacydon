@@ -89,8 +89,10 @@ class KerberosIdentitiesMigrationTest {
             assertThatThrownBy(() -> statement.executeUpdate("insert into s_system.kerberos_identity(id, tenant_id, project_id, name, source, created, updated) "
                     + "values ('i-2', 't-1', 'p-1', 'svc', 'managed', now(), now())"))
                     .isInstanceOf(SQLException.class).hasMessageContaining("uq_kerberos_identity_name");
+            // 23503 (foreign_key_violation) jusqu'à PostgreSQL 17 ; 23001 (restrict_violation) depuis PostgreSQL 18 pour un RESTRICT
             assertThatThrownBy(() -> statement.executeUpdate("delete from s_system.kerberos_realm where id = 'r-1'"))
-                    .isInstanceOf(SQLException.class).satisfies(e -> assertThat(((SQLException) e).getSQLState()).isEqualTo("23503"))
+                    .isInstanceOf(SQLException.class)
+                    .satisfies(e -> assertThat(((SQLException) e).getSQLState()).isIn("23503", "23001"))
                     .hasMessageContaining("fk_kerberos_identity_realm");
 
             statement.executeUpdate("insert into s_system.data_connection(id, tenant_id, project_id, name, type, host, created, updated, kerberos_identity_id) "
