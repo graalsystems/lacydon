@@ -85,6 +85,7 @@ public class R2dbcDataWarehouseRepositoryAdapterImpl implements DataWarehouseRep
                         metadata = :metadata,
                         labels = :labels,
                         options = :options,
+                        version = coalesce(:version, version),
                         updated = :updated
                         where tenant_id = :tenant_id and id = :id
                         """)
@@ -97,6 +98,9 @@ public class R2dbcDataWarehouseRepositoryAdapterImpl implements DataWarehouseRep
                 }))
                 .bind("labels", fromOrEmpty(JsonUtils.toJson(this.objectMapper, dataWarehouse.getLabels(), new TypeReference<>() {
                 }), String.class))
+                // La majeure change à la bascule d'une montée (ADR 0100, addendum) : sans elle, la ligne restait sur l'ancienne.
+                // Absente de l'objet (mise à jour partielle) = gardée telle quelle.
+                .bind("version", fromOrEmpty(dataWarehouse.getVersion(), String.class))
                 .bind("updated", dataWarehouse.getUpdated())
                 .bind("tenant_id", tenant.getId())
                 .bind("id", dataWarehouse.getId())

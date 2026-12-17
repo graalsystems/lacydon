@@ -616,6 +616,22 @@ class ManagedDatabaseManagerTest {
     }
 
     @Test
+    @DisplayName("PATCH : la version est celle du serveur (création, bascule d'une montée), jamais celle d'un corps")
+    void theVersionIsNeverReadFromABody() {
+        DataWarehouse external = warehouse(null);
+        external.setId("dw-3");
+        external.setType("external");
+        external.setVersion("17");
+        DataWarehouse patched = warehouse(null);
+        patched.setId("dw-3");
+        patched.setType("external");
+        patched.setVersion("99");
+        Mockito.when(this.search.update(any(Tenant.class), any())).thenReturn(Mono.empty());
+        StepVerifier.create(this.manager.updateDataWarehouse(this.tenant, external, patched)).expectNextCount(1).verifyComplete();
+        Mockito.verify(this.repo).updateDataWarehouse(any(), Mockito.argThat(dw -> "17".equals(dw.getVersion())));
+    }
+
+    @Test
     @DisplayName("quotas (ADR 0100 §4) : création refusée AVANT le coffre et la ligne ; reprise d'une base arrêtée admise puis notée en marche avant le démarrage ; arrêt noté après")
     void quotasAtCreationStartAndStop() {
         DataWarehouseQuotaGuard guard = Mockito.mock(DataWarehouseQuotaGuard.class);
