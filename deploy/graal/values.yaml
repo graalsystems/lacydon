@@ -962,6 +962,23 @@ api:
 
   ingress:
     host: ""            # défaut : app.<hostPrefix><domain>
+    # Certificat de l'hôte applicatif SEUL (`host` ci-dessus, VirtualServer seulement) : un Secret
+    # `kubernetes.io/tls` FOURNI, créé hors du chart (clés tls.crt et tls.key), et AUCUN bloc cert-manager
+    # sur ce VirtualServer. Pour un hôte hors de la zone de l'Issuer `tlsIssuer` : la plateforme hôte émet
+    # le certificat et recopie le Secret dans le namespace. Vide = le comportement d'avant (`ingress.tls.*`).
+    tls:
+      secretName: ""
+    # ALIAS de l'hôte applicatif (VirtualServer seulement), après un changement d'hôte : chaque entrée est un
+    # hôte qui SERT les chemins des machines exactement comme `host` — l'API (`basePath`, webhooks Stripe,
+    # mandataire KDC), `/mlflow`, `=/push`, `=/mqtt` et `/v2/` de l'edge s'ils sont armés, et les refus
+    # `/iceberg` et `/internal` — et renvoie un navigateur (`/`, la console) vers `host` en 301, même
+    # chemin et même requête. Certificat par cert-manager (`tlsIssuer`) : le PREMIER alias reprend le Secret
+    # `<release>-app-certificate-secret` quand `tls.secretName` ci-dessus est posé (l'ancien hôte garde son
+    # certificat, sans réémission), les autres `<release>-app-alias-<hôte>-certificate-secret`.
+    # Les URL de la console admises par les realms (`GRAAL_KEYCLOAK_UI_REDIRECT_URIS`) sont `host` PUIS ces
+    # alias ; le lien des courriels (`GRAAL_CONSOLE_URL`) reste `host`.
+    aliases: []
+    #  - app.graal.systems
     # Préfixe public de l'API sur cet hôte. `console.env.apiUrl` vaut CE préfixe
     # suivi de `/v1` (la version du contrat) : ce n'est pas la même chaîne.
     basePath: "/api"

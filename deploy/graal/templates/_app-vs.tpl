@@ -2,6 +2,8 @@
 Upstreams et routes de l'hôte applicatif (console + API), partagés par l'hôte de la
 plateforme (virtualserver-app.yaml) et par chaque DOMAINE PERSONNALISÉ d'un locataire
 (virtualserver-domains.yaml, F9.11, 2026-10-11) : les mêmes routes, au caractère près.
+`graalAliasRedirect` (posé par virtualserver-app.yaml pour un ALIAS, `api.ingress.aliases`) : l'URL
+de l'hôte canonique ; la route `/` (la console) y renvoie alors en 301, sans upstream de console.
 */}}
 {{- define "graal.appVsUpstreamsRoutes" -}}
 upstreams:
@@ -24,7 +26,7 @@ upstreams:
     # s'arrêtent » — pas une erreur.
     read-timeout: {{ .Values.api.ingress.longPollTimeout | quote }}
     send-timeout: {{ .Values.api.ingress.longPollTimeout | quote }}
-{{- if .Values.console.enabled }}
+{{- if and .Values.console.enabled (not .graalAliasRedirect) }}
   - name: console
     service: {{ include "graal.fullname" . }}-console-svc
     port: 80
@@ -110,7 +112,15 @@ routes:
     action:
       proxy:
         upstream: api
-{{- if .Values.console.enabled }}
+{{- if .graalAliasRedirect }}
+  # ALIAS (`api.ingress.aliases`) : un navigateur est renvoyé vers l'hôte canonique, même chemin et même
+  # requête (`${request_uri}`). Les chemins des machines, plus haut, restent servis ici.
+  - path: "/"
+    action:
+      redirect:
+        url: {{ printf "%s${request_uri}" .graalAliasRedirect | quote }}
+        code: 301
+{{- else if .Values.console.enabled }}
   - path: "/"
     action:
       pass: console

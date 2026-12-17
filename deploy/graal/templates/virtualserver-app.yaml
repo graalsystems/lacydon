@@ -18,9 +18,45 @@ metadata:
     {{- include "graal.labels" (dict "ctx" . "component" "app") | nindent 4 }}
 spec:
   host: {{ include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host) }}
-  {{- include "graal.vsTls" (dict "ctx" . "component" "app") | trim | nindent 2 }}
+  {{- /* `api.ingress.tls.secretName` : le certificat FOURNI de cet hôte, sans cert-manager. */}}
+  {{- include "graal.vsTls" (dict "ctx" . "component" "app" "secret" .Values.api.ingress.tls.secretName) | trim | nindent 2 }}
   {{- /* Routes propres à l'hôte de la plateforme (relais d'images, ADR 0099) : marqueur retiré aussitôt. */ -}}
   {{- $_ := set . "graalPlatformHost" true }}
   {{- include "graal.appVsUpstreamsRoutes" . | nindent 2 }}
   {{- $_ := unset . "graalPlatformHost" }}
+{{- $appHost := include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host) }}
+{{- $seen := list $appHost }}
+{{- range $domain := .Values.customDomains }}{{ $seen = append $seen ($domain.host | lower) }}{{ end }}
+{{- range $i, $alias := .Values.api.ingress.aliases }}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$" (toString $alias)) }}
+{{- fail (printf "graal: api.ingress.aliases[%d] = %q n'est pas un nom d'hote (minuscules, sans schema ni chemin)" $i (toString $alias)) }}
+{{- end }}
+{{- if has $alias $seen }}
+{{- fail (printf "graal: api.ingress.aliases[%d] = %q est deja servi (api.ingress.host, un autre alias ou customDomains) : deux VirtualServer pour un meme hote, NGINX n'en garde qu'un" $i $alias) }}
+{{- end }}
+{{- $seen = append $seen $alias }}
+---
+# ALIAS de l'hôte applicatif (`api.ingress.aliases`), après un changement d'hôte : les clients
+# des machines enregistrés avec l'ancien hôte (webhooks Stripe, mandataire KDC, boîtiers de l'edge,
+# relais d'images, jetons d'API) continuent d'être servis ICI, par les mêmes routes que l'hôte
+# canonique ; un navigateur (`/`, la console) est renvoyé vers {{ $appHost }} en 301, même chemin et
+# même requête. Certificat de cert-manager (`tlsIssuer`), comme l'hôte applicatif avant le changement.
+apiVersion: k8s.nginx.org/v1
+kind: VirtualServer
+metadata:
+  name: {{ include "graal.fullname" $ }}-app-alias-{{ include "graal.domainSlug" $alias }}
+  namespace: {{ $.Values.namespace }}
+  labels:
+    {{- include "graal.labels" (dict "ctx" $ "component" "app") | nindent 4 }}
+spec:
+  host: {{ $alias | quote }}
+  {{- /* Le premier alias reprend le Secret de l'hôte applicatif quand celui-ci porte un certificat fourni : pas de réémission. */}}
+  {{- $component := ternary "app" (printf "app-alias-%s" (include "graal.domainSlug" $alias)) (and (eq $i 0) (not (empty $.Values.api.ingress.tls.secretName))) }}
+  {{- include "graal.vsTls" (dict "ctx" $ "component" $component) | trim | nindent 2 }}
+  {{- $_ := set $ "graalPlatformHost" true }}
+  {{- $_ := set $ "graalAliasRedirect" (printf "%s://%s" (include "graal.scheme" $) $appHost) }}
+  {{- include "graal.appVsUpstreamsRoutes" $ | nindent 2 }}
+  {{- $_ := unset $ "graalAliasRedirect" }}
+  {{- $_ := unset $ "graalPlatformHost" }}
+{{- end }}
 {{- end }}

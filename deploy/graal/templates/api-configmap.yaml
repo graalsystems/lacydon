@@ -128,7 +128,12 @@ data:
   # │ La console et l'API partagent un seul hote (ADR 0006), donc l'URL de la       │
   # │ console EST cet hote. Le backend ajoute le `/*` lui-meme.                     │
   # └───────────────────────────────────────────────────────────────────────────────┘
-  GRAAL_KEYCLOAK_UI_REDIRECT_URIS: {{ printf "%s://%s" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host)) | quote }}
+  {{- /* Puis les ALIAS (`api.ingress.aliases`, ADR 0128) : admis à la création d'un realm, et AJOUTÉS
+  (redirection, origine web, déconnexion ; jamais retirés) aux realms existants par KeycloakRealmSync.
+  Commentaire de gabarit, pas de YAML : le rendu par défaut (et la somme du ConfigMap) ne bouge pas. */}}
+  {{- $consoleUrls := list (printf "%s://%s" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host))) }}
+  {{- range .Values.api.ingress.aliases }}{{ $consoleUrls = append $consoleUrls (printf "%s://%s" (include "graal.scheme" $) .) }}{{ end }}
+  GRAAL_KEYCLOAK_UI_REDIRECT_URIS: {{ join "," $consoleUrls | quote }}
   # L'URL PUBLIQUE des webhooks des déclencheurs (ADR 0046) : l'hôte app., que joint un appelant externe.
   GRAAL_TRIGGERS_PUBLIC_URL: {{ printf "%s://%s" (include "graal.scheme" .) (include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host)) | quote }}
   GRAAL_KEYCLOAK_PROXY_CLIENT_ID: "proxy"

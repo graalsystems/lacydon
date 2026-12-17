@@ -19,6 +19,9 @@
 │ idempotente.                                                                   │
 └────────────────────────────────────────────────────────────────────────────────┘
 */}}
+{{- if or .Values.api.ingress.aliases .Values.api.ingress.tls.secretName }}
+{{- fail "graal: api.ingress.aliases et api.ingress.tls.secretName ne sont rendus qu'en VirtualServer (ingress.kind: virtualserver). Un Ingress standard ne sait ni renvoyer en 301 une partie des chemins seulement, ni soustraire un hote aux annotations cert-manager de l'objet : ingress.tls.secretName (un Secret pour tous les hotes) reste le reglage du profil Ingress." }}
+{{- end }}
 {{- $timeout := .Values.api.ingress.longPollTimeout | toString | trimSuffix "s" }}
 {{- $appHost := include "graal.host" (dict "ctx" . "prefix" "app" "override" .Values.api.ingress.host) }}
 ---

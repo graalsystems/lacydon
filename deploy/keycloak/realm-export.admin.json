@@ -90,11 +90,11 @@
       "frontchannelLogout": true,
       "rootUrl": "{{ .Values.urls.console }}",
       "baseUrl": "{{ .Values.urls.console }}/",
-      "redirectUris": ["{{ .Values.urls.console }}/*"],
-      "webOrigins": ["{{ .Values.urls.console }}"],
+      "redirectUris": ["{{ .Values.urls.console }}/*"{{ range .Values.urls.consoleAliases }}, "{{ . }}/*"{{ end }}],
+      "webOrigins": ["{{ .Values.urls.console }}"{{ range .Values.urls.consoleAliases }}, "{{ . }}"{{ end }}],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "{{ .Values.urls.console }}/*",
+        "post.logout.redirect.uris": "{{ .Values.urls.console }}/*{{ range .Values.urls.consoleAliases }}##{{ . }}/*{{ end }}",
         "oauth2.device.authorization.grant.enabled": "false",
         "oidc.ciba.grant.enabled": "false",
         "backchannel.logout.session.required": "true"

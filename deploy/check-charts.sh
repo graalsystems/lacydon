@@ -796,6 +796,130 @@ elif rendues:
   echo "  gardes : deux sources (×2), aucune source, nom invalide (ConfigMap, Secret), keys absentes, clé .key, clé en double, clé invalide, keys avec certificates, clé privée en PEM, PEM invalide, chemin relatif → ${#ts_gardes[@]} refus nommés"
 fi
 
+# ── 15e couche : changement d'hôte applicatif, hôte canonique et ALIAS (ADR 0128, 2026-12-17) ──────────────
+# `api.ingress.tls.secretName` (certificat FOURNI de l'hôte canonique, sans cert-manager) et `api.ingress.aliases`
+# (l'ancien hôte sert les chemins des machines et renvoie un navigateur en 301). Aucun overlay ne les pose avant la
+# bascule : sans cette couche, leur premier rendu serait celui de la production. Profil vanilla passé en
+# VirtualServer, cert-manager armé, edge et relais d'images armés (routes `=/mqtt` et `/v2/`). Invariants : l'hôte
+# canonique sans bloc cert-manager ; l'alias avec cert-manager et le Secret de l'ancien hôte (pas de réémission) ;
+# les MÊMES routes que l'hôte canonique sauf `/`, qui renvoie en 301 vers l'hôte canonique avec `${request_uri}` ;
+# les URL de console admises par les realms = canonique puis alias ; le service de jeton du relais suit l'hôte.
+# Puis sans les réglages : aucun alias, cert-manager comme avant. Puis les gardes. Et le realm admin de
+# deploy/keycloak avec `urls.consoleAliases`.
+if [[ " ${CHARTS[*]} " == *" graal "* ]]; then
+  echo "══ graal : hôte canonique à certificat fourni et alias (api.ingress.tls.secretName, api.ingress.aliases)"
+  mapfile -t sets < <(graal_sets_for deploy/graal/values-vanilla.example.yaml)
+  alias_base=(--namespace graal -f deploy/graal/values-vanilla.example.yaml "${sets[@]}" --set ingress.kind=virtualserver
+              --set-string ingress.tls.secretName= --set ingress.tls.certManager.enabled=true
+              --set edge.enabled=true --set edge.registry.enabled=true --set-string edge.registry.upstream=harbor.example.invalid)
+  alias_on=(--set-string api.ingress.host=data.client.example --set-string api.ingress.tls.secretName=graal-data-public-tls
+            --set 'api.ingress.aliases={app.graal.example.com,ancien.graal.example.com}')
+  for variante in alias defaut; do
+    extra=(); [[ "${variante}" == "alias" ]] && extra=("${alias_on[@]}")
+    rendu_alias="$(helm template graal deploy/graal "${alias_base[@]}" "${extra[@]+"${extra[@]}"}" 2>&1)"
+    if [[ $? -ne 0 ]]; then
+      echo "${rendu_alias}" >&2; fail "graal/${variante} : helm template"; continue
+    fi
+    out="$(printf '%s\n' "${rendu_alias}" | kubeconform -strict -summary -kubernetes-version "${K8S_VERSION}" \
+            -schema-location default -schema-location "${SCHEMAS}" 2>&1)" \
+      || { printf '%s\n' "${out}" >&2; fail "graal/${variante} : kubeconform"; }
+    printf '  %-14s %s\n' "hote-${variante}" "$(tail -n 1 <<<"${out}")"
+    printf '%s\n' "${rendu_alias}" | python3 deploy/check-rendered.py --name "  graal/hote-${variante}" --registre "$(registre_for vanilla)" \
+      || fail "graal/hote-${variante} : règles d'admission"
+    printf '%s\n' "${rendu_alias}" | python3 -c '
+import sys, yaml
+variante = sys.argv[1]
+docs = [d for d in yaml.safe_load_all(sys.stdin) if d]
+vs = {d["spec"]["host"]: d for d in docs if d["kind"] == "VirtualServer" and d["metadata"]["labels"]["app"] == "graal-app"}
+cm = [d["data"] for d in docs if d["kind"] == "ConfigMap" and "GRAAL_KEYCLOAK_UI_REDIRECT_URIS" in (d.get("data") or {})][0]
+nginx = [d["data"]["nginx.conf"] for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "graal-edge-registry-config"][0]
+def routes(d):
+    return {r["path"]: r["action"] for r in d["spec"]["routes"]}
+if variante == "defaut":
+    if sorted(vs) != ["app.graal.example.com"]:
+        sys.exit(f"sans alias : VirtualServer applicatifs {sorted(vs)}, attendu le seul app.graal.example.com")
+    tls = vs["app.graal.example.com"]["spec"]["tls"]
+    if tls != {"secret": "graal-app-certificate-secret", "redirect": {"enable": True, "code": 301}, "cert-manager": {"issuer": "graal-issuer"}}:
+        sys.exit(f"sans réglage : le TLS de l hôte applicatif a changé : {tls}")
+    if cm["GRAAL_KEYCLOAK_UI_REDIRECT_URIS"] != "https://app.graal.example.com" or "graal_registry_host" in nginx:
+        sys.exit("sans alias : URL de console ou défi du relais changés")
+    sys.exit(0)
+if sorted(vs) != ["ancien.graal.example.com", "app.graal.example.com", "data.client.example"]:
+    sys.exit(f"VirtualServer applicatifs {sorted(vs)}")
+canon, alias, second = vs["data.client.example"]["spec"], vs["app.graal.example.com"]["spec"], vs["ancien.graal.example.com"]["spec"]
+tc, ta, t2 = canon["tls"], alias["tls"], second["tls"]
+if tc != {"secret": "graal-data-public-tls", "redirect": {"enable": True, "code": 301}}:
+    sys.exit(f"hôte canonique : {tc} — attendu le Secret fourni, SANS cert-manager")
+if ta != {"secret": "graal-app-certificate-secret", "redirect": {"enable": True, "code": 301}, "cert-manager": {"issuer": "graal-issuer"}}:
+    sys.exit(f"premier alias : {ta} — attendu le Secret de l ancien hôte, par cert-manager")
+if t2.get("secret") != "graal-app-alias-ancien-graal-example-com-certificate-secret" or "cert-manager" not in t2:
+    sys.exit(f"second alias : {t2}")
+rc, ra = routes(vs["data.client.example"]), routes(vs["app.graal.example.com"])
+if list(rc) != list(ra):
+    sys.exit(f"routes de l alias {list(ra)} ≠ routes de l hôte canonique {list(rc)}")
+for path in rc:
+    if path != "/" and rc[path] != ra[path]:
+        sys.exit(f"route {path} : alias {ra[path]} ≠ canonique {rc[path]}")
+for path in ("/api", "/mlflow", "=/push", "=/mqtt", "/v2/", "/iceberg", "/internal"):
+    if path not in ra:
+        sys.exit(f"l alias ne sert pas {path}")
+racine_c, racine_a = rc["/"], ra["/"]
+if racine_c != {"pass": "console"} or racine_a != {"redirect": {"url": "https://data.client.example${request_uri}", "code": 301}}:
+    sys.exit(f"route / : canonique {racine_c}, alias {racine_a}")
+if any(u["name"] == "console" for u in alias["upstreams"]):
+    sys.exit("l alias déclare encore l upstream de la console")
+if cm["GRAAL_KEYCLOAK_UI_REDIRECT_URIS"] != "https://data.client.example,https://app.graal.example.com,https://ancien.graal.example.com":
+    sys.exit("GRAAL_KEYCLOAK_UI_REDIRECT_URIS : " + cm["GRAAL_KEYCLOAK_UI_REDIRECT_URIS"])
+if cm["GRAAL_CONSOLE_URL"] != "https://data.client.example":
+    sys.exit("GRAAL_CONSOLE_URL : " + cm["GRAAL_CONSOLE_URL"])
+for ligne in ("default data.client.example;", "app.graal.example.com app.graal.example.com;", "realm=\"https://${graal_registry_host}/v2/_token\""):
+    if ligne not in nginx:
+        sys.exit("relais d images : il manque " + ligne)
+' "${variante}" || fail "graal/hote-${variante} : hôte canonique, alias, routes ou URL de console"
+  done
+  # Chaque garde : le rendu doit ÉCHOUER, et en le disant.
+  alias_gardes=(
+    "est deja servi|--set-string api.ingress.host=data.client.example --set api.ingress.aliases={data.client.example}"
+    "est deja servi|--set api.ingress.aliases={app.graal.example.com}"
+    "est deja servi|--set api.ingress.aliases={ancien.example.com,ancien.example.com}"
+    "n'est pas un nom d'hote|--set api.ingress.aliases={https://ancien.example.com}"
+    "ne sont rendus qu'en VirtualServer|--set ingress.kind=ingress --set api.ingress.aliases={ancien.example.com}"
+    "ne sont rendus qu'en VirtualServer|--set ingress.kind=ingress --set-string api.ingress.tls.secretName=fourni"
+  )
+  for g in "${alias_gardes[@]}"; do
+    motif="${g%%|*}"; read -r -a extra <<<"${g#*|}"
+    sortie="$(helm template graal deploy/graal "${alias_base[@]}" "${extra[@]}" 2>&1)" \
+      && { fail "graal/hote : la garde « ${motif} » laisse passer ${g#*|}"; continue; }
+    grep -qF -- "${motif}" <<<"${sortie}" \
+      || { printf '%s\n' "${sortie}" | tail -n 2 >&2; fail "graal/hote : refus sans le motif « ${motif} » (${g#*|})"; }
+  done
+  echo "  gardes : alias = hôte canonique, alias = hôte par défaut, alias en double, URL au lieu d'un hôte, profil Ingress (×2) → ${#alias_gardes[@]} refus nommés"
+fi
+if [[ " ${CHARTS[*]} " == *" keycloak "* ]]; then
+  echo "══ keycloak : URL de console supplémentaires du realm admin (urls.consoleAliases)"
+  for variante in alias defaut; do
+    extra=(--set-string urls.console=https://data.client.example)
+    [[ "${variante}" == "alias" ]] && extra+=(--set 'urls.consoleAliases={https://app.graal.example.com}')
+    rendu_kc="$(helm template x deploy/keycloak --namespace graal -f deploy/keycloak/values-vanilla.example.yaml "${extra[@]}" 2>&1)" \
+      || { echo "${rendu_kc}" >&2; fail "keycloak/console-${variante} : helm template"; continue; }
+    printf '%s\n' "${rendu_kc}" | python3 deploy/check-realm-export.py "keycloak/console-${variante}" \
+      || fail "keycloak/console-${variante} : le realm admin rendu viole une règle de Keycloak"
+    printf '%s\n' "${rendu_kc}" | python3 -c '
+import json, sys, yaml
+variante = sys.argv[1]
+realm = [json.loads(v) for d in yaml.safe_load_all(sys.stdin) if d and d.get("kind") == "ConfigMap"
+         for k, v in (d.get("data") or {}).items() if k.startswith("realm-export")][0]
+ui = [c for c in realm["clients"] if c["clientId"] == "graal-ui"][0]
+urls = ["https://data.client.example"] + (["https://app.graal.example.com"] if variante == "alias" else [])
+attendu = ([u + "/*" for u in urls], urls, "##".join(u + "/*" for u in urls), "https://data.client.example", "https://data.client.example/")
+vu = (ui["redirectUris"], ui["webOrigins"], ui["attributes"]["post.logout.redirect.uris"], ui["rootUrl"], ui["baseUrl"])
+if vu != attendu:
+    sys.exit(f"graal-ui : {vu}, attendu {attendu}")
+' "${variante}" && echo "  console-${variante} : graal-ui admet $([[ ${variante} == alias ]] && echo 'l hôte canonique et l alias' || echo 'l hôte canonique seul')" \
+      || fail "keycloak/console-${variante} : redirections, origines ou déconnexion de graal-ui"
+  done
+fi
+
 echo "══ keycloak : realm admin rendu, règles de Keycloak (deploy/check-realm-export.py)"
 python3 deploy/check-realm-export.py --autotest \
   || fail "check-realm-export.py : son contrôle négatif échoue (le vérificateur ne voit plus les défauts)"
