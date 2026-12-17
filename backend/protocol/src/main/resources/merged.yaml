@@ -47881,6 +47881,12 @@ components:
             validate_signature, sync_mode. LDAP / Active Directory: connection_url, users_dn,
             username_attribute, rdn_attribute, uuid_attribute, user_object_classes, search_scope
             (one, subtree), custom_user_filter, start_tls, sync_period_seconds, connection_timeout_ms.
+            OIDC, SAML and social providers also accept auto_redirect (true or false, absent = false,
+            ADR 0128): the tenant realm's sign-in sends the browser straight to this provider, without its
+            username/password form — an explicit kc_idp_hint still wins (kc_idp_hint=admin keeps the
+            platform administrator's sign-in), an empty kc_idp_hint shows the form. At most one provider
+            of a tenant (400 IDENTITY_PROVIDER_INVALID naming the other one); set on create or by PATCH
+            (add /metadata/auto_redirect), cleared by PATCH to false or by deleting the provider.
           additionalProperties:
             type: object
     Application:

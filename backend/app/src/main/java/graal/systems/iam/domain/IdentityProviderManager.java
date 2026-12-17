@@ -85,12 +85,18 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
                     if (problem.isPresent()) {
                         return Mono.error(StandardErrorCodes.IDENTITY_PROVIDER_INVALID.wrapAsException(problem.get()));
                     }
-                    return this.remoteIdentityProviderRegistryAdapter.createIdentityProvider(tenant, identityProvider)
-                            .flatMap(remote -> this.localIdentityProviderRepositoryAdapter.createIdentityProvider(tenant, remote)
+                    // ADR 0128 : renvoi d'office vers ce fournisseur — un seul par locataire, posé avant l'écriture en base
+                    // et défait avec le fournisseur si elle échoue.
+                    boolean redirect = graal.systems.iam.IdentityProviderTypes.autoRedirect(identityProvider);
+                    return (redirect ? noOtherRedirect(tenant, identityProvider.getId()) : Mono.<Void>empty())
+                            .then(Mono.defer(() -> this.remoteIdentityProviderRegistryAdapter.createIdentityProvider(tenant, identityProvider)))
+                            .flatMap(remote -> (redirect ? this.remoteIdentityProviderRegistryAdapter.redirectByDefault(tenant, remote.getId()) : Mono.<Void>empty())
+                                    .then(Mono.defer(() -> this.localIdentityProviderRepositoryAdapter.createIdentityProvider(tenant, remote)))
                                     // La compensation n'était pas SOUSCRITE (onErrorContinue + Mono jeté) : un échec de
                                     // l'écriture en base laissait le fournisseur orphelin dans Keycloak (2026-10-05).
                                     // onErrorResume la souscrit, puis rend l'erreur d'origine.
-                                    .onErrorResume(error -> this.remoteIdentityProviderRegistryAdapter.deleteIdentityProvider(tenant, identityProvider)
+                                    .onErrorResume(error -> (redirect ? clearRedirect(tenant, identityProvider.getId()) : Mono.<Void>empty())
+                                            .then(this.remoteIdentityProviderRegistryAdapter.deleteIdentityProvider(tenant, identityProvider))
                                             .onErrorResume(cleanup -> {
                                                 log.error("Le fournisseur d'identité {} n'a pas pu être retiré de Keycloak : il y reste orphelin ({})",
                                                         identityProvider.getId(), cleanup.getClass().getSimpleName());
@@ -98,6 +104,28 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
                                             })
                                             .then(Mono.error(error))));
                 }));
+    }
+
+    /**
+     * ADR 0128 : un seul fournisseur du locataire renvoie d'office. 400 nommé quand un autre que {@code id} le fait
+     * déjà — l'administrateur le coupe d'abord (geste explicite : on ne détourne pas en silence la connexion de tous).
+     */
+    private Mono<Void> noOtherRedirect(Tenant tenant, String id) {
+        return this.localIdentityProviderRepositoryAdapter.findIdentityProviders(tenant)
+                .filter(other -> !java.util.Objects.equals(other.getId(), id) && graal.systems.iam.IdentityProviderTypes.autoRedirect(other))
+                .next()
+                .flatMap(other -> Mono.<Void>error(StandardErrorCodes.IDENTITY_PROVIDER_INVALID.wrapAsException("identity provider "
+                        + other.getName() + " (" + other.getId() + ") already redirects automatically: set its metadata."
+                        + graal.systems.iam.IdentityProviderTypes.AUTO_REDIRECT + " to false first")));
+    }
+
+    /** Retire le renvoi d'office, au mieux : un renvoi vers un fournisseur disparu rend de toute façon le formulaire du realm. */
+    private Mono<Void> clearRedirect(Tenant tenant, String id) {
+        return this.remoteIdentityProviderRegistryAdapter.redirectByDefault(tenant, null)
+                .onErrorResume(e -> {
+                    log.warn("Renvoi d'office vers le fournisseur d'identité {} non retiré du realm ({})", id, e.getClass().getSimpleName());
+                    return Mono.empty();
+                });
     }
 
     @Override
@@ -117,8 +145,11 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
         boolean remoteChanged = !java.util.Objects.equals(oldIdentityProvider.getName(), newIdentityProvider.getName())
                 || !java.util.Objects.equals(oldIdentityProvider.getClientId(), newIdentityProvider.getClientId())
                 || !java.util.Objects.equals(oldIdentityProvider.getClientSecret(), newIdentityProvider.getClientSecret())
-                // F8.8 : la configuration propre (URL, DN, certificat…) vit aussi chez Keycloak.
-                || !java.util.Objects.equals(metadataOf(oldIdentityProvider), metadataOf(newIdentityProvider));
+                // F8.8 : la configuration propre (URL, DN, certificat…) vit aussi chez Keycloak — sauf le renvoi d'office,
+                // qui est un réglage du FLUX du realm (ADR 0128), reporté à part.
+                || !java.util.Objects.equals(withoutRedirect(oldIdentityProvider), withoutRedirect(newIdentityProvider));
+        boolean redirectBefore = graal.systems.iam.IdentityProviderTypes.autoRedirect(oldIdentityProvider);
+        boolean redirectAfter = graal.systems.iam.IdentityProviderTypes.autoRedirect(newIdentityProvider);
         if (!java.util.Objects.equals(metadataOf(oldIdentityProvider), metadataOf(newIdentityProvider))) {
             // Un PATCH de la configuration ne laisse pas un fournisseur incomplet ou une clé inconnue : même
             // contrôle qu'à la création (un renommage d'un fournisseur d'avant F8.8 n'y est pas soumis).
@@ -132,8 +163,14 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
         Mono<Void> remote = remoteChanged
                 ? this.remoteIdentityProviderRegistryAdapter.updateIdentityProvider(tenant, newIdentityProvider)
                 : Mono.empty();
+        // ADR 0128 : le renvoi d'office, posé ou retiré dans le realm AVANT l'écriture en base (un échec n'écrit rien).
+        Mono<Void> redirect = redirectBefore == redirectAfter ? Mono.empty()
+                : redirectAfter
+                ? noOtherRedirect(tenant, oldIdentityProvider.getId())
+                        .then(Mono.defer(() -> this.remoteIdentityProviderRegistryAdapter.redirectByDefault(tenant, oldIdentityProvider.getId())))
+                : Mono.defer(() -> this.remoteIdentityProviderRegistryAdapter.redirectByDefault(tenant, null));
         return this.rbacService.doIfPermission(tenant, CommonActions.IDENTITY_PROVIDER, oldIdentityProvider.getId(), CommonActions.IDENTITY_PROVIDER_EDIT,
-                remote.then(Mono.defer(() -> this.localIdentityProviderRepositoryAdapter.updateIdentityProvider(tenant, newIdentityProvider)))
+                remote.then(redirect).then(Mono.defer(() -> this.localIdentityProviderRepositoryAdapter.updateIdentityProvider(tenant, newIdentityProvider)))
         );
     }
 
@@ -141,12 +178,20 @@ public class IdentityProviderManager implements IdentityProviderManagerInputPort
         return provider.getMetadata() == null || provider.getMetadata().any() == null ? java.util.Map.of() : provider.getMetadata().any();
     }
 
+    private static java.util.Map<String, Object> withoutRedirect(IdentityProvider provider) {
+        java.util.Map<String, Object> metadata = new java.util.HashMap<>(metadataOf(provider));
+        metadata.remove(graal.systems.iam.IdentityProviderTypes.AUTO_REDIRECT);
+        return metadata;
+    }
+
     @Override
     public Mono<IdentityProvider> deleteIdentityProviderById(Tenant tenant, String id) {
         // TODO Transaction
         return this.rbacService.doIfPermission(tenant, CommonActions.IDENTITY_PROVIDER, id, CommonActions.IDENTITY_PROVIDER_EDIT,
                 this.localIdentityProviderRepositoryAdapter.findIdentityProviderById(tenant, id)
-                        .flatMap(IdentityProvider -> this.remoteIdentityProviderRegistryAdapter.deleteIdentityProvider(tenant, IdentityProvider)
+                        .flatMap(IdentityProvider -> (graal.systems.iam.IdentityProviderTypes.autoRedirect(IdentityProvider)
+                                ? clearRedirect(tenant, id) : Mono.<Void>empty())
+                                .then(this.remoteIdentityProviderRegistryAdapter.deleteIdentityProvider(tenant, IdentityProvider))
                                 .then(this.localIdentityProviderRepositoryAdapter.deleteIdentityProviderById(tenant, id))
                                 .thenReturn(IdentityProvider)));
     }
