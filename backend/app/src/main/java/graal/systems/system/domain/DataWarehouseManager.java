@@ -1331,6 +1331,8 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
             }
             afterPg.setStandby(beforePg.getStandby());
         }
+        // La version est celle que le serveur constate (création, bascule d'une montée) : jamais lue d'un corps de PATCH.
+        newDataWarehouse.setVersion(oldDataWarehouse.getVersion());
         if (isManagedDatabase(oldDataWarehouse)) {
             // L'hôte d'une base gérée est celui que la politique JDBC admet : il ne change jamais après la création.
             String changed = managedDatabaseChange(oldDataWarehouse, newDataWarehouse);
