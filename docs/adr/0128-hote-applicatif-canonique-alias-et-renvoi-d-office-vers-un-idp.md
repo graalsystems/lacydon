@@ -71,6 +71,6 @@ d'identité, pas en faire le passage obligé.
 - Avec le renvoi d'office, un compte LOCAL du realm (mot de passe) n'a plus de formulaire, sauf par un
   `kc_idp_hint` vide. Un compte local qui porte déjà l'adresse d'un utilisateur du SSO voit, à sa première
   connexion par le SSO, l'étape « lier le compte » de Keycloak (adresse non tenue pour vérifiée : `trustEmail`
-  faux).
+  faux). Pour un fournisseur DÉCLARÉ par l'exploitant et marqué de confiance, l'ADR 0129 relie ce compte d'office.
 - Ce qui n'est pas fait : un interrupteur dans la console (écran des fournisseurs d'identité) ; le profil Ingress
   standard n'a pas d'alias.

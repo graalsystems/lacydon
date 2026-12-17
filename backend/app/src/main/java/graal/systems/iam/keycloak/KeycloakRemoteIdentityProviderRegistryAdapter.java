@@ -30,7 +30,10 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import jakarta.ws.rs.core.Response;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 
 @Slf4j
@@ -173,6 +176,18 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
     }
 
     /**
+     * ADR 0129 : la liaison automatique par adresse des fournisseurs DÉCLARÉS PAR L'EXPLOITANT —
+     * {@link KeycloakTrustedBrokerLogin}. Jamais appelé depuis l'API publique.
+     */
+    @Override
+    public Mono<List<String>> convergeEmailLinking(Tenant tenant, Set<String> linked, boolean revokeOthers) {
+        return Mono
+                .fromCallable(() -> KeycloakTrustedBrokerLogin.converge(this.keycloakAdminClient.realms().realm(tenant.getRealm()),
+                        linked, revokeOthers))
+                .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    /**
      * Le fournisseur tel que Keycloak le connaît (alias = id) reçoit le nom affiché, l'identifiant et le secret
      * client (2026-10-05) et, depuis le 2026-10-10 (F8.8), sa configuration propre ({@code metadata}) :
      * tout est recalculé sur la configuration EN PLACE, les clés données l'emportent. LDAP : le composant
@@ -196,8 +211,11 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
                         }
                         IdentityProviderResource resource = realm.identityProviders().get(identityProvider.getId());
                         IdentityProviderRepresentation current = resource.toRepresentation();
-                        IdentityProviderRepresentation wanted = KeycloakFederation.identityProvider(identityProvider,
-                                current.getConfig() == null ? Map.of() : current.getConfig());
+                        // ADR 0129 : le document de découverte (ou le descripteur SAML) est RELU — une URL changée
+                        // reportait la base, pas les points d'accès importés à la création.
+                        Map<String, String> base = new HashMap<>(current.getConfig() == null ? Map.of() : current.getConfig());
+                        base.putAll(imported(realm, identityProvider));
+                        IdentityProviderRepresentation wanted = KeycloakFederation.identityProvider(identityProvider, base);
                         if (identityProvider.getClientId() == null && current.getConfig() != null) {
                             wanted.getConfig().remove("clientId");
                             Optional.ofNullable(current.getConfig().get("clientId")).ifPresent(v -> wanted.getConfig().put("clientId", v));

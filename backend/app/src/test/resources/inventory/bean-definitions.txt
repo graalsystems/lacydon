@@ -178,6 +178,7 @@ DataWarehouseManager
 DataWarehouseQuotaGuard
 DatabaseClient <- R2dbcConfiguration#databaseClient
 DatabaseInitializationDependencyConfigurer.DependsOnDatabaseInitializationPostProcessor
+DeclaredIdentityProviders
 DedicatedHiveCatalogs
 DedicatedIcebergCatalogs <- IcebergRestConfig#dedicatedIcebergCatalogs
 DefaultErrorAttributes <- ErrorWebFluxAutoConfiguration#errorAttributes

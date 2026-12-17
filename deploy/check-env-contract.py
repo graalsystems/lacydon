@@ -118,6 +118,9 @@ LU_SANS_EMISSION_ATTENDUE = {
     "GRAAL_LIQUIBASE_SKIP_WHEN_UNCHANGED":
         "Saut de Liquibase quand la base a déjà joué ces changelogs (ADR 0103) : vrai par défaut dans "
         "application.yml ; ne se pose à faux que le temps d'un démarrage, à la main (backend/ENV.md §2.2).",
+    "GRAAL_IAM_DECLARED_IDENTITY_PROVIDERS":
+        "Fournisseurs d'identité déclarés (ADR 0129) : émise seulement quand api.declaredIdentityProviders n'est pas "
+        "vide ; sinon vide d'application.yml (rien n'est fait).",
     "GRAAL_LOG_LEVEL":
         "Niveau racine des journaux : émis seulement quand api.logging.level est posé ; vide = INFO d'application.yml.",
     "GRAAL_YARN_TOKEN_LIFETIME_SECONDS":
