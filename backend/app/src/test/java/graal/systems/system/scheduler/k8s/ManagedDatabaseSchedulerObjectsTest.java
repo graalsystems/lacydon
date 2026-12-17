@@ -850,6 +850,9 @@ class ManagedDatabaseSchedulerObjectsTest {
         assertThat(pod.getServiceAccountName()).isNull();
         assertThat(pod.getSecurityContext().getRunAsNonRoot()).isTrue();
         assertThat(pod.getSecurityContext().getSeccompProfile().getType()).isEqualTo("RuntimeDefault");
+        // Sans OnRootMismatch le kubelet ouvre tout le volume au groupe et PostgreSQL refuse son répertoire (mesuré sur un cluster).
+        assertThat(pod.getSecurityContext().getFsGroup()).isEqualTo(999L);
+        assertThat(pod.getSecurityContext().getFsGroupChangePolicy()).isEqualTo("OnRootMismatch");
         assertThat(pod.getVolumes()).extracting(v -> v.getName()).containsExactly("data", "sock", "tmp");
         assertThat(pod.getVolumes().get(0).getPersistentVolumeClaim().getClaimName()).isEqualTo("data-" + name + "-0");
         assertThat(pod.getVolumes()).allSatisfy(v -> assertThat(v.getSecret()).isNull());

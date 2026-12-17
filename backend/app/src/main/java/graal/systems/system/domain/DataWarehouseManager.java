@@ -914,15 +914,17 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
         return switch (phase) {
             case "switched", "upgrading" -> inTransaction(this.dataWarehouseRepositoryAdapter.updateDataWarehouse(tenant, dataWarehouse)).then();
             case "failed" -> Mono.empty();
-            default -> {
-                followUpgrade(tenant, dataWarehouse);
-                yield Mono.empty();
-            }
+            // Le suivi tourne hors de la requête : il reprend le contexte Reactor de l'appelant (identité, droits), faute de quoi
+            // chacune de ses lectures (l'infrastructure de l'entrepôt) rendait « introuvable » et la copie n'était jamais basculée.
+            default -> Mono.deferContextual(ctx -> {
+                followUpgrade(tenant, dataWarehouse, ctx);
+                return Mono.<Void>empty();
+            });
         };
     }
 
     /** Suit une copie jusqu'à la bascule (ou l'échec) : un pas toutes les {@code poll-seconds}, la ligne mise à jour à la fin. */
-    private void followUpgrade(Tenant tenant, DataWarehouse dataWarehouse) {
+    private void followUpgrade(Tenant tenant, DataWarehouse dataWarehouse, reactor.util.context.ContextView context) {
         if (!this.upgradesFollowed.add(dataWarehouse.getId())) {
             return;
         }
@@ -934,6 +936,7 @@ public class DataWarehouseManager implements DataWarehouseManagerInputPort {
                         .filter(UpgradePending.class::isInstance))
                 .flatMap(phase -> afterUpgradeStep(tenant, dataWarehouse, phase).thenReturn(phase))
                 .doFinally(signal -> this.upgradesFollowed.remove(dataWarehouse.getId()))
+                .contextWrite(context)
                 .subscribe(phase -> log.info("Entrepôt {} : suivi de la montée terminé ({})", dataWarehouse.getId(), phase),
                         e -> log.warn("Entrepôt {} : suivi de la montée interrompu ({}); un nouvel appel de upgrade le reprend",
                                 dataWarehouse.getId(), e.toString()));
