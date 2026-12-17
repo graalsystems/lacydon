@@ -152,6 +152,9 @@ final class ManagedPostgresUpgrade {
                 .withEnableServiceLinks(false)
                 .withTerminationGracePeriodSeconds(120L)
                 .withNewSecurityContext().withRunAsNonRoot(true).withRunAsUser(999L).withRunAsGroup(999L).withFsGroup(999L)
+                // Comme le StatefulSet : sans OnRootMismatch, le kubelet rend TOUT le volume lisible et inscriptible par le
+                // groupe, et PostgreSQL refuse alors de démarrer sur son répertoire (« invalid permissions », 0700 attendu).
+                .withFsGroupChangePolicy("OnRootMismatch")
                 .withNewSeccompProfile().withType("RuntimeDefault").endSeccompProfile().endSecurityContext()
                 .addNewVolume().withName("data").withNewPersistentVolumeClaim().withClaimName(claimName(statefulSetName)).endPersistentVolumeClaim().endVolume()
                 .addNewVolume().withName("sock").withNewEmptyDir().withSizeLimit(new Quantity("64Mi")).endEmptyDir().endVolume()
