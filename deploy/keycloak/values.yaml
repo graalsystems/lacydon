@@ -66,6 +66,12 @@ ingress:
 urls:
   console: https://app.dev.graal.systems
   identity: https://identity.dev.graal.systems
+  # URL SUPPLÉMENTAIRES de la console (schéma + hôte, sans chemin) admises par `graal-ui` du realm `admin` :
+  # redirections, origines web et retours de déconnexion — rootUrl et baseUrl restent `console`. À tenir
+  # égale aux alias de l'hôte applicatif de deploy/graal (`api.ingress.aliases`, ADR 0128), qui posent les
+  # mêmes URL sur les realms des locataires. Vide = le realm d'avant.
+  consoleAliases: []
+  #  - https://app.graal.systems
 
 realm:
   # Utilisateur `platform-admin` du realm plateforme. Son mot de passe est le

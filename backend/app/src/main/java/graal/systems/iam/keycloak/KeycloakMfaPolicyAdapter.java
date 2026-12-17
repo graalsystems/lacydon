@@ -58,6 +58,9 @@ import java.util.Set;
  * conditionnel) — graal ne supprime jamais une credential. La politique se RELIT dans le realm :
  * aucune copie en base.</p>
  *
+ * <p>Le renvoi d'office vers un fournisseur d'identite ({@link KeycloakDefaultIdentityProvider}, ADR 0128) est
+ * recopie du flux {@code browser} dans celui de graal a chaque recreation.</p>
+ *
  * <p>Limite assumee : le flux « direct grant » (grant {@code password}) n'est pas modifie — il est
  * coupe en production ({@code directAccessGrantsEnabled} faux sur les clients des locataires) ; les
  * comptes de service ({@code client_credentials}) ne passent par aucun flux de navigateur.</p>
@@ -177,6 +180,11 @@ public class KeycloakMfaPolicyAdapter implements RemoteMfaPolicyAdapter {
                 }
             }
         }
+
+        // 3 bis. ADR 0128 : le renvoi d'office vers un fournisseur d'identite, porte par le flux `browser` de
+        // Keycloak, suit dans le flux de graal (recree a chaque changement de politique).
+        KeycloakDefaultIdentityProvider.configured(flows, DEFAULT_BROWSER)
+                .ifPresent(provider -> KeycloakDefaultIdentityProvider.set(flows, FLOW, provider));
 
         // 4. Les comptes soumis (ADMINS), puis le flux lie.
         syncRole(realm, administrators == null ? List.of() : administrators, admins);

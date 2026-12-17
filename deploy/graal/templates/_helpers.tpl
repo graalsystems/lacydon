@@ -576,16 +576,18 @@ annotations:
 {{/*
 Bloc `tls` d'un VirtualServer. Sans TLS : aucun bloc (HTTP seul). Sans
 cert-manager : le Secret doit exister (fourni), le contrôleur le lit tel quel.
+`secret` (facultatif) : un Secret FOURNI pour ce seul hôte (`api.ingress.tls.secretName`) — jamais de
+bloc cert-manager alors, quel que soit `ingress.tls.certManager.enabled`.
   {{- include "graal.vsTls" (dict "ctx" . "component" "app") | nindent 2 }}
 */}}
 {{- define "graal.vsTls" -}}
 {{- if .ctx.Values.ingress.tls.enabled }}
 tls:
-  secret: {{ include "graal.tlsSecret" (dict "ctx" .ctx "component" .component) }}
+  secret: {{ .secret | default (include "graal.tlsSecret" (dict "ctx" .ctx "component" .component)) }}
   redirect:
     enable: true
     code: 301
-  {{- if .ctx.Values.ingress.tls.certManager.enabled }}
+  {{- if and .ctx.Values.ingress.tls.certManager.enabled (not .secret) }}
   cert-manager:
     issuer: {{ .ctx.Values.tlsIssuer }}
   {{- end }}

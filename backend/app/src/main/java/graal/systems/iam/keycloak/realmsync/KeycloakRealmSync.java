@@ -56,17 +56,21 @@ public class KeycloakRealmSync implements SmartLifecycle {
     private final String serverUrl;
     private final String uiClientId;
     private final List<String> extraRedirectUris;
+    private final List<String> consoleUrls;
     private final ObjectMapper mapper = JsonMapper.builder().build();
     private volatile Disposable loop;
 
     public KeycloakRealmSync(ObjectProvider<Keycloak> keycloak, ObjectProvider<LeaderElection> leadership,
                              String file, Duration interval, String serverUrl) {
-        this(keycloak, leadership, file, interval, serverUrl, "", "");
+        this(keycloak, leadership, file, interval, serverUrl, "", "", "");
     }
 
     /**
      * {@code extraRedirectUris} (CSV d'URI exactes) : ajoutées au client {@code uiClientId} de TOUS les
      * realms (cf. {@link UiClientRedirects}). Vide : rien n'est fait de plus.
+     * {@code consoleUrls} (CSV, {@code keycloak.ui-redirect-uris} : l'hôte applicatif puis ses alias, ADR 0128) :
+     * redirection, origine web et retour de déconnexion ajoutés au même client de TOUS les realms
+     * (cf. {@link UiClientConsoleUrls}) — c'est ce qui fait suivre un changement d'hôte aux realms existants.
      */
     @Autowired
     public KeycloakRealmSync(ObjectProvider<Keycloak> keycloak, ObjectProvider<LeaderElection> leadership,
@@ -74,7 +78,8 @@ public class KeycloakRealmSync implements SmartLifecycle {
                              @Value("${keycloak.realm-sync.interval:PT2M}") Duration interval,
                              @Value("${keycloak.backchannel-endpoint:}") String serverUrl,
                              @Value("${keycloak.ui-client-id:}") String uiClientId,
-                             @Value("${keycloak.ui-extra-redirect-uris:}") String extraRedirectUris) {
+                             @Value("${keycloak.ui-extra-redirect-uris:}") String extraRedirectUris,
+                             @Value("${keycloak.ui-redirect-uris:}") String consoleUrls) {
         this.keycloak = keycloak;
         this.leadership = leadership.getIfAvailable(() -> LeaderElection.ALWAYS);
         this.file = file;
@@ -83,6 +88,7 @@ public class KeycloakRealmSync implements SmartLifecycle {
         this.uiClientId = StringUtils.defaultIfBlank(uiClientId, "graal-ui").trim();
         this.extraRedirectUris = java.util.Arrays.stream(extraRedirectUris == null ? new String[0] : extraRedirectUris.split(","))
                 .map(String::trim).filter(u -> !u.isEmpty()).distinct().toList();
+        this.consoleUrls = UiClientConsoleUrls.parse(consoleUrls);
     }
 
     boolean enabled() {
@@ -102,9 +108,10 @@ public class KeycloakRealmSync implements SmartLifecycle {
             log.warn("realm : export {} absent (ConfigMap graal-keycloak-realm-import non monté ?) — rien rapproché", this.file);
         }
         if (export != null) {
-            changes.addAll(RealmReconciler.reconcile(export, admin, this.uiClientId, this.extraRedirectUris));
+            changes.addAll(RealmReconciler.reconcile(export, admin, this.uiClientId, this.extraRedirectUris, this.consoleUrls));
         }
         changes.addAll(UiClientRedirects.extend(admin, this.uiClientId, this.extraRedirectUris));
+        changes.addAll(UiClientConsoleUrls.converge(admin, this.uiClientId, this.consoleUrls));
         if (export == null) {
             changes.forEach(c -> log.info("realm rapproché : {}", c));
             return changes;
@@ -128,7 +135,8 @@ public class KeycloakRealmSync implements SmartLifecycle {
             log.info("realm : réconciliation depuis l'export coupée (keycloak.realm-sync.file vide)");
             return;
         }
-        log.info("realm : réconciliation depuis {} toutes les {} (leader seulement)", this.file, this.interval);
+        log.info("realm : réconciliation depuis {} toutes les {} (leader seulement) ; URL de console admises par {} dans chaque realm : {}",
+                this.file, this.interval, this.uiClientId, this.consoleUrls);
         this.loop = Flux.interval(Duration.ofSeconds(20), this.interval, Schedulers.boundedElastic())
                 .onBackpressureDrop()
                 .concatMap(t -> Blocking.call(() -> syncOnce(admin()))

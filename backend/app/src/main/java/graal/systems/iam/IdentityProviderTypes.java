@@ -62,10 +62,17 @@ public final class IdentityProviderTypes {
 
     /** Les cles de {@code metadata} reconnues, par famille : toute autre est refusee (faute de frappe). */
     public static final Set<String> OIDC_KEYS = Set.of("discovery_url", "authorization_url", "token_url", "issuer",
-            "jwks_url", "userinfo_url", "logout_url", "default_scope", "sync_mode");
+            "jwks_url", "userinfo_url", "logout_url", "default_scope", "sync_mode", "auto_redirect");
     public static final Set<String> SAML_KEYS = Set.of("metadata_url", "sso_url", "slo_url", "entity_id",
             "signing_certificate", "name_id_format", "principal_type", "principal_attribute", "want_assertions_signed",
-            "validate_signature", "sync_mode");
+            "validate_signature", "sync_mode", "auto_redirect");
+
+    /**
+     * ADR 0128 : {@code metadata.auto_redirect} ({@code true}/{@code false}) — la connexion au realm du locataire
+     * renvoie D'OFFICE vers ce fournisseur (courtage OIDC, SAML ou social ; jamais une fédération LDAP, qui n'a pas
+     * de page de connexion). Un seul par locataire. Absent : faux.
+     */
+    public static final String AUTO_REDIRECT = "auto_redirect";
     public static final Set<String> LDAP_KEYS = Set.of("connection_url", "users_dn", "username_attribute",
             "rdn_attribute", "uuid_attribute", "user_object_classes", "search_scope", "custom_user_filter",
             "start_tls", "sync_period_seconds", "connection_timeout_ms");
@@ -75,6 +82,11 @@ public final class IdentityProviderTypes {
 
     public static boolean isFederation(String type) {
         return LDAP.equals(type) || ACTIVE_DIRECTORY.equals(type);
+    }
+
+    /** {@code metadata.auto_redirect} vaut-il vrai ({@code true} ou {@code "true"}) ? */
+    public static boolean autoRedirect(IdentityProvider provider) {
+        return config(provider, AUTO_REDIRECT).map(v -> "true".equalsIgnoreCase(v)).orElse(false);
     }
 
     public static boolean isOidc(String type) {
@@ -106,6 +118,10 @@ public final class IdentityProviderTypes {
         }
         if (!ALL.contains(type)) {
             return Optional.of("unsupported type " + type + " (one of " + String.join(", ", ALL.stream().sorted().toList()) + ")");
+        }
+        Optional<String> redirect = config(provider, AUTO_REDIRECT);
+        if (redirect.isPresent() && !Set.of("true", "false").contains(redirect.get().toLowerCase(Locale.ROOT))) {
+            return Optional.of("metadata." + AUTO_REDIRECT + " must be true or false");
         }
         if (SOCIAL.contains(type)) {
             if (blank(provider.getClientId()) || blank(provider.getClientSecret())) {

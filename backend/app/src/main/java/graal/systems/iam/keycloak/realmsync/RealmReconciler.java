@@ -70,6 +70,18 @@ public final class RealmReconciler {
      */
     public static List<String> reconcile(JsonNode export, RealmAdmin admin, String uiClientId,
                                          List<String> extraRedirectUris) {
+        return reconcile(export, admin, uiClientId, extraRedirectUris, List.of());
+    }
+
+    /**
+     * Comme {@link #reconcile(JsonNode, RealmAdmin, String, List)}, et le client {@code uiClientId} veut EN
+     * PLUS les URL de la console de graal-api ({@code keycloak.ui-redirect-uris}, ADR 0128) — redirection
+     * {@code <console>/*}, origine web, retour de déconnexion quand l'export en tient une liste —, celles que
+     * {@link UiClientConsoleUrls} pose sur tous les realms : un export qui ne nommerait pas encore le nouvel hôte
+     * (chart Keycloak synchronisé après celui de graal) ne le retire plus toutes les deux minutes.
+     */
+    public static List<String> reconcile(JsonNode export, RealmAdmin admin, String uiClientId,
+                                         List<String> extraRedirectUris, List<String> consoleUrls) {
         String realm = export.path("realm").asString("");
         if (realm.isBlank()) {
             throw new IllegalArgumentException("export de realm sans champ `realm`");
@@ -77,7 +89,7 @@ public final class RealmReconciler {
         List<String> changes = new ArrayList<>();
         realmSettings(realm, export, admin, changes);
         roles(realm, export, admin, changes);
-        clients(realm, export, admin, changes, uiClientId, extraRedirectUris);
+        clients(realm, export, admin, changes, uiClientId, extraRedirectUris, consoleUrls);
         return changes;
     }
 
@@ -112,7 +124,7 @@ public final class RealmReconciler {
     }
 
     private static void clients(String realm, JsonNode export, RealmAdmin admin, List<String> changes,
-                                String uiClientId, List<String> extraRedirectUris) {
+                                String uiClientId, List<String> extraRedirectUris, List<String> consoleUrls) {
         for (JsonNode client : export.path("clients")) {
             String clientId = client.path("clientId").asString("");
             if (clientId.isBlank()) {
@@ -135,6 +147,9 @@ public final class RealmReconciler {
             if (clientId.equals(uiClientId) && !extraRedirectUris.isEmpty() && client.path("redirectUris").isArray()) {
                 client = withRedirectUris(client, extraRedirectUris);
             }
+            if (clientId.equals(uiClientId) && !consoleUrls.isEmpty()) {
+                client = withConsoleUrls(client, consoleUrls);
+            }
             List<String> changed = copy(client, live, CLIENT_FIELDS, "client " + clientId);
             changed.addAll(attributes(client, live, "client " + clientId));
             if (!changed.isEmpty()) {
@@ -151,6 +166,45 @@ public final class RealmReconciler {
         var array = wanted.putArray("redirectUris");
         union.forEach(array::add);
         return wanted;
+    }
+
+    /**
+     * L'export du client de la console, augmenté des URL de console de graal-api : redirections et origines
+     * (seulement si l'export les nomme, et jamais à côté d'un joker {@code *}), retours de déconnexion
+     * (seulement si l'export en tient une liste explicite, ni vide ni {@code +}).
+     */
+    private static JsonNode withConsoleUrls(JsonNode client, List<String> consoleUrls) {
+        ObjectNode wanted = (ObjectNode) client.deepCopy();
+        if (client.path("redirectUris").isArray() && !toSet(client.path("redirectUris")).contains("*")) {
+            Set<String> union = new java.util.LinkedHashSet<>(ordered(client.path("redirectUris")));
+            consoleUrls.forEach(u -> union.add(u + "/*"));
+            var array = wanted.putArray("redirectUris");
+            union.forEach(array::add);
+        }
+        if (client.path("webOrigins").isArray() && !toSet(client.path("webOrigins")).contains("*")) {
+            Set<String> union = new java.util.LinkedHashSet<>(ordered(client.path("webOrigins")));
+            consoleUrls.forEach(u -> UiClientConsoleUrls.origin(u).ifPresent(union::add));
+            var array = wanted.putArray("webOrigins");
+            union.forEach(array::add);
+        }
+        JsonNode logout = client.path("attributes").path(UiClientConsoleUrls.POST_LOGOUT);
+        if (logout.isString() && !logout.asString().isBlank() && !logout.asString().trim().startsWith("+") && !placeholder(logout)) {
+            Set<String> union = new java.util.LinkedHashSet<>();
+            for (String uri : logout.asString().split("##")) {
+                if (!uri.isBlank()) {
+                    union.add(uri.trim());
+                }
+            }
+            consoleUrls.forEach(u -> union.add(u + "/*"));
+            ((ObjectNode) wanted.get("attributes")).put(UiClientConsoleUrls.POST_LOGOUT, String.join("##", union));
+        }
+        return wanted;
+    }
+
+    private static List<String> ordered(JsonNode array) {
+        List<String> list = new ArrayList<>();
+        array.forEach(item -> list.add(item.asString()));
+        return list;
     }
 
     /** Copie dans {@code live} les champs de {@code fields} présents dans l'export et différents ; rend leurs noms. */

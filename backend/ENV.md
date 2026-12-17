@@ -194,7 +194,7 @@ précisément pour empêcher.
 | `GRAAL_KEYCLOAK_ADMIN_CLIENT_ID` | `admin-cli` | Chemin legacy (grant `password`) |
 | `GRAAL_KEYCLOAK_ADMIN_USERNAME`, `GRAAL_KEYCLOAK_ADMIN_PASSWORD` | *(vides)* | Compte de provisionnement. **Secrets** |
 | `GRAAL_KEYCLOAK_UI_CLIENT_ID` | *(vide)* | `graal-ui` |
-| `GRAAL_KEYCLOAK_UI_REDIRECT_URIS` | *(vide → `*`, en WARN)* | CSV des URI de redirection autorisées dans les realms tenants |
+| `GRAAL_KEYCLOAK_UI_REDIRECT_URIS` | *(vide → `*`, en WARN)* | CSV des URL de la console (l'hôte applicatif puis ses alias, `api.ingress.aliases`) : posées sur `graal-ui` à la création d'un realm tenant, et AJOUTÉES (redirection `/*`, origine web, retour de déconnexion explicite ; jamais retirées) à tous les realms existants par `KeycloakRealmSync` (ADR 0128) |
 | `GRAAL_KEYCLOAK_UI_DIRECT_ACCESS_GRANTS` | `false` | Grant `password` (ROPC) sur le client **public** |
 | `GRAAL_KEYCLOAK_PROXY_CLIENT_ID` | *(vide)* | `proxy` (oauth2-proxy des espaces de travail) |
 | `GRAAL_KEYCLOAK_AGENT_CLIENT_ID` | `graal-agent` | L'« Application graal » de chaque tenant — l'identité des agents MCP |

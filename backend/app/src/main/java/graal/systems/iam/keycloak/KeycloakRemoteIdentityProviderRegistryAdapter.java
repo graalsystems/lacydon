@@ -150,6 +150,29 @@ public class KeycloakRemoteIdentityProviderRegistryAdapter implements RemoteIden
     }
 
     /**
+     * ADR 0128 : le « Identity Provider Redirector » du flux de navigateur du realm renvoie d'office vers
+     * {@code identityProviderId} ({@code null} : plus de renvoi) — {@link KeycloakDefaultIdentityProvider}.
+     */
+    @Override
+    public Mono<Void> redirectByDefault(Tenant tenant, String identityProviderId) {
+        return Mono
+                .fromCallable(() -> {
+                    try {
+                        KeycloakDefaultIdentityProvider.apply(this.keycloakAdminClient.realms().realm(tenant.getRealm()), identityProviderId);
+                        log.info("Realm du locataire {} : renvoi d'office vers le fournisseur d'identité {}", tenant.getId(),
+                                identityProviderId == null ? "(aucun)" : identityProviderId);
+                    } catch (RuntimeException e) {
+                        log.error("Renvoi d'office vers {} non posé dans le realm du locataire {} ({})", identityProviderId, tenant.getId(),
+                                e.getClass().getSimpleName());
+                        throw StandardErrorCodes.IDENTITY_PROVIDER_UPDATE_FAILED.wrapAsException(String.valueOf(identityProviderId));
+                    }
+                    return true;
+                })
+                .subscribeOn(Schedulers.boundedElastic())
+                .then();
+    }
+
+    /**
      * Le fournisseur tel que Keycloak le connaît (alias = id) reçoit le nom affiché, l'identifiant et le secret
      * client (2026-10-05) et, depuis le 2026-10-10 (F8.8), sa configuration propre ({@code metadata}) :
      * tout est recalculé sur la configuration EN PLACE, les clés données l'emportent. LDAP : le composant

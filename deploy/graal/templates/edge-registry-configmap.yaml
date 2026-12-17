@@ -38,10 +38,25 @@ data:
       # Le défi de Harbor renvoie le client vers SON service de jeton, injoignable d'Internet :
       # on garde service et scope, on remplace le realm par celui du relais. Hôte ÉCRIT ici, jamais
       # pris de la requête : le relais n'est routé que sur l'hôte de l'API de la plateforme.
+      {{- if .Values.api.ingress.aliases }}
+      # Et sur ses ALIAS (`api.ingress.aliases`) : un site enregistré avec l'ancien hôte y reçoit le
+      # service de jeton de CET hôte. Liste écrite ici ; tout autre Host reçoit l'hôte canonique.
+      map $host $graal_registry_host {
+        default {{ $appHost }};
+        {{- range .Values.api.ingress.aliases }}
+        {{ . }} {{ . }};
+        {{- end }}
+      }
+      map $upstream_http_www_authenticate $graal_challenge {
+        "~^(?<pre>.*)realm=\"[^\"]*\"(?<post>.*)$" '${pre}realm="https://${graal_registry_host}/v2/_token"${post}';
+        default $upstream_http_www_authenticate;
+      }
+      {{- else }}
       map $upstream_http_www_authenticate $graal_challenge {
         "~^(?<pre>.*)realm=\"[^\"]*\"(?<post>.*)$" '${pre}realm="https://{{ $appHost }}/v2/_token"${post}';
         default $upstream_http_www_authenticate;
       }
+      {{- end }}
       # Ping et jeton : jamais l'identifiant d'un client vers Harbor (jeton ANONYME seulement). Posé au
       # niveau du serveur : un `proxy_set_header` dans une location y annulerait l'héritage de TOUS
       # ceux du serveur, Host compris (mesuré : Harbor répond alors 404).
