@@ -56,6 +56,18 @@ existant » de même adresse (flux `first broker login`, adresse non tenue pour 
 Au passage, une mise à jour d'un fournisseur OIDC/SAML par l'API RELIT le document de découverte (ou le descripteur) :
 une URL changée ne reportait que la base, pas les points d'accès importés à la création.
 
+## Condition de la liaison par adresse (relevée le 2026-12-17)
+
+La liaison par adresse n'est sûre que si l'**amont** garantit l'adresse : un utilisateur du realm du fournisseur ne
+doit pas pouvoir la changer lui-même. Sinon, il pose l'adresse d'un autre et se retrouve relié au compte de cet
+autre ici (prise de compte entre utilisateurs du même amont).
+
+Le SSO Diametral (`sso.shared.diametral.com`, realm `platform`) ne la remplit PAS aujourd'hui : profil
+utilisateur par défaut de Keycloak 26 (adresse modifiable par l'utilisateur), `updateEmailFeatureEnabled: true`,
+`verifyEmail` coupé. `linkExistingAccountsByEmail` reste donc à `false` pour lui : un compte existant confirme
+une fois le rattachement en se réauthentifiant (flux `first broker login` par défaut), ce qui est sûr. On ne
+le passe à `true` qu'après avoir rendu l'adresse non modifiable par l'utilisateur dans le realm amont.
+
 ## Conséquences
 
 - Les valeurs par défaut rendent les mêmes octets qu'avant (la clé n'est pas émise).

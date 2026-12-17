@@ -477,7 +477,8 @@ api:
   #   linkExistingAccountsByEmail (false) — les comptes existants du realm sont RELIÉS par adresse à la première
   #                                 connexion, sans l'étape « lier le compte » (trustEmail + flux
   #                                 `graal-trusted-broker-login`). ⚠️ Une prise de compte sur un IdP quelconque :
-  #                                 seulement pour un SSO de l'exploitant qui VÉRIFIE les adresses. La passer à false
+  #                                 seulement pour un SSO de l'exploitant dont l'utilisateur ne peut PAS changer
+  #                                 son adresse (ADR 0129, « Condition »). La passer à false
   #                                 retire la liaison au tour suivant (le fournisseur reste) : le faire AVANT de
   #                                 retirer la dernière entrée d'un locataire (sans entrée, il n'est plus visité).
   # AUCUN SECRET ICI : clients PUBLICS du SSO amont seulement (PKCE S256) ; toute clé `*secret*` fait ignorer
@@ -490,7 +491,7 @@ api:
   #       discoveryUrl: https://sso.shared.diametral.com/realms/platform/.well-known/openid-configuration
   #       defaultScope: openid email profile
   #       autoRedirect: true
-  #       linkExistingAccountsByEmail: true
+  #       linkExistingAccountsByEmail: false   # le realm `platform` laisse l'adresse modifiable (ADR 0129)
   declaredIdentityProviders: []
 
   # ── Keycloak, côté provisionnement des realms tenants ──────────────────────
