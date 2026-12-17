@@ -101,20 +101,6 @@
   :root[data-direction="plain"] .rule-aurora::after {
     content: none;
   }
-
-  /*
-   * `.aurora-soft` (0.2.0 : `--aurora-scale: 0.4`, qui se compose avec le mode) : 40 % de l'aurore, soit 0,4
-   * en sombre et 0,16 en clair (0,4 × 0,4). Écrit en `--aurora-strength`, que lit la 0.1.0, DIVISÉ par
-   * `--aurora-scale` : sans la 0.2.0 (rien ne le pose), 0,16 ; avec elle, 0,4 × 0,4 = 0,16 encore, jamais 0,064.
-   * Plus spécifique que `[data-mode="light"] .aurora`.
-   */
-  .aurora.aurora-soft {
-    --aurora-strength: calc(0.4 / var(--aurora-scale, 1));
-  }
-
-  [data-mode="light"] .aurora.aurora-soft {
-    --aurora-strength: calc(0.16 / var(--aurora-scale, 1));
-  }
 }
 /* ─── fin de « à retirer avec @graalsystems/themes 0.2.0 » ─────────────────────────────────────────────── */
 
@@ -126,4 +112,15 @@
 [data-slot="sidebar-menu-button"][data-active="true"] {
   background-color: color-mix(in oklch, var(--g-primary) 14%, var(--g-sidebar));
   box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--g-primary) 34%, transparent);
+}
+
+/*
+ * Console « plate » (thème qui n'hérite pas de graal-night, `<html data-direction="plain">`, Diametral) :
+ * l'entrée active est en gris clair, comme dans l'Agentic Platform (`--g-surface-3`, le `sidebar-accent`
+ * du preset), sans filet d'accent. Seul l'indicateur (app-sidebar.tsx) garde la couleur principale. Pas
+ * lié à @graalsystems/themes : reste après la 0.2.0.
+ */
+:root[data-direction="plain"] [data-slot="sidebar-menu-button"][data-active="true"] {
+  background-color: var(--g-surface-3);
+  box-shadow: none;
 }

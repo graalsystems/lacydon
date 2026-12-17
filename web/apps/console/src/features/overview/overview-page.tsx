@@ -324,8 +324,7 @@ function ProjectOverview({ tenantId, projectId }: { tenantId: string; projectId:
 /**
  * Tuiles chiffrées. Le pattern `ResourceState` couvre chargement et erreur ; la tuile elle-même
  * reste locale, comme la `StatCard` de l'écran de référence n°2 — une demande de pattern partagé
- * `StatTile` est remontée au propriétaire des patterns (rapport de portage). Ombre décalée teintée de
- * l'accent (`.card-offset`), comme les cartes de l'Agentic Platform et la carte de connexion (2026-12-17).
+ * `StatTile` est remontée au propriétaire des patterns (rapport de portage).
  */
 function Stats({
   state,
@@ -342,7 +341,7 @@ function Stats({
     return (
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} className="card-offset h-[88px] rounded-xl" />
+          <Skeleton key={index} className="h-[88px] rounded-xl" />
         ))}
       </div>
     );
@@ -357,7 +356,7 @@ function Stats({
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {tiles.map((tile) => (
-        <div key={tile.label} className="card-offset rounded-lg border bg-surface-1 px-4 py-3">
+        <div key={tile.label} className="rounded-lg border bg-surface-1 px-4 py-3">
           <div className="text-caption text-muted-foreground uppercase">{tile.label}</div>
           <div
             className={cn(

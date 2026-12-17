@@ -271,6 +271,13 @@ export async function prefetchDeploymentTheme(
   }
 }
 
+/**
+ * Vrai sous un thème de déploiement qui n'hérite pas de graal-night (`<html data-direction="plain">`) : la
+ * console est « plate », sans les teintes d'accent de ses propres blocs (barre latérale).
+ */
+export const isPlainDirection = (theme: DeploymentTheme | undefined = applied): boolean =>
+  theme?.direction === 'plain';
+
 /** Le logo du thème de déploiement pour un mode : celui du mode, sinon celui qui sert aux deux. */
 export function deploymentLogo(mode: Mode, theme: DeploymentTheme | undefined = applied): string | undefined {
   if (!theme) return undefined;

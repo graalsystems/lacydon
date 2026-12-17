@@ -11,6 +11,7 @@ import {
 import { Fragment, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Sigle, Wordmark } from '@/components/brand/logo';
+import { isPlainDirection } from '@/features/branding/deployment-theme';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -112,7 +113,11 @@ function NavEntry({ item, inProject, activeItem, badges, hrefFor, guard }: Entry
           inProject
             ? // Projet ouvert : fond d'accent à 20 % (30 % en sombre) sur le bloc déjà teinté, graisse 600 ; le
               // texte reste `foreground` (`signal-text` passerait sous 4,5:1 sur ce fond en clair).
-              'pl-1.5 hover:bg-signal/10 data-active:bg-signal/20 data-active:font-semibold dark:data-active:bg-signal/30'
+              isPlainDirection()
+              ? // Console « plate » (Diametral) : survol et entrée active en gris, comme l'Agentic Platform ;
+                // seule la barre de 4 px garde l'accent (le fond actif est posé par app.css).
+                'pl-1.5 hover:bg-sidebar-accent data-active:font-semibold'
+              : 'pl-1.5 hover:bg-signal/10 data-active:bg-signal/20 data-active:font-semibold dark:data-active:bg-signal/30'
             : // Organisation : liseré d'accent de 2 px à gauche (arbitrage DA-2), en `signal-text` — 4,5:1 au
               // moins sur la barre dans les deux modes (contrast.test).
               'data-active:before:absolute data-active:before:inset-y-1.5 data-active:before:left-0 data-active:before:w-0.5 data-active:before:rounded-full data-active:before:bg-signal-text',
@@ -167,7 +172,11 @@ const SCOPE_CAPTION =
  */
 const PROJECT_OPEN_FRAME =
   'rounded-xl border border-signal bg-signal/10 px-0.5 py-1 dark:bg-signal/14 group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:p-0';
-/** Hors projet (et design lab) : le cadre neutre, rien n'y évoque un projet ouvert. */
+/**
+ * Hors projet (et design lab) : le cadre neutre, rien n'y évoque un projet ouvert. C'est aussi le cadre du
+ * projet ouvert dans une console « plate » (thème qui n'hérite pas de graal-night, Diametral) : fond et
+ * bordure neutres, comme la barre latérale de l'Agentic Platform ; l'entrée active y porte seule l'accent.
+ */
 const PROJECT_CLOSED_FRAME =
   'rounded-xl border border-sidebar-border bg-surface-1 p-0.5 group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0';
 /**
@@ -177,6 +186,9 @@ const PROJECT_CLOSED_FRAME =
  */
 const PROJECT_TRACK =
   'ml-1 border-l-2 border-signal group-data-[collapsible=icon]:ml-0 group-data-[collapsible=icon]:border-l-0';
+/** Le même trait, neutre, dans une console « plate ». */
+const PLAIN_PROJECT_TRACK =
+  'ml-1 border-l-2 border-sidebar-border group-data-[collapsible=icon]:ml-0 group-data-[collapsible=icon]:border-l-0';
 
 /**
  * Pastille de la couleur du projet (`badge`, palette de `lib/project-colors.ts`, tokens seulement). Décorative :
@@ -292,13 +304,15 @@ export function ProjectBlockPreview({
 function ProjectHeader({ project, collapsed }: { project: ProjectSwitch | undefined; collapsed: boolean }) {
   const { t } = useTranslation();
   const current = project?.current;
+  // Console « plate » : ni l'icône ni le libellé ne prennent l'accent.
+  const accent = Boolean(current) && !isPlainDirection();
   const body = (
     <>
-      <FolderKanbanIcon className={current ? 'text-signal-text' : 'text-muted-foreground'} />
+      <FolderKanbanIcon className={accent ? 'text-signal-text' : 'text-muted-foreground'} />
       {/* Replié : le libellé est masqué (sinon sa première lettre dépasse de l'icône), l'infobulle nomme le projet. */}
       <span className="grid min-w-0 flex-1 gap-0.5 leading-tight group-data-[collapsible=icon]:hidden">
         <span
-          className={cn(SCOPE_CAPTION, current && 'font-semibold text-signal-text')}
+          className={cn(SCOPE_CAPTION, current && 'font-semibold', accent && 'text-signal-text')}
           data-testid="sidebar-project-caption"
         >
           {t('nav.project.caption')}
@@ -337,9 +351,11 @@ function ProjectHeader({ project, collapsed }: { project: ProjectSwitch | undefi
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton
                   className={cn(
-                    current
+                    current && !isPlainDirection()
                       ? 'h-12 hover:bg-signal/10 data-[state=open]:bg-signal/10'
-                      : 'h-11 data-[state=open]:bg-sidebar-accent',
+                      : current
+                        ? 'h-12 data-[state=open]:bg-sidebar-accent'
+                        : 'h-11 data-[state=open]:bg-sidebar-accent',
                   )}
                   aria-label={
                     current ? t('nav.project.switch', { name: current.name }) : t('nav.project.choose')
@@ -414,6 +430,8 @@ export function AppSidebar({
   const { t } = useTranslation();
   const { state, toggleSidebar } = useSidebar();
   const collapsed = state === 'collapsed';
+  // Thème de déploiement sans la direction de la nuit (Diametral) : bloc Projet neutre.
+  const plain = isPlainDirection();
   const entry: EntryProps = { activeItem, badges, hrefFor, guard };
   const current = project?.current;
 
@@ -433,14 +451,16 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent className="gap-0 pt-2">
-        {/* Bloc Projet : ouvert, teinté de l'accent et bordé `signal` ; hors projet, cadre neutre. Replié, la bordure s'efface. */}
+        {/* Bloc Projet : ouvert, teinté de l'accent et bordé `signal` (neutre en console « plate ») ; hors projet, cadre
+            neutre. Replié, la bordure s'efface. */}
         <SidebarGroup className="px-1.5 py-1">
           <div
             role="group"
             aria-label={current ? t('nav.project.group', { name: current.name }) : t('nav.project.caption')}
             data-testid="sidebar-project"
             data-project-open={current ? 'true' : 'false'}
-            className={current ? PROJECT_OPEN_FRAME : PROJECT_CLOSED_FRAME}
+            data-project-frame={current && !plain ? 'accent' : 'neutral'}
+            className={current && !plain ? PROJECT_OPEN_FRAME : PROJECT_CLOSED_FRAME}
           >
             <ProjectHeader project={project} collapsed={collapsed} />
             {project && !current ? (
@@ -477,7 +497,10 @@ export function AppSidebar({
                 )}
               </>
             ) : (
-              <div className={cn(current && PROJECT_TRACK)} data-testid="sidebar-project-entries">
+              <div
+                className={cn(current && (plain ? PLAIN_PROJECT_TRACK : PROJECT_TRACK))}
+                data-testid="sidebar-project-entries"
+              >
                 {navGroupsOf('project').map((group) => (
                   <NavEntries key={group.id} group={group} {...entry} inProject={Boolean(current)} />
                 ))}

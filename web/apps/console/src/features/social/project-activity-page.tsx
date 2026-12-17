@@ -106,7 +106,7 @@ function Summary({ tenantId, projectId }: { tenantId: string; projectId: string 
   return (
     <div className="grid gap-3 sm:grid-cols-3" data-testid="project-activity-summary">
       {tiles.map((tile) => (
-        <div key={tile.label} className="card-offset rounded-lg border bg-surface-1 px-4 py-3">
+        <div key={tile.label} className="rounded-lg border bg-surface-1 px-4 py-3">
           <div className="text-caption text-muted-foreground uppercase">{tile.label}</div>
           <div className="mt-1 font-mono text-xl font-medium text-foreground tabular-nums">{tile.value}</div>
         </div>
