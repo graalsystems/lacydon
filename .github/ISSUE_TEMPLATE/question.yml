@@ -1,0 +1,11 @@
+name: Question
+description: How do I…? Is Lacydon a fit for…?
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you want to know, and what you already read (the README, INSTALL.md, the documentation). French or English.
+    validations:
+      required: true
