@@ -212,3 +212,7 @@ Lacydon est publié sous licence Apache 2.0 ([`LICENSE`](LICENSE), [`NOTICE`](NO
 contributions sont les bienvenues : [`CONTRIBUTING.md`](CONTRIBUTING.md) (commits signés *Developer
 Certificate of Origin*, pas de CLA ; issues et PR en français ou en anglais). Signaler une
 vulnérabilité : [`SECURITY.md`](SECURITY.md), jamais dans une issue publique.
+
+Questions, bogues et demandes de fonctionnalité : les
+[issues](https://github.com/graalsystems/lacydon/issues/new/choose). Chacun suit le
+[code de conduite](CODE_OF_CONDUCT.md).

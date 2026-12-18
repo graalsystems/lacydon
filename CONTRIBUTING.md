@@ -6,6 +6,8 @@ issues, documentation, fixes and features.
 ## Before you start
 
 - **Security issues** never go into a public issue: see [`SECURITY.md`](SECURITY.md).
+- Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Issues start from a
+  [form](https://github.com/graalsystems/lacydon/issues/new/choose): bug, feature request or question.
 - For a change larger than a fix, open an issue first. A structuring decision gets an ADR in
   [`docs/adr/`](docs/adr/) (format and numbering: [`docs/adr/README.md`](docs/adr/README.md)).
 - Issues and pull requests can be written in French or English. Code comments and the

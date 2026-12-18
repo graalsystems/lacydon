@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/graalsystems/lacydon/security/advisories/new
+    about: Privately, never in a public issue (SECURITY.md).
+  - name: Documentation
+    url: https://graal.systems/docs/data-platform
+    about: Installation, concepts and the reference.

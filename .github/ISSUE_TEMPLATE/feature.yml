@@ -1,0 +1,21 @@
+name: Feature request
+description: A need Lacydon does not cover yet.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: The need
+      description: What you are trying to do, for whom, and what stops you today. French or English.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: A sketch of the behaviour you have in mind, if you have one.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you tried instead
+      description: Workarounds, or other products that do it.
