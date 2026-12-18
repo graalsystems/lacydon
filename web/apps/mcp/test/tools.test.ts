@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PreconditionError } from '../src/api/errors.ts';
 import { fake } from '../src/testing/fake-api.ts';
+import { resolveIdentity } from '../src/tools/shared.ts';
+import type { ToolContext } from '../src/tools/types.ts';
 import { DEFAULT_TOOL_COUNT, TOOL_COUNT } from '../src/tools/index.ts';
 import {
   connect,
@@ -1347,19 +1350,34 @@ describe('create_job contre les exigences mesurées du backend', () => {
     await configured.close();
   });
 
-  it('sans identité dans le tenant, refuse avant tout appel et nomme le geste à faire', async () => {
+  it('sans identité visible, un appelant client (jeton d’agent) pose la sienne sur le job', async () => {
+    // Un jeton d'agent EST une identité, que `GET /identities` ne lui montre pas sans rôle sur elle ;
+    // graal-api le laisse se poser lui-même (IdentityUse). Constaté en prod le 2026-12-18.
     fake.clearIdentities();
     const { payload, isError } = await harness.call('create_job', {
       project_id: FAKE_PROJECT,
-      name: 'orphelin',
+      name: 'soi-meme',
       type: 'bash',
       lines: ['echo ok'],
     });
-    expect(isError).toBe(true);
-    expect(payload.kind).toBe('precondition_failed');
-    expect(payload.message).toContain('identité');
-    expect(payload.hint).toContain('GRAAL_MCP_IDENTITY_ID');
-    expect(fake.jobs().some((job) => job.name === 'orphelin')).toBe(false);
+    expect(isError).toBe(false);
+    expect(payload.identity_id).toBe(FAKE_CLIENT_ID);
+    expect(fake.jobs().find((job) => job.name === 'soi-meme')?.identity_id).toBe(FAKE_CLIENT_ID);
+  });
+
+  it('sans identité dans le tenant, un jeton d’utilisateur est refusé avant tout appel, geste nommé', async () => {
+    // Un jeton d'utilisateur (azp = graal-ui) n'a pas de principal client : pas de recours à « soi ».
+    const context = {
+      tenant: { tenant: FAKE_TENANT },
+      api: { call: async () => ({ data: [] }), principal: async () => undefined },
+    } as unknown as ToolContext;
+    const refusal = await resolveIdentity(context, undefined).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    expect(refusal).toBeInstanceOf(PreconditionError);
+    expect((refusal as PreconditionError).message).toContain('identité');
+    expect((refusal as PreconditionError).hint).toContain('GRAAL_MCP_IDENTITY_ID');
   });
 
   it('notifie le propriétaire du projet ET les destinataires configurés, une notification chacun', async () => {

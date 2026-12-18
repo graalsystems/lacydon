@@ -183,8 +183,15 @@ export async function resolveInstanceType(
 
 /**
  * Identité d'un job : celle demandée, sinon celle de la configuration, sinon la première du tenant
- * (`GET /identities`). Aucune identité, c'est un geste humain à faire avant la démo — pas un
- * champ à inventer.
+ * que l'appelant peut voir (`GET /identities`), sinon — appelant CLIENT — la sienne propre.
+ *
+ * Ce dernier recours (2026-12-18) : un jeton d'agent est une identité du tenant, et `graal-api`
+ * laisse une identité se poser elle-même sur un job sans `/identity/use` (`IdentityUse`). Mais
+ * `GET /identities` filtre sur `/identity/read|use|edit` : l'agent ne s'y voit pas, la liste revient
+ * vide, et `create_job` refusait « aucune identité » alors que l'appelant en était une (premier
+ * branchement du connecteur `compute` de Tranibor sur la prod). Une Application n'est pas une
+ * identité : le backend refuse alors en `IDENTITY_NOT_USABLE`, un refus nommé. Un jeton
+ * d'utilisateur n'a pas de principal client : sans identité visible, le refus reste celui d'ici.
  */
 export async function resolveIdentity(context: ToolContext, requested: string | undefined): Promise<string> {
   const chosen = requested ?? context.tenant.identityId;
@@ -196,13 +203,13 @@ export async function resolveIdentity(context: ToolContext, requested: string | 
   });
   const identities = (Array.isArray(data) ? data : []) as Array<{ id?: string }>;
   const first = identities.find((identity) => typeof identity.id === 'string');
-  if (!first?.id) {
-    throw new PreconditionError(
-      `Le tenant « ${context.tenant.tenant} » n'a aucune identité : un job en exige une (identity_id).`,
-      'Créer une identité dans la console (ou POST /identities), ou renseigner GRAAL_MCP_IDENTITY_ID.',
-    );
-  }
-  return first.id;
+  if (first?.id) return first.id;
+  const self = await context.api.principal();
+  if (self) return self;
+  throw new PreconditionError(
+    `Le tenant « ${context.tenant.tenant} » n'a aucune identité : un job en exige une (identity_id).`,
+    'Créer une identité dans la console (ou POST /identities), ou renseigner GRAAL_MCP_IDENTITY_ID.',
+  );
 }
 
 /**
