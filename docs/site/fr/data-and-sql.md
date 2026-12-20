@@ -136,7 +136,8 @@ l'adresse est en https, `<PRÉFIXE>_SSLROOTCERT`.
 **À savoir.** Le moteur reste **indisponible** (création refusée en 501, `available: false` dans la liste des moteurs) tant
 que l'opérateur n'a pas renseigné son image. L'adresse du magasin est en **http clair** par défaut, protégée par la
 NetworkPolicy et les clés ; l'opérateur peut activer le TLS, prouvé par rendu de gabarit et par trois nœuds lancés hors cluster. Le magasin
-n'a pas tourné sur un cluster. Le pipeline qui l'alimente depuis Confluence et SharePoint est décrit dans le guide
+a tourné sur un cluster, à une puis trois répliques, écrit par un job lié en `destination` et lu par un job lié en `source` ;
+le TLS n'y a pas encore été activé. Le pipeline qui l'alimente depuis Confluence et SharePoint est décrit dans le guide
 [Un corpus documentaire dans un magasin Ecphoria](/docs/data-platform/guides/document-corpus).
 
 ## Lignage
